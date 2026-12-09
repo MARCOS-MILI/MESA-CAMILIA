@@ -20,7 +20,7 @@ Repositório: `MARCOS-MILI/MESA-CAMILIA` (o Marcos criou em 09/12/2026; o app do
 
 ## Estado (09/12/2026)
 
-O site abre e funciona no modo local (ficha, mapa e celular). O modo Firebase foi testado com um Firebase falso que aplica as mesmas regras do `firestore.rules` (Google, usuário e senha, peças, celular); falta o Marcos criar o projeto Firebase de verdade (`docs/PASSO-A-PASSO.md`).
+O site abre e funciona no modo local (ficha, mapa e celular). O modo Firebase foi testado com um Firebase falso que aplica as mesmas regras do `firestore.rules` (Google, usuário e senha, peças, celular). O projeto Firebase de verdade é o `mesa-camellia` (config em `firebase-config.js` desde 09/12/2026). A lista de e-mails de mestre está só nas regras do console. Desta sessão na nuvem não dá pra testar o Firebase de verdade (o `gstatic.com` é bloqueado).
 
 A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a partir dali foi reescrito seguindo a descrição dela e o resumo de regras. Onde a regra não fechava, a suposição está anotada no fim de `docs/REGRAS-DO-SISTEMA.md` (itens 9 a 16).
 
@@ -78,7 +78,7 @@ node testes/regras.test.js     # contas (26 testes)
 node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa e celular (144 checagens)
 node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular e áudio (68)
 ```
-Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
+Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`) e trocam o `firebase-config.js` (o `app.test.js` por uma config vazia, pra ficar no modo local; o `firebase.test.js` por uma falsa). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
 
 ## Segurança
 
@@ -89,7 +89,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 
 ## Pendências
 
-1. O Marcos deixar o repositório público, ligar o Pages e fazer o `docs/PASSO-A-PASSO.md` (inclui ativar E-mail/senha) e mandar o `firebaseConfig`.
+1. O Marcos testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
 2. Conferir com o livro os números base de Corpo Amaldiçoado e Maldição (hoje zero, com aviso) e as suposições 9 a 16 de `docs/REGRAS-DO-SISTEMA.md`. O livro está no Drive dele, mas o PDF passa do limite de leitura: peça o texto das páginas 19 a 23 e 126 a 135.
 3. Confirmar com o Lucas a lista "Confirmar com o mestre" do mesmo arquivo.
 
