@@ -10,6 +10,7 @@ Repositório: `MARCOS-MILI/MESA-CAMILIA` (o Marcos criou em 09/12/2026; o app do
 2. Depois (vale mais): "Não quero uma ficha igual àquela [de papel], quero com o estilo de Jujutsu Kaisen. Quero tudo otimizado."
 3. 09/12/2026: juntar um tabletop (mapa da mesa) com moldes de cidades japonesas tipo Shibuya, foto do personagem como peça que dá pra arrastar, e três jeitos de entrar: sem login, Google, e usuário e senha (pra quem tem controle dos pais).
 4. 09/12/2026, print do Lucas (mestre): simular a mesa mexendo as peças com foto; "sistema de comunicação como se fosse o celular", que ele possa desativar, com interferência; "mesmo se for só por texto tá de boas, e o áudio bem fudido também". Inventário não precisa (já existe a aba Bolsa).
+5. 09/12/2026: a parte do mestre (aba Mesa e tudo que o mestre mexe) só pra e-mails escolhidos por ele, que podem ser vários. Isso é a lista de e-mails no `mestre()` das regras, só no console. O resto é jogador e vê só a própria ficha. Ele vai mandar as fichas dos jogadores pra virar arquivo de "Importar" (`{camellia: 1, tipo: 'pj', d}`). Esses arquivos têm coisa pessoal do personagem: não entram no repositório, vão direto pra ele.
 
 ## Como falar com ele
 

@@ -9,7 +9,7 @@ Só dá para fazer com a sua conta, o Claude não faz por você. Pode ser pelo n
 3. Authentication > Método de login > Adicionar novo provedor > **E-mail/senha** > Ativar (só a primeira chave; "Link de e-mail" fica desligado). É o login de usuário e senha, pra quem tem controle dos pais na conta Google.
 4. Authentication > Configurações > Domínios autorizados > adicionar `marcos-mili.github.io`.
 5. Firestore Database > Criar banco > região `southamerica-east1` > modo de produção.
-6. Firestore > Regras > colar o arquivo `firestore.rules`, trocar o e-mail de exemplo pelo e-mail Google do mestre e Publicar. Esse e-mail fica só no console, nunca no GitHub. O mestre precisa entrar com o Google (conta com usuário e senha nunca vira mestre).
+6. Firestore > Regras > colar o arquivo `firestore.rules`, trocar o e-mail de exemplo pelos e-mails Google de quem vai ser mestre e Publicar. Pode ser mais de um: `['voce@gmail.com', 'outra.pessoa@gmail.com']`, em minúsculas, entre aspas e separados por vírgula. Esses e-mails ficam só no console, nunca no GitHub. Quem é mestre precisa entrar com o Google (conta com usuário e senha nunca vira mestre). Pra tirar ou pôr alguém depois, é só mudar a lista ali e Publicar de novo; o site não precisa mudar.
 7. Configurações do projeto > Seus apps > ícone `</>` > registrar o app > copiar o `firebaseConfig` e mandar para o Claude Code colar em `firebase-config.js`.
 
 ## No GitHub
