@@ -1,12 +1,15 @@
 # Mesa Camellia: ficha automática de Jujutsu Kaisen
 
 Site de ficha automática do **Camellia RPG, 2ª edição (v2.1)**, de Gabriel Martins Ferreira Marques (sistema brasileiro não oficial de Jujutsu Kaisen). A mesa é a do Lucas Vailati. O personagem do Marcos é o Gal Enoque.
-Login do Google, a ficha salva sozinha e o mestre vê tudo ao vivo. HTML, CSS e JS puros, sem build, GitHub Pages a partir da `main`, pasta raiz.
+Ficha que salva sozinha, mapa da mesa com as fotos dos personagens e celular dos personagens, tudo ao vivo pro mestre. HTML, CSS e JS puros, sem build, GitHub Pages a partir da `main`, pasta raiz.
+Repositório: `MARCOS-MILI/mesa-camellia` (criado privado em 09/12/2026; o Marcos precisa deixar público pro Pages).
 
 ## O que o Marcos pediu
 
 1. "Ficha automática do sistema, com login do Google, que salve e o mestre possa ver em tempo real", usando as outras fichas dele como exemplo.
 2. Depois (vale mais): "Não quero uma ficha igual àquela [de papel], quero com o estilo de Jujutsu Kaisen. Quero tudo otimizado."
+3. 09/12/2026: juntar um tabletop (mapa da mesa) com moldes de cidades japonesas tipo Shibuya, foto do personagem como peça que dá pra arrastar, e três jeitos de entrar: sem login, Google, e usuário e senha (pra quem tem controle dos pais).
+4. 09/12/2026, print do Lucas (mestre): simular a mesa mexendo as peças com foto; "sistema de comunicação como se fosse o celular", que ele possa desativar, com interferência; "mesmo se for só por texto tá de boas, e o áudio bem fudido também". Inventário não precisa (já existe a aba Bolsa).
 
 ## Como falar com ele
 
@@ -16,20 +19,23 @@ Login do Google, a ficha salva sozinha e o mestre vê tudo ao vivo. HTML, CSS e 
 
 ## Estado (09/12/2026)
 
-O site abre e funciona no modo local. O modo Firebase foi testado com um Firebase falso que aplica as mesmas regras do `firestore.rules`; falta o Marcos criar o projeto Firebase de verdade (`docs/PASSO-A-PASSO.md`).
+O site abre e funciona no modo local (ficha, mapa e celular). O modo Firebase foi testado com um Firebase falso que aplica as mesmas regras do `firestore.rules` (Google, usuário e senha, peças, celular); falta o Marcos criar o projeto Firebase de verdade (`docs/PASSO-A-PASSO.md`).
 
 A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a partir dali foi reescrito seguindo a descrição dela e o resumo de regras. Onde a regra não fechava, a suposição está anotada no fim de `docs/REGRAS-DO-SISTEMA.md` (itens 9 a 16).
 
 | Arquivo | O que é |
 |---|---|
-| `index.html` | Página única. Ordem dos scripts: `firebase-config.js`, `js/dados.js`, `regras.js`, `banco.js`, `app.js`, `ficha.js`, `extras.js`, `mestre.js`, `APP.iniciar()`. |
+| `index.html` | Página única. Ordem dos scripts: `firebase-config.js`, `js/dados.js`, `regras.js`, `banco.js`, `app.js`, `ficha.js`, `extras.js`, `mestre.js`, `moldes.js`, `tabuleiro.js`, `celular.js`, `APP.iniciar()`. |
 | `js/dados.js` | Tabelas do livro (espécies, graus, peculiaridades, maestrias, condições, shikigami, mecha). |
 | `js/regras.js` | Contas puras (`REGRAS.calc`, `tecnica`, `shikigami`, `mecha`, `mudar`, `rolar`, `teste`, `importar`). Roda no node. |
-| `js/banco.js` | `BANCO.Local` (localStorage) e `BANCO.Fire` (Google + Firestore), mesma interface. O SDK só é baixado com o Firebase configurado. |
-| `js/app.js` | Estado, rotas (`#/`, `#/f/ID/aba`, `#/mesa`), remendo do DOM, eventos, rolagens, login, folha de baixo. |
+| `js/banco.js` | `BANCO.Local` (localStorage) e `BANCO.Fire` (Google ou usuário e senha + Firestore), mesma interface. O SDK só é baixado com o Firebase configurado. |
+| `js/app.js` | Estado, rotas (`#/`, `#/f/ID/aba`, `#/mesa`, `#/mapa`, `#/cel`, `#/cel/CONVERSA`), remendo do DOM, eventos, rolagens, entrada com três opções, folha de baixo. |
 | `js/ficha.js` | Tela inicial e abas Combate, Ficha, Técnicas, Maestria, Bolsa. Peças de interface em `APP.ui`. |
 | `js/extras.js` | Aba Extras (shikigamis e mechas) e o bloco "Invocações" no Combate. |
 | `js/mestre.js` | Tela Mesa: iniciativa, fichas ao vivo, rolagens, NPCs, anotações. |
+| `js/moldes.js` | Oito mapas prontos em SVG desenhado por código (Shibuya, Shinjuku, metrô, Kyoto, santuário, escola, hospital, em branco). Quadrado de 64 px. `MOLDES.url(id)` faz a imagem uma vez só. |
+| `js/tabuleiro.js` | Tela Mapa: arrastar peça (encaixa no quadrado, régua em metros), mover e dar zoom no mapa (dedo, pinça, roda), painel da peça, folhas "Colocar no mapa" e "Mapa da mesa". A peça acompanha nome e foto da ficha. |
+| `js/celular.js` | Tela Celular: grupo da mesa, conversa direta, áudio gravado já com chiado, controle da linha do mestre (cortar, interferência, áudio, cortar um jogador), contatos NPC e grampo. |
 | `css/estilo.css` | Visual todo. |
 | `firestore.rules` | Regras pra colar no console (e-mail do mestre de exemplo). |
 | `manifest.webmanifest`, `icone*.{svg,png}` | Instalar na tela inicial. |
@@ -49,6 +55,11 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 
 - `fichas/{id}`: `{dono, donoNome, tipo: 'pj'|'npc', visivel, d, atualizadoEm}`. `d` segue `REGRAS.nova()`. Jogador lê as próprias e as `visivel` (duas consultas, por causa das regras); o mestre lê todas.
 - `rolagens/{id}`: `{uid, quem, ficha, titulo, texto, total, em, critico}`. Só as 40 últimas aparecem. Rolagem secreta do mestre não é enviada.
+- `mesa/mapa`: `{molde, w, h, grade, quad}` (`quad` = metros por quadrado, padrão 2). `mesa/fundo`: `{img, w, h}`, foto do mestre reduzida (até 1600 px).
+- `tokens/{id}`: `{dono, ficha, nome, foto, fotoDe, tipo: 'pj'|'npc'|'peca', x, y, tam, oculto, em}`. Foto é JPEG quadrado de 160 px. O jogador lê as não escondidas (`where oculto == false`) e mexe só nas dele. O nome da peça é `d.nome` da ficha (nunca o nome real escondido).
+- `mesa/celular`: `{desligado, ruido: 0-3, audio, cortados: {uid: true}}`. `linhas/{id}`: contato do celular, `{dono, nome, npc, agenda}`; a do jogador tem id = uid, a do mestre `npc-...`.
+- `msgs/{id}`: `{de, deUid, deNome, para: 'todos'|idDaLinha, texto, em, ruido, aud?, dur?}`. A mensagem é embaralhada antes de sair (o banco só guarda o que chegou). Jogador ouve com três consultas (`para == todos`, `para == uid`, `deUid == uid`). `audios/{id}`: `{de, deUid, para, dado}` com o áudio em base64, baixado só quando tocam.
+- Usuário e senha: quem digita só um nome ganha o e-mail interno `nome@marcos-mili.github.io` (`BANCO.emailDe`). Conta com senha nunca é mestre (as regras pedem e-mail verificado).
 - `mesa/combate`: `{rodada, turno, ordem: [{id, nome, vel}]}`. `mestre/notas`: `{texto, nomes: {id: nomeReal}}`. Quem consegue ler `mestre/notas` é tratado como mestre.
 - NPC com nome escondido: `d.nome = 'Desconhecido'` e o nome real em `mestre/notas.nomes`.
 - Listas editáveis são mapas com id (campo `o` pra ordem), nunca arrays. PV, PEA e PE atuais são guardados como o quanto falta (`d.dano`).
@@ -63,10 +74,10 @@ Escuro quase preto, energia em azul e violeta, selos vermelhos com kanji (呪, �
 
 ```
 node testes/regras.test.js     # contas (26 testes)
-node testes/app.test.js        # navegador, modo local, 360 e 400 px (90 checagens)
-node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules
+node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa e celular (144 checagens)
+node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular e áudio (68)
 ```
-Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`).
+Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
 
 ## Segurança
 
@@ -77,7 +88,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 
 ## Pendências
 
-1. O Marcos fazer o `docs/PASSO-A-PASSO.md` e mandar o `firebaseConfig`.
+1. O Marcos fazer o `docs/PASSO-A-PASSO.md` (inclui ativar E-mail/senha e deixar o repositório público) e mandar o `firebaseConfig`.
 2. Conferir com o livro os números base de Corpo Amaldiçoado e Maldição (hoje zero, com aviso) e as suposições 9 a 16 de `docs/REGRAS-DO-SISTEMA.md`. O livro está no Drive dele, mas o PDF passa do limite de leitura: peça o texto das páginas 19 a 23 e 126 a 135.
 3. Confirmar com o Lucas a lista "Confirmar com o mestre" do mesmo arquivo.
 

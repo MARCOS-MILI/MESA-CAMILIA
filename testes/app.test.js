@@ -10,6 +10,8 @@ const clicar = async (pg, s, o) => { await pg.click(s, o); await quadro(pg); };
 const preencher = async (pg, s, v) => { await pg.fill(s, v); await quadro(pg); };
 const ok = (c, m) => { if (c) { certos++; console.log('ok   ' + m); } else { errados++; console.log('ERRO ' + m); } };
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
 /* ficha de teste sem história: mesmos números do Gal */
 const FICHA = {
   camellia: 1, tipo: 'pj',
@@ -192,6 +194,89 @@ async function rodar(largura) {
   await clicar(p, '.folha button[type="submit"]');
   await p.waitForSelector('.res-tot');
   ok(/3d6/.test(await txt('.res-txt')), 'rolagem livre 3d6+2');
+
+  await clicar(p, '.folha-x');
+
+  // mapa
+  await p.goto(srv.url + '#/mapa');
+  await p.waitForSelector('.tab');
+  await quadro(p);
+  ok(await p.evaluate(() => { const i = document.querySelector('.tab-fundo'); return i.decode().then(() => i.naturalWidth === 1920, () => false); }), 'mapa abre no molde de Shibuya');
+  await larguraOk('Mapa');
+  ok(await p.evaluate(() => document.querySelector('.nav').getBoundingClientRect().left >= document.querySelector('.marca').getBoundingClientRect().right - 1), 'topo não encavala com o celular na barra');
+  await clicar(p, '[data-a="tab-pecas"]');
+  ok(await p.locator('.pc').count() === 2, 'folha mostra as fichas pra pôr no mapa');
+  await clicar(p, '.pc >> nth=0');
+  await p.waitForSelector('.tk');
+  const tk = await p.evaluate(() => Object.keys(APP.estado.tokens)[0]);
+  const t0 = await p.evaluate((id) => Object.assign({}, APP.estado.tokens[id]), tk);
+  const zm = await p.evaluate(() => APP.vista.z);
+  const bt = await p.locator('.tk').first().boundingBox();
+  await p.mouse.move(bt.x + bt.width / 2, bt.y + bt.height / 2); await p.mouse.down();
+  await p.mouse.move(bt.x + bt.width / 2, bt.y + bt.height / 2 + 3 * 64 * zm, { steps: 6 });
+  const metros = await txt('.tab-m');
+  ok(/^6 m$/.test(metros.trim()), 'régua mostra 6 m em 3 quadrados (' + metros.trim() + ')');
+  await p.mouse.up(); await quadro(p); await p.waitForTimeout(100);
+  const t1 = await p.evaluate((id) => JSON.parse(localStorage.getItem('cam:db')).tokens[id], tk);
+  ok(t1.y === t0.y + 3 && t1.x === t0.x, 'peça encaixa 3 quadrados abaixo e salva');
+  const v0 = await p.evaluate(() => Object.assign({}, APP.vista));
+  await p.mouse.move(60, 400); await p.mouse.down(); await p.mouse.move(160, 460, { steps: 5 }); await p.mouse.up();
+  const v1 = await p.evaluate(() => APP.vista);
+  ok(Math.round(v1.x - v0.x) === 100 && Math.round(v1.y - v0.y) === 60, 'arrastar fora da peça move o mapa');
+  await clicar(p, '.tk >> nth=0');
+  ok(await p.isVisible('.tab-sel'), 'tocar na peça abre o painel');
+  await larguraOk('Mapa com painel');
+  await clicar(p, '[data-a="tk-tam"]');
+  ok(await p.evaluate((id) => APP.estado.tokens[id].tam === 2, tk), 'peça muda de tamanho');
+  await p.setInputFiles('input[data-arquivo="tk-foto"]', { name: 'f.png', mimeType: 'image/png', buffer: PNG });
+  await p.waitForFunction((id) => (APP.estado.tokens[id].foto || '').indexOf('data:image/jpeg') === 0, tk, { timeout: 3000 }).catch(() => { });
+  ok(await p.evaluate((id) => (APP.estado.tokens[id].foto || '').indexOf('data:image/jpeg') === 0, tk), 'foto da peça troca');
+  ok(await p.evaluate((id) => (APP.ficha(APP.estado.tokens[id].ficha).d.foto || '').indexOf('data:image/jpeg') === 0, tk), 'foto vai pra ficha também');
+  await clicar(p, '[data-a="tab-sel-x"]');
+  await clicar(p, '[data-a="tab-pecas"]');
+  await preencher(p, '#pc-nome', 'Carro');
+  await clicar(p, '.pc-av button[type="submit"]');
+  await p.waitForTimeout(150); await quadro(p);
+  ok(await p.evaluate(() => Object.values(APP.estado.tokens).some((t) => t.tipo === 'peca' && t.nome === 'Carro')) && await p.locator('.tk').count() === 2, 'peça avulsa entra no mapa');
+  await clicar(p, '[data-a="tab-moldes"]');
+  ok(await p.locator('.molde').count() === 8, 'oito moldes de mapa');
+  await larguraOk('Folha de moldes');
+  ok((await p.evaluate(() => Promise.all([...document.querySelectorAll('.molde img')].map((i) => i.decode().then(() => i.naturalWidth > 0, () => false))))).every(Boolean), 'todos os moldes desenham');
+  await clicar(p, '.molde[data-v="kyoto"]');
+  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('cam:db')).mesa.mapa.molde === 'kyoto'), 'troca de molde salva');
+  await clicar(p, '.folha-x');
+  const z1 = await p.evaluate(() => APP.vista.z);
+  await clicar(p, '[data-a="tab-zoom"][data-v="1"]');
+  ok(await p.evaluate(() => APP.vista.z) > z1, 'botão + aproxima');
+
+  // celular (no modo local a pessoa é o mestre)
+  await p.goto(srv.url + '#/cel');
+  await p.waitForSelector('.cel');
+  await larguraOk('Celular');
+  await preencher(p, '#cel-npc', 'Diretor');
+  await clicar(p, 'form[data-a-submit="cel-npc"] button');
+  await p.waitForTimeout(100);
+  await clicar(p, '.cel-conv[href="#/cel/todos"]');
+  await p.waitForSelector('#cel-txt');
+  await preencher(p, '#cel-txt', 'Reunião às oito.');
+  await p.press('#cel-txt', 'Enter');
+  await p.waitForSelector('.msg.eu');
+  ok(/Reunião às oito/.test(await txt('.cel-msgs')), 'mensagem aparece no grupo');
+  await larguraOk('Conversa');
+  ok(await p.evaluate(() => document.querySelector('.cel-comp').getBoundingClientRect().bottom <= innerHeight + 1), 'campo de mensagem cabe na tela');
+  await clicar(p, '.cel-ctrl summary');
+  await clicar(p, '[data-a="cel-ruido"][data-v="3"]');
+  ok(await p.isVisible('.cel.r3'), 'interferência forte aparece no celular');
+  const frase = 'Ninguém sai da sala antes de eu chegar, entendido? Repito, ninguém sai.';
+  await preencher(p, '#cel-txt', frase);
+  await p.press('#cel-txt', 'Enter'); await p.waitForTimeout(100); await quadro(p);
+  ok(await p.evaluate((f) => APP.estado.msgs[APP.estado.msgs.length - 1].texto !== f, frase), 'mensagem com chiado chega embaralhada');
+  await clicar(p, '[data-a="cel-sinal"]');
+  ok(/Sem serviço/.test(await txt('.cel-st')), 'linha cortada mostra sem serviço');
+  ok(await p.isVisible('#cel-txt'), 'o mestre continua mandando com a linha cortada');
+  await clicar(p, '[data-a="cel-sinal"]');
+  await clicar(p, '[data-a="cel-ruido"][data-v="0"]');
+  ok(await p.evaluate(() => APP.cel.embaralhar('abc', 0) === 'abc' && APP.cel.embaralhar('', 3) === ''), 'sem interferência o texto não muda');
 
   ok(!erros.length, 'sem erro no console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   await br.close(); srv.fechar();

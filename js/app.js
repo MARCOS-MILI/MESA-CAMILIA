@@ -8,7 +8,11 @@
 
   var APP = g.APP = {
     telas: {}, acoes: {}, abas: {},
-    estado: { modo: 'carregando', user: null, fichas: {}, rolagens: [], secretas: [], combate: null, folha: null, secreta: false, erro: '' },
+    estado: {
+      modo: 'carregando', user: null, fichas: {}, rolagens: [], secretas: [], combate: null, folha: null, secreta: false, erro: '',
+      mapa: null, fundo: null, tokens: {}, cel: {}, linhas: {}, msgs: []
+    },
+    aposDesenhar: [],
     mestre: { texto: '', nomes: {} },
     gm: false, banco: null, R: R, D: D
   };
@@ -62,6 +66,8 @@
     var p = (location.hash || '').replace(/^#\/?/, '').split('/');
     if (p[0] === 'f' && p[1]) return { tela: 'ficha', id: p[1], aba: p[2] || 'combate' };
     if (p[0] === 'mesa') return { tela: 'mesa' };
+    if (p[0] === 'mapa') return { tela: 'mapa' };
+    if (p[0] === 'cel') return { tela: 'cel', c: p.slice(1).map(decodeURIComponent).join('/') };
     return { tela: 'inicio' };
   };
   APP.ir = function (h) { if (location.hash !== h) location.hash = h; else APP.render(); };
@@ -139,23 +145,32 @@
     else if (E.modo === 'entrada' || E.modo === 'erro') tela = APP.telas.entrada();
     else if (r.tela === 'ficha') tela = E.fichas[r.id] ? APP.telas.ficha(r.id, r.aba) : (E.carregou ? APP.telas.sumiu() : APP.telas.carregando());
     else if (r.tela === 'mesa' && APP.gm && APP.telas.mesa) tela = APP.telas.mesa();
+    else if (r.tela === 'mapa' && APP.telas.mapa) tela = APP.telas.mapa();
+    else if (r.tela === 'cel' && APP.telas.cel) tela = APP.telas.cel(r);
     else tela = APP.telas.inicio();
     document.body.setAttribute('data-tela', E.modo === 'ok' ? r.tela : 'entrada');
     APP.remendar($('#topo'), APP.topo(r));
     APP.remendar($('#tela'), tela);
     APP.remendar($('#folha'), APP.folha());
     $('#folha').classList.toggle('aberta', !!E.folha);
-    $('#flutua').hidden = E.modo !== 'ok';
+    $('#flutua').hidden = E.modo !== 'ok' || r.tela === 'cel';
+    APP.aposDesenhar.forEach(function (f) { f(r); });
   };
 
   APP.topo = function (r) {
     var E = APP.estado, h = APP.h;
     var nav = '';
     if (E.modo === 'ok') {
+      var nl = APP.naoLidas ? APP.naoLidas() : 0, local = APP.banco && APP.banco.tipo === 'local';
+      var quem = local ? 'Local' : String(E.user && E.user.nome || '').split(' ')[0];
       nav = '<nav class="nav">' +
-        '<a class="nav-i' + (r.tela !== 'mesa' ? ' on' : '') + '" href="#/">Fichas</a>' +
+        '<a class="nav-i' + (r.tela === 'inicio' || r.tela === 'ficha' ? ' on' : '') + '" href="#/">Fichas</a>' +
+        '<a class="nav-i' + (r.tela === 'mapa' ? ' on' : '') + '" href="#/mapa">Mapa</a>' +
+        '<a class="nav-i nav-cel' + (r.tela === 'cel' ? ' on' : '') + '" href="#/cel" aria-label="Celular' + (nl ? ', ' + nl + ' novas' : '') + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
+        (nl ? '<b class="nav-n">' + (nl > 9 ? '9+' : nl) + '</b>' : '') + '</a>' +
         (APP.gm ? '<a class="nav-i' + (r.tela === 'mesa' ? ' on' : '') + '" href="#/mesa">Mesa</a>' : '') +
-        '<button class="nav-i sair" data-a="sair" title="Sair">' + (APP.banco && APP.banco.tipo === 'local' ? 'Local' : h(E.user && E.user.nome.split(' ')[0])) + '</button>' +
+        '<button class="nav-i sair" data-a="sair" title="Sair (' + h(quem) + ')" aria-label="Sair"><i class="nav-u">' + h((quem || '?').charAt(0).toUpperCase()) + '</i><span>' + h(quem) + '</span></button>' +
         '</nav>';
     }
     return '<a class="marca" href="#/"><b class="marca-k">呪</b><span><i>Mesa </i><em>Camellia</em></span></a>' + nav;
@@ -167,17 +182,26 @@
   APP.telas.sumiu = function () {
     return '<div class="vazio"><p>Essa ficha não existe mais ou você não tem acesso.</p><a class="bt pri" href="#/">Voltar</a></div>';
   };
+  /* três jeitos de entrar: Google, usuário e senha (pra quem tem controle dos pais no Google) e sem login */
   APP.telas.entrada = function () {
-    var E = APP.estado, cfg = B.configurado(), h = APP.h;
+    var E = APP.estado, cfg = B.configurado(), h = APP.h, sen = E.comSenha;
+    var form = '<form class="senha" data-a-submit="senha-entrar" autocomplete="on">' +
+      '<label class="campo"><span>Usuário ou e-mail</span><input class="in" id="s-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + h(E.sUser || '') + '"></label>' +
+      '<label class="campo"><span>Senha</span><input class="in" id="s-senha" name="password" type="password" autocomplete="current-password" minlength="6"></label>' +
+      '<div class="linha"><button class="bt pri" type="submit"' + (E.ocupado ? ' disabled' : '') + '>Entrar</button>' +
+      '<button class="bt fan" type="button" data-a="senha-criar"' + (E.ocupado ? ' disabled' : '') + '>Criar conta</button></div>' +
+      '<p class="nota mini">Senha com 6 letras ou mais. Se usar só um nome de usuário (sem e-mail), anote a senha: não tem como recuperar.' +
+      ' <button class="bt link" type="button" data-a="senha-esqueci">Esqueci a senha</button></p></form>';
     return '<section class="entrada">' +
       '<div class="entrada-k" aria-hidden="true"><i>領</i><i>域</i><i>展</i><i>開</i></div>' +
       '<h1 class="entrada-t">Mesa<br><em>Camellia</em></h1>' +
-      '<p class="entrada-s">Ficha automática de Camellia RPG. A ficha salva sozinha e o mestre acompanha tudo ao vivo.</p>' +
-      (E.erro ? '<p class="aviso-erro">' + h(E.erro) + '</p>' : '') +
-      (cfg ? '<button class="bt pri grande" data-a="entrar-google"><span class="g-ico" aria-hidden="true">G</span>Entrar com o Google</button>'
-        : '<p class="nota">O login do Google ainda não foi ligado neste site. Dá pra usar sem login enquanto isso.</p>') +
+      '<p class="entrada-s">Ficha automática de Camellia RPG, mapa da mesa e celular dos personagens. Tudo salva sozinho e o mestre acompanha ao vivo.</p>' +
+      (E.erro ? '<p class="aviso-erro" role="alert">' + h(E.erro) + '</p>' : '') +
+      (cfg ? '<button class="bt pri grande" data-a="entrar-google"><span class="g-ico" aria-hidden="true">G</span>Entrar com o Google</button>' +
+        '<button class="bt grande' + (sen ? ' on' : '') + '" data-a="com-senha" aria-expanded="' + (sen ? 'true' : 'false') + '">Entrar com usuário e senha</button>' + (sen ? form : '')
+        : '<p class="nota">O login online ainda não foi ligado neste site. Dá pra usar sem login enquanto isso.</p>') +
       '<button class="bt fan grande" data-a="entrar-local">Usar sem login (só neste aparelho)</button>' +
-      '<p class="nota mini">Dentro do Discord ou do Instagram o login do Google não funciona. Abra no Chrome ou no Safari.</p>' +
+      '<p class="nota mini">Dentro do Discord ou do Instagram o login do Google não funciona. Abra no Chrome ou no Safari, ou use usuário e senha.</p>' +
       '</section>';
   };
 
@@ -322,6 +346,43 @@
     APP.banco.sair().then(function () { location.hash = '#/'; location.reload(); });
   };
   A['entrar-local'] = function () { localStorage.setItem('cam:modo', 'local'); comecar(new B.Local()); };
+  A['com-senha'] = function () {
+    APP.estado.comSenha = !APP.estado.comSenha; APP.estado.erro = ''; APP.render();
+    if (APP.estado.comSenha) setTimeout(function () { var i = $('#s-user'); i && i.focus(); }, 60);
+  };
+  function erroLogin(e) {
+    var c = e && e.code;
+    return c === 'usuario-curto' ? 'O usuário precisa de 3 letras ou números.'
+      : c === 'auth/email-already-in-use' ? 'Esse usuário já existe. Toque em Entrar.'
+      : c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found' || c === 'auth/invalid-login-credentials' ? 'Usuário ou senha errados. Se ainda não tem conta, toque em Criar conta.'
+      : c === 'auth/weak-password' ? 'Senha fraca: use 6 letras ou mais.'
+      : c === 'auth/invalid-email' ? 'Esse e-mail não parece certo.'
+      : c === 'auth/too-many-requests' ? 'Muitas tentativas. Espere um pouco e tente de novo.'
+      : c === 'auth/missing-password' ? 'Falta a senha.'
+      : c === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.'
+      : c === 'auth/operation-not-allowed' ? 'O login com senha ainda não foi ativado no Firebase.'
+      : c === 'auth/unauthorized-domain' ? 'Este endereço ainda não foi liberado no Firebase (Domínios autorizados).'
+      : 'Não consegui entrar (' + (c || 'erro') + ').';
+  }
+  function comSenha(criar) {
+    if (!fire || APP.estado.ocupado) return;
+    var u = (($('#s-user') || {}).value || '').trim(), sn = ($('#s-senha') || {}).value || '';
+    APP.estado.sUser = u;
+    if (!u || !sn) { APP.estado.erro = 'Preencha usuário e senha.'; APP.render(); return; }
+    if (criar && sn.length < 6) { APP.estado.erro = 'Senha fraca: use 6 letras ou mais.'; APP.render(); return; }
+    APP.estado.erro = ''; APP.estado.ocupado = true; APP.render();
+    fire.entrarSenha(u, sn, criar).then(function () { APP.estado.ocupado = false; }, function (e) {
+      APP.estado.ocupado = false; APP.estado.erro = erroLogin(e); APP.render();
+    });
+  }
+  A['senha-entrar'] = function () { comSenha(false); };
+  A['senha-criar'] = function () { comSenha(true); };
+  A['senha-esqueci'] = function () {
+    var u = (($('#s-user') || {}).value || '').trim();
+    if (u.indexOf('@') < 1) { APP.estado.erro = 'Só dá pra recuperar se a conta foi criada com e-mail. Escreva o e-mail no campo de usuário.'; APP.render(); return; }
+    fire.recuperar(u).then(function () { APP.estado.erro = ''; APP.toast('Mandei um e-mail pra trocar a senha.'); APP.render(); },
+      function (e) { APP.estado.erro = erroLogin(e); APP.render(); });
+  };
   A['entrar-google'] = function () {
     if (!fire) return;
     APP.estado.erro = '';
@@ -379,6 +440,7 @@
     if (el.hasAttribute('data-raiz') && e.type !== 'input') { var o = {}; o[el.getAttribute('data-raiz')] = valorCampo(el); APP.mexer(fichaDe(el), o); return; }
     if (el.hasAttribute('data-mestre')) { APP.notaMestre && APP.notaMestre(el.getAttribute('data-mestre'), el.value); return; }
     if (el.hasAttribute('data-a-chk') && e.type === 'change') { var k = el.getAttribute('data-a-chk'); A[k] && A[k](el.checked, null, el, e); return; }
+    if (el.hasAttribute('data-a-mudar') && e.type === 'change') { var m = el.getAttribute('data-a-mudar'); A[m] && A[m](el.value, null, el, e); return; }
     if (el.hasAttribute('data-arquivo') && e.type === 'change') { var q = el.getAttribute('data-arquivo'); A[q] && A[q](el.files && el.files[0], null, el, e); el.value = ''; }
   }
   document.addEventListener('input', function (e) { if (e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') campo(e); });
@@ -387,21 +449,27 @@
   A.secreta = function (v) { APP.estado.secreta = !!v; APP.render(); };
 
   /* ---------- arquivos: foto e importação ---------- */
-  APP.reduzirFoto = function (arq) {
+  /* reduz uma imagem (arquivo ou endereço) pra JPEG. quadrado=true corta o meio (peça do mapa) */
+  APP.reduzirImg = function (fonte, lado, quadrado, q) {
     return new Promise(function (ok, erro) {
-      if (!arq || !/^image\//.test(arq.type)) { erro(new Error('Escolha uma imagem.')); return; }
-      var url = URL.createObjectURL(arq), im = new Image();
+      var arq = typeof fonte !== 'string';
+      if (arq && (!fonte || !/^image\//.test(fonte.type))) { erro(new Error('Escolha uma imagem.')); return; }
+      var url = arq ? URL.createObjectURL(fonte) : fonte, im = new Image();
       im.onload = function () {
-        var lado = 400, k = Math.min(1, lado / Math.max(im.width, im.height));
-        var cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
-        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-        URL.revokeObjectURL(url);
-        ok(cv.toDataURL('image/jpeg', 0.78));
+        var w = im.naturalWidth || im.width, hh = im.naturalHeight || im.height, sx = 0, sy = 0, sw = w, sh = hh;
+        if (quadrado) { var m = Math.min(w, hh); sx = (w - m) / 2; sy = (hh - m) / 2; sw = sh = m; }
+        var k = Math.min(1, lado / Math.max(sw, sh));
+        var cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+        var cx = cv.getContext('2d'); cx.fillStyle = '#10101a'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(im, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+        if (arq) URL.revokeObjectURL(url);
+        ok({ url: cv.toDataURL('image/jpeg', q || 0.78), w: cv.width, h: cv.height });
       };
-      im.onerror = function () { URL.revokeObjectURL(url); erro(new Error('Não consegui abrir essa imagem.')); };
+      im.onerror = function () { if (arq) URL.revokeObjectURL(url); erro(new Error('Não consegui abrir essa imagem.')); };
       im.src = url;
     });
   };
+  APP.reduzirFoto = function (arq) { return APP.reduzirImg(arq, 400).then(function (r) { return r.url; }); };
   APP.novaFicha = function (tipo, d) {
     var E = APP.estado;
     var npc = tipo !== 'pj';
@@ -444,17 +512,24 @@
       if (s.modo !== 'ok') {
         APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false;
         APP.estado.fichas = {}; APP.estado.rolagens = []; APP.estado.combate = null;
+        APP.estado.tokens = {}; APP.estado.msgs = []; APP.estado.linhas = {}; APP.estado.linhasOk = false; APP.estado.mapa = null; APP.estado.fundo = null; APP.estado.cel = {};
         APP.render(); return;
       }
       APP.estado.modo = 'ok'; APP.estado.user = s.user; APP.gm = !!s.gm; APP.estado.carregou = false;
       parar = banco.ouvir({
         fichas: function (m) {
           Object.keys(fila).forEach(function (id) { if (m[id]) Object.keys(fila[id]).forEach(function (k) { B.por(m[id], k, fila[id][k]); }); });
-          APP.estado.fichas = m; APP.estado.carregou = true; APP.render();
+          APP.estado.fichas = m; APP.estado.carregou = true; APP.aoFichas && APP.aoFichas(); APP.render();
         },
         rolagens: function (l) { APP.estado.rolagens = l; APP.render(); },
         combate: function (c) { APP.estado.combate = c; APP.render(); },
         mestre: function (n) { APP.mestre = { texto: n.texto || '', nomes: n.nomes || {} }; APP.render(); },
+        mapa: function (m) { APP.estado.mapa = m; APP.render(); },
+        fundo: function (f) { APP.estado.fundo = f; APP.render(); },
+        tokens: function (t) { APP.estado.tokens = t; APP.aoTokens && APP.aoTokens(); APP.render(); },
+        cel: function (c) { APP.estado.cel = c || {}; APP.render(); },
+        linhas: function (l) { APP.estado.linhas = l; APP.estado.linhasOk = true; APP.render(); },
+        msgs: function (l) { var antes = APP.estado.msgs; APP.estado.msgs = l; APP.aoMsgs && APP.aoMsgs(l, antes); APP.render(); },
         erro: function (e) { APP.toast('Erro no banco: ' + (e.code || e.message)); }
       });
     });

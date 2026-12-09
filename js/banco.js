@@ -1,18 +1,31 @@
 /* Banco da Mesa Camellia: dois adaptadores com a mesma interface.
    Local: localStorage, só neste aparelho (abas do mesmo navegador conversam pelo evento storage).
-   Firebase: login do Google + Firestore ao vivo. O SDK só é baixado se firebase-config.js estiver preenchido.
+   Firebase: login do Google ou usuário e senha + Firestore ao vivo. O SDK só é baixado se firebase-config.js estiver preenchido.
 
    Interface:
      iniciar(cb)          cb({modo: 'entrada'|'ok'|'erro', user, gm, erro})  (pode ser chamado mais de uma vez)
-     entrar() / sair()
-     ouvir(h)             h.fichas(mapa), h.rolagens(lista), h.combate(c), h.mestre(notas). Devolve função pra parar.
+     entrar() / entrarSenha(usuario, senha, criar) / recuperar(email) / sair()
+     ouvir(h)             h.fichas(mapa), h.rolagens(lista), h.combate(c), h.mestre(notas),
+                          h.mapa(m), h.fundo(f), h.tokens(mapa), h.cel(conf), h.linhas(mapa), h.msgs(lista). Devolve função pra parar.
      criar(doc)           Promise(id)
      gravar(id, caminhos) caminhos tipo {'d.attr.fisico': 3, visivel: true}; null apaga
-     apagar(id), rolar(r), combate(c), mestre(qual, caminhos), limparRolagens() */
+     apagar(id), rolar(r), combate(c), mestre(qual, caminhos), limparRolagens()
+     mapa(caminhos), fundo(doc|null), criarToken(doc), token(id, caminhos), apagarToken(id)
+     cel(caminhos), linha(id, doc), apagarLinha(id), msg(doc), audio(doc) -> id, lerAudio(id), limparMsgs() */
 (function (g) {
   'use strict';
   var SDK = 'https://www.gstatic.com/firebasejs/10.14.1/firebase-';
-  var MAX_ROL = 40;
+  var MAX_ROL = 40, MAX_MSG = 200, MAX_AUD = 30;
+  /* quem entra só com nome de usuário ganha um e-mail que não existe, num domínio do Marcos que não recebe nada */
+  var DOMINIO = 'marcos-mili.github.io';
+  function emailDe(u) {
+    u = String(u || '').trim();
+    if (u.indexOf('@') > 0) return u.toLowerCase();
+    var s = u.normalize ? u.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : u;
+    s = s.toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').replace(/^[._-]+|[._-]+$/g, '');
+    return s.length >= 3 ? s + '@' + DOMINIO : '';
+  }
+  function nomeDe(u) { u = String(u || '').trim(); return (u.indexOf('@') > 0 ? u.split('@')[0] : u).slice(0, 40); }
 
   function obj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
   function por(o, caminho, v) {
@@ -39,7 +52,7 @@
   Local.prototype.ler = function () {
     var db; try { db = JSON.parse(localStorage.getItem(this.chave)); } catch (e) { db = null; }
     db = obj(db) ? db : {};
-    ['fichas', 'rolagens', 'mesa', 'mestre'].forEach(function (k) { if (!obj(db[k])) db[k] = {}; });
+    ['fichas', 'rolagens', 'mesa', 'mestre', 'tokens', 'linhas', 'msgs', 'audios'].forEach(function (k) { if (!obj(db[k])) db[k] = {}; });
     return db;
   };
   Local.prototype.salvar = function (db) {
@@ -57,7 +70,18 @@
     h.rolagens && h.rolagens(rs);
     h.combate && h.combate(db.mesa.combate || null);
     h.mestre && h.mestre(db.mestre.notas || {});
+    h.mapa && h.mapa(db.mesa.mapa || null);
+    h.fundo && h.fundo(db.mesa.fundo || null);
+    h.tokens && h.tokens(clone(db.tokens));
+    h.cel && h.cel(db.mesa.celular || {});
+    h.linhas && h.linhas(clone(db.linhas));
+    h.msgs && h.msgs(lista(db.msgs).sort(function (a, b) { return a.em - b.em; }));
   };
+  function lista(m) { return Object.keys(m).map(function (k) { return Object.assign({ id: k }, m[k]); }); }
+  function cortar(m, max) {
+    var ks = Object.keys(m).sort(function (a, b) { return m[b].em - m[a].em; });
+    ks.slice(max).forEach(function (k) { delete m[k]; });
+  }
   Local.prototype.iniciar = function (cb) { cb({ modo: 'ok', user: { uid: 'local', nome: 'Você' }, gm: true }); };
   Local.prototype.entrar = function () { return Promise.resolve(); };
   Local.prototype.sair = function () { return Promise.resolve(); };
@@ -83,6 +107,31 @@
     Object.keys(caminhos).forEach(function (k) { por(db.mestre[qual], k, caminhos[k]); });
     return this.salvar(db);
   };
+
+  Local.prototype.mexerEm = function (onde, caminhos) {
+    var db = this.ler(), alvo = onde(db);
+    Object.keys(caminhos).forEach(function (k) { por(alvo, k, caminhos[k]); });
+    return this.salvar(db);
+  };
+  Local.prototype.mapa = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.mapa)) db.mesa.mapa = {}; return db.mesa.mapa; }, c); };
+  Local.prototype.fundo = function (f) { var db = this.ler(); if (f) db.mesa.fundo = f; else delete db.mesa.fundo; return this.salvar(db); };
+  Local.prototype.criarToken = function (doc) { var db = this.ler(), id = idNovo(); db.tokens[id] = clone(doc); return this.salvar(db).then(function () { return id; }); };
+  Local.prototype.token = function (id, c) {
+    var db = this.ler(); if (!db.tokens[id]) return Promise.reject(new Error('Peça não encontrada.'));
+    Object.keys(c).forEach(function (k) { por(db.tokens[id], k, c[k]); });
+    return this.salvar(db);
+  };
+  Local.prototype.apagarToken = function (id) { var db = this.ler(); delete db.tokens[id]; return this.salvar(db); };
+  Local.prototype.cel = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.celular)) db.mesa.celular = {}; return db.mesa.celular; }, c); };
+  Local.prototype.linha = function (id, doc) { var db = this.ler(); db.linhas[id] = Object.assign(db.linhas[id] || {}, clone(doc)); return this.salvar(db); };
+  Local.prototype.apagarLinha = function (id) { var db = this.ler(); delete db.linhas[id]; return this.salvar(db); };
+  Local.prototype.msg = function (doc) { var db = this.ler(); db.msgs[idNovo()] = clone(doc); cortar(db.msgs, MAX_MSG); return this.salvar(db); };
+  Local.prototype.audio = function (doc) {
+    var db = this.ler(), id = idNovo(); db.audios[id] = clone(doc); cortar(db.audios, MAX_AUD);
+    return this.salvar(db).then(function () { return id; });
+  };
+  Local.prototype.lerAudio = function (id) { return Promise.resolve(this.ler().audios[id] || null); };
+  Local.prototype.limparMsgs = function () { var db = this.ler(); db.msgs = {}; db.audios = {}; return this.salvar(db); };
 
   /* ---------------- Firebase ---------------- */
   function configurado() {
@@ -117,7 +166,7 @@
         if (!u || u.isAnonymous) { self.user = null; cb({ modo: 'entrada' }); return; }
         self.fs.doc('mestre/notas').get().then(function () { return true; }, function () { return false; }).then(function (gm) {
           self.gm = gm;
-          self.user = { uid: u.uid, nome: String(u.displayName || 'Jogador').slice(0, 40) };
+          self.user = { uid: u.uid, nome: String(u.displayName || self.nomePendente || 'Jogador').slice(0, 40) };
           cb({ modo: 'ok', user: self.user, gm: gm });
         });
       });
@@ -131,6 +180,16 @@
       throw e;
     });
   };
+  Fire.prototype.entrarSenha = function (usuario, senha, criar) {
+    var email = emailDe(usuario), nome = nomeDe(usuario), auth = this.auth;
+    if (!email) { var e = new Error('usuario-curto'); e.code = 'usuario-curto'; return Promise.reject(e); }
+    this.nomePendente = nome;
+    if (!criar) return auth.signInWithEmailAndPassword(email, senha);
+    return auth.createUserWithEmailAndPassword(email, senha).then(function (c) {
+      return c && c.user && c.user.updateProfile ? c.user.updateProfile({ displayName: nome }).catch(function () { }) : null;
+    });
+  };
+  Fire.prototype.recuperar = function (email) { return this.auth.sendPasswordResetEmail(String(email).trim()); };
   Fire.prototype.sair = function () { return this.auth.signOut(); };
   Fire.prototype.ouvir = function (h) {
     var fs = this.fs, uid = this.user.uid, paradas = [];
@@ -155,6 +214,29 @@
       var l = []; s.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); h.rolagens(l);
     }, erro));
     paradas.push(fs.doc('mesa/combate').onSnapshot(function (s) { h.combate(s.exists ? s.data() : null); }, erro));
+    function doc(p, f, vazio) { paradas.push(fs.doc(p).onSnapshot(function (s) { f(s.exists ? s.data() : vazio); }, erro)); }
+    function mapa(q, f) { paradas.push(q.onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); f(m); }, erro)); }
+    if (h.mapa) doc('mesa/mapa', h.mapa, null);
+    if (h.fundo) doc('mesa/fundo', h.fundo, null);
+    if (h.cel) doc('mesa/celular', h.cel, {});
+    if (h.tokens) mapa(this.gm ? fs.collection('tokens') : fs.collection('tokens').where('oculto', '==', false), h.tokens);
+    if (h.linhas) mapa(fs.collection('linhas'), h.linhas);
+    if (h.msgs) {
+      /* jogador: grupo, as que chegaram pra ele e as que ele mandou (três consultas, por causa das regras) */
+      var partes = {}, qs = this.gm ? { tudo: fs.collection('msgs') } : {
+        grupo: fs.collection('msgs').where('para', '==', 'todos'),
+        pra: fs.collection('msgs').where('para', '==', uid),
+        de: fs.collection('msgs').where('deUid', '==', uid)
+      };
+      Object.keys(qs).forEach(function (k) {
+        mapa(qs[k], function (m) {
+          partes[k] = m;
+          var tudo = {};
+          Object.keys(partes).forEach(function (p) { Object.assign(tudo, partes[p]); });
+          h.msgs(Object.keys(tudo).map(function (id) { return Object.assign({ id: id }, tudo[id]); }).sort(function (a, b) { return a.em - b.em; }).slice(-MAX_MSG));
+        });
+      });
+    }
     return function () { paradas.forEach(function (p) { p(); }); };
   };
   Fire.prototype.criar = function (doc) { var ref = this.fs.collection('fichas').doc(); return ref.set(doc).then(function () { return ref.id; }); };
@@ -165,16 +247,41 @@
   };
   Fire.prototype.apagar = function (id) { return this.fs.collection('fichas').doc(id).delete(); };
   Fire.prototype.rolar = function (r) { return this.fs.collection('rolagens').add(r); };
-  Fire.prototype.limparRolagens = function () {
+  /* apaga a coleção inteira, de 400 em 400 (o lote do Firestore aceita até 500) */
+  Fire.prototype.apagarTodos = function (col) {
     var fs = this.fs;
-    return fs.collection('rolagens').get().then(function (s) {
-      var b = fs.batch(); s.forEach(function (d) { b.delete(d.ref); }); return b.commit();
+    return fs.collection(col).get().then(function (s) {
+      var refs = [], lotes = [];
+      s.forEach(function (d) { refs.push(d.ref); });
+      for (var i = 0; i < refs.length; i += 400) {
+        var b = fs.batch(); refs.slice(i, i + 400).forEach(function (r) { b.delete(r); }); lotes.push(b.commit());
+      }
+      return Promise.all(lotes);
     });
   };
+  Fire.prototype.limparRolagens = function () { return this.apagarTodos('rolagens'); };
   Fire.prototype.combate = function (c) { var ref = this.fs.doc('mesa/combate'); return c ? ref.set(c) : ref.delete(); };
   Fire.prototype.mestre = function (qual, caminhos) {
     return this.fs.doc('mestre/' + qual).set(aninhar(caminhos, this.FV.delete()), { merge: true });
   };
 
-  g.BANCO = { Local: Local, Fire: Fire, configurado: configurado, por: por, aninhar: aninhar };
+  Fire.prototype.juntar = function (p, c) { return this.fs.doc(p).set(aninhar(c, this.FV.delete()), { merge: true }); };
+  Fire.prototype.mapa = function (c) { return this.juntar('mesa/mapa', c); };
+  Fire.prototype.fundo = function (f) { var ref = this.fs.doc('mesa/fundo'); return f ? ref.set(f) : ref.delete(); };
+  Fire.prototype.criarToken = function (doc) { var ref = this.fs.collection('tokens').doc(); return ref.set(doc).then(function () { return ref.id; }); };
+  Fire.prototype.token = function (id, c) {
+    var FV = this.FV, u = {};
+    Object.keys(c).forEach(function (k) { u[k] = c[k] === null ? FV.delete() : c[k]; });
+    return this.fs.collection('tokens').doc(id).update(u);
+  };
+  Fire.prototype.apagarToken = function (id) { return this.fs.collection('tokens').doc(id).delete(); };
+  Fire.prototype.cel = function (c) { return this.juntar('mesa/celular', c); };
+  Fire.prototype.linha = function (id, doc) { return this.fs.collection('linhas').doc(id).set(doc, { merge: true }); };
+  Fire.prototype.apagarLinha = function (id) { return this.fs.collection('linhas').doc(id).delete(); };
+  Fire.prototype.msg = function (doc) { return this.fs.collection('msgs').add(doc); };
+  Fire.prototype.audio = function (doc) { var ref = this.fs.collection('audios').doc(); return ref.set(doc).then(function () { return ref.id; }); };
+  Fire.prototype.lerAudio = function (id) { return this.fs.collection('audios').doc(id).get().then(function (s) { return s.exists ? s.data() : null; }); };
+  Fire.prototype.limparMsgs = function () { return Promise.all([this.apagarTodos('msgs'), this.apagarTodos('audios')]); };
+
+  g.BANCO = { Local: Local, Fire: Fire, configurado: configurado, por: por, aninhar: aninhar, emailDe: emailDe, nomeDe: nomeDe };
 })(window);

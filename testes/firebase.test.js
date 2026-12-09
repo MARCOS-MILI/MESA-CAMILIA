@@ -19,16 +19,22 @@ function falso(R) {
   let user = JSON.parse(sessionStorage.getItem('fakeuser') || 'null');
   const ouvAuth = [];
   const setUser = (u) => { user = u; sessionStorage.setItem('fakeuser', JSON.stringify(u)); setTimeout(() => ouvAuth.forEach((f) => f(u)), 0); };
-  const logado = () => !!user && user.provider === 'google.com';
+  const logado = () => !!user && (user.provider === 'google.com' || user.provider === 'password');
   const mestre = () => logado() && user.emailVerified && user.email === R.mestre;
 
   /* regras (iguais às do firestore.rules) */
   function podeLer(p, d) {
     const [c] = p.split('/');
     if (c === 'fichas') return mestre() || (logado() && !!d && (d.dono === user.uid || d.visivel === true));
-    if (c === 'rolagens' || c === 'mesa') return logado();
+    if (c === 'rolagens' || c === 'mesa' || c === 'linhas') return logado();
     if (c === 'mestre') return mestre();
+    if (c === 'tokens') return mestre() || (logado() && !!d && d.oculto === false);
+    if (c === 'msgs' || c === 'audios') return mestre() || (logado() && !!d && (d.para === 'todos' || d.para === user.uid || d.deUid === user.uid));
     return false;
+  }
+  function temSinal() {
+    const c = ler()['mesa/celular'];
+    return !c || (c.desligado !== true && !(c.cortados && Object.prototype.hasOwnProperty.call(c.cortados, user.uid)));
   }
   function podeEscrever(p, antes, depois) {
     const [c] = p.split('/');
@@ -46,6 +52,32 @@ function falso(R) {
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300;
     }
     if (c === 'mesa' || c === 'mestre') return mestre();
+    if (c === 'tokens') {
+      if (mestre()) return true;
+      if (!logado()) return false;
+      const foto = (d) => !('foto' in d) || (typeof d.foto === 'string' && d.foto.length < 120000);
+      if (antes === undefined) return depois.dono === user.uid && depois.oculto === false && foto(depois);
+      if (depois === undefined) return antes.dono === user.uid;
+      return antes.dono === user.uid && depois.dono === antes.dono && depois.oculto === false && foto(depois);
+    }
+    if (c === 'linhas') {
+      if (mestre()) return true;
+      if (depois === undefined) return false;
+      return logado() && p.split('/')[1] === user.uid && depois.dono === user.uid && depois.npc === false && typeof depois.nome === 'string' && depois.nome.length <= 30;
+    }
+    if (c === 'msgs') {
+      if (depois === undefined) return mestre();
+      if (antes !== undefined) return false;
+      if (mestre()) return true;
+      const ks = ['de', 'deUid', 'deNome', 'para', 'texto', 'em', 'ruido', 'aud', 'dur'];
+      return logado() && temSinal() && depois.deUid === user.uid && depois.de === user.uid && Object.keys(depois).every((k) => ks.includes(k)) &&
+        typeof depois.texto === 'string' && depois.texto.length <= 500 && typeof depois.deNome === 'string' && depois.deNome.length <= 30;
+    }
+    if (c === 'audios') {
+      if (depois === undefined) return mestre();
+      if (antes !== undefined) return false;
+      return mestre() || (logado() && temSinal() && depois.deUid === user.uid && typeof depois.dado === 'string' && depois.dado.length < 650000);
+    }
     return false;
   }
   /* consulta: o Firestore recusa a consulta inteira se ela puder trazer algo proibido */
@@ -54,6 +86,8 @@ function falso(R) {
       if (mestre()) return true;
       return logado() && filtros.some((f) => (f[0] === 'dono' && f[2] === user.uid) || (f[0] === 'visivel' && f[2] === true));
     }
+    if (col === 'tokens') return mestre() || (logado() && filtros.some((f) => f[0] === 'oculto' && f[2] === false));
+    if (col === 'msgs' || col === 'audios') return mestre() || (logado() && filtros.some((f) => (f[0] === 'para' && (f[2] === 'todos' || f[2] === user.uid)) || (f[0] === 'deUid' && f[2] === user.uid)));
     return podeLer(col + '/x', {});
   }
 
@@ -131,8 +165,29 @@ function falso(R) {
     batch() { const ops = []; return { delete: (r) => ops.push(r), commit: () => Promise.all(ops.map((r) => r.delete())) }; }
   };
   class Google { setCustomParameters() { } }
+  const contas = () => JSON.parse(localStorage.getItem('fakeauth') || '{}');
+  const comPerfil = (u) => Object.assign({}, u, {
+    async updateProfile(p) { const c = contas(); if (c[u.email]) { c[u.email].nome = p.displayName; localStorage.setItem('fakeauth', JSON.stringify(c)); } if (user && user.uid === u.uid) { user.displayName = p.displayName; sessionStorage.setItem('fakeuser', JSON.stringify(user)); } }
+  });
   const auth = {
     get currentUser() { return user; },
+    async createUserWithEmailAndPassword(email, senha) {
+      if (window.__senhaDesligada) throw erro('auth/operation-not-allowed');
+      const c = contas();
+      if (c[email]) throw erro('auth/email-already-in-use');
+      if (String(senha).length < 6) throw erro('auth/weak-password');
+      const uid = 'p-' + email.replace(/[^a-z]/g, '');
+      c[email] = { senha, uid, nome: null }; localStorage.setItem('fakeauth', JSON.stringify(c));
+      const u = { uid, email, emailVerified: false, displayName: null, provider: 'password', isAnonymous: false };
+      setUser(u); return { user: comPerfil(u) };
+    },
+    async signInWithEmailAndPassword(email, senha) {
+      const c = contas()[email];
+      if (!c || c.senha !== senha) throw erro('auth/invalid-credential');
+      const u = { uid: c.uid, email, emailVerified: false, displayName: c.nome, provider: 'password', isAnonymous: false };
+      setUser(u); return { user: comPerfil(u) };
+    },
+    async sendPasswordResetEmail(email) { window.__resetPara = email; },
     onAuthStateChanged(cb) { ouvAuth.push(cb); setTimeout(() => cb(user), 5); },
     async signInWithPopup() {
       const g = window.__google; if (!g) throw erro('auth/popup-closed-by-user');
@@ -149,7 +204,7 @@ function falso(R) {
 
 (async () => {
   const srv = await subir();
-  const br = await chromium.launch();
+  const br = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await br.newContext({ viewport: { width: 400, height: 820 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ body: '', contentType: 'text/css' }));
   await ctx.route('**/firebase-config.js', (r) => r.fulfill({ body: 'window.CAM_FIREBASE = { apiKey: "teste", projectId: "teste" };', contentType: 'application/javascript' }));
@@ -252,6 +307,135 @@ function falso(R) {
   const depois = Object.keys(await db(m)).filter((k) => k.startsWith('rolagens/')).length;
   ok(antes === depois, 'rolagem secreta não vai pro banco');
   await m.click('.folha-x');
+
+  // ---------- mapa ----------
+  await j.goto(srv.url + '#/mapa'); await j.waitForSelector('.tab'); await quadro(j);
+  ok(!(await j.isVisible('[data-a="tab-moldes"]')), 'jogador não troca o mapa');
+  await j.click('[data-a="tab-pecas"]'); await quadro(j);
+  ok(await j.isVisible('.pc[data-v="' + idAna + '"]'), 'jogador pode pôr a própria ficha no mapa');
+  ok(!(await j.isVisible('.pc[data-v="' + idNpc + '"]')), 'jogador não põe NPC no mapa');
+  await j.click('.pc[data-v="' + idAna + '"]');
+  await j.waitForSelector('.tk');
+  await j.waitForTimeout(200);
+  base = await db(j);
+  const tkAna = Object.keys(base).find((k) => k.startsWith('tokens/') && base[k].ficha === idAna);
+  ok(tkAna && base[tkAna].dono === 'g-anatestecom' && base[tkAna].nome === 'Kaori' && base[tkAna].oculto === false, 'peça do jogador grava com dono e nome da ficha');
+  const idTkAna = tkAna ? tkAna.split('/')[1] : '';
+  await m.goto(srv.url + '#/mapa'); await m.waitForSelector('.tab');
+  ok(await esperar(m, (id) => !!document.querySelector('.tk[data-tk="' + id + '"]'), idTkAna), 'mestre vê a peça do jogador');
+  const zj = await j.evaluate(() => APP.vista.z);
+  const bx = await j.locator('.tk[data-tk="' + idTkAna + '"]').boundingBox();
+  const x0 = base[tkAna].x;
+  await j.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await j.mouse.down();
+  await j.mouse.move(bx.x + bx.width / 2 + 2 * 64 * zj, bx.y + bx.height / 2, { steps: 8 });
+  ok(/\d+ m/.test(await j.textContent('.tab-m')), 'arrastando mostra a distância em metros');
+  await j.mouse.up();
+  ok(await esperar(m, (a) => APP.estado.tokens[a.id] && APP.estado.tokens[a.id].x === a.x, { id: idTkAna, x: x0 + 2 }), 'mestre vê a peça andar dois quadrados');
+  await m.click('[data-a="tab-pecas"]'); await quadro(m);
+  await m.click('.pc[data-v="' + idNpc + '"]');
+  ok(await esperar(j, () => [...document.querySelectorAll('.tk-n')].some((e) => e.textContent === 'Desconhecido')), 'jogador vê a peça do NPC como Desconhecido');
+  base = await db(m);
+  const tkNpc = Object.keys(base).find((k) => k.startsWith('tokens/') && base[k].ficha === idNpc);
+  const idTkNpc = tkNpc ? tkNpc.split('/')[1] : '';
+  ok(tkNpc && !/Sukuna/.test(JSON.stringify(base[tkNpc])), 'nome real do NPC não vai pra peça');
+  ok(!(await j.$eval('.tk[data-tk="' + idTkNpc + '"]', (e) => e.classList.contains('meu'))), 'jogador não arrasta a peça do NPC');
+  const negTk = await j.evaluate(async (id) => { try { await firebase.firestore().collection('tokens').doc(id).update({ x: 0 }); return 'mexeu'; } catch (e) { return e.code; } }, idTkNpc);
+  ok(negTk === 'permission-denied', 'regras barram o jogador de mexer na peça dos outros');
+  await m.click('.tk[data-tk="' + idTkNpc + '"]'); await quadro(m);
+  await m.click('[data-a="tk-oculto"]');
+  ok(await esperar(j, (id) => !document.querySelector('.tk[data-tk="' + id + '"]'), idTkNpc), 'peça escondida some pro jogador');
+  ok(await esperar(m, (id) => !!document.querySelector('.tk.oculto[data-tk="' + id + '"]'), idTkNpc), 'mestre continua vendo a peça escondida');
+  await m.click('[data-a="tab-sel-x"]');
+  await m.click('[data-a="tab-moldes"]'); await quadro(m);
+  await m.click('.molde[data-v="metro"]');
+  ok(await esperar(j, () => APP.mapaAtual().molde === 'metro'), 'jogador vê o mapa que o mestre escolheu');
+  await m.click('.folha-x');
+
+  // ---------- celular ----------
+  await j.goto(srv.url + '#/cel'); await j.waitForSelector('.cel');
+  ok(await esperar(j, () => { const l = APP.estado.linhas[APP.estado.user.uid]; return !!l && l.nome === 'Kaori'; }), 'linha do jogador nasce com o nome do personagem');
+  await m.goto(srv.url + '#/cel'); await m.waitForSelector('.cel');
+  await m.fill('#cel-npc', 'Número desconhecido'); await m.click('form[data-a-submit="cel-npc"] button');
+  ok(await esperar(m, () => /Número desconhecido/.test((document.querySelector('select[data-a-mudar="cel-como"]') || {}).textContent || '')), 'mestre cria um contato NPC e fala como ele');
+  base = await db(m);
+  const npcL = (Object.keys(base).find((k) => k.startsWith('linhas/npc-')) || '').split('/')[1];
+  ok(!(await j.isVisible('.cel-conv[href="#/cel/' + npcL + '"]')), 'contato do mestre não aparece pro jogador antes de falar');
+  await m.click('.cel-conv[href="#/cel/g-anatestecom"]'); await m.waitForSelector('#cel-txt');
+  await m.fill('#cel-txt', 'Oi Kaori. Sei o que você viu.'); await m.press('#cel-txt', 'Enter');
+  ok(await esperar(j, () => (document.querySelector('.nav-n') || {}).textContent === '1'), 'jogador ganha o aviso de mensagem nova');
+  ok(await esperar(j, (id) => !!document.querySelector('.cel-conv.nova[href="#/cel/' + id + '"]'), npcL), 'conversa nova aparece na lista do jogador');
+  await j.click('.cel-conv[href="#/cel/' + npcL + '"]'); await j.waitForSelector('#cel-txt'); await quadro(j);
+  ok(/Sei o que você viu/.test(await j.textContent('.cel-msgs')), 'jogador lê a mensagem do NPC');
+  ok(!(await j.isVisible('.nav-n')), 'abriu a conversa, conta como lida');
+  await j.fill('#cel-txt', 'Quem é você?'); await j.press('#cel-txt', 'Enter');
+  ok(await esperar(m, () => /Quem é você/.test((document.querySelector('.cel-msgs') || {}).textContent || '')), 'mestre recebe a resposta na hora');
+  await m.click('.cel-ctrl summary'); await quadro(m);
+  await m.click('[data-a="cel-ruido"][data-v="3"]');
+  await esperar(j, () => APP.estado.cel.ruido === 3);
+  await j.goto(srv.url + '#/cel/todos'); await j.waitForSelector('#cel-txt');
+  const orig = 'Estou indo pra estação agora mesmo, me esperem perto da saída norte do metrô';
+  await j.fill('#cel-txt', orig); await j.press('#cel-txt', 'Enter');
+  await j.waitForTimeout(300);
+  base = await db(j);
+  const grupo = Object.keys(base).filter((k) => k.startsWith('msgs/') && base[k].para === 'todos').map((k) => base[k]);
+  ok(grupo.length === 1 && grupo[0].texto !== orig && grupo[0].ruido === 3, 'com interferência a mensagem chega embaralhada');
+  ok(await esperar(m, () => APP.estado.msgs.some((x) => x.para === 'todos')), 'mestre vê o grupo');
+  await m.click('[data-a="cel-sinal"]');
+  ok(await esperar(j, () => !!document.querySelector('.cel-aviso.mudo')), 'linha cortada: jogador fica sem serviço');
+  const negMsg = await j.evaluate(async () => { const u = APP.estado.user.uid; try { await firebase.firestore().collection('msgs').add({ de: u, deUid: u, deNome: 'Kaori', para: 'todos', texto: 'fura', em: Date.now(), ruido: 0 }); return 'foi'; } catch (e) { return e.code; } });
+  ok(negMsg === 'permission-denied', 'regras barram mensagem sem sinal');
+  await m.click('[data-a="cel-sinal"]');
+  ok(await esperar(j, () => !!document.querySelector('#cel-txt')), 'mestre religa a linha');
+  await m.click('[data-a="cel-cortar"][data-v="g-anatestecom"]');
+  ok(await esperar(j, () => !!document.querySelector('.cel-aviso.mudo')), 'mestre corta o sinal só de um jogador');
+  await m.click('[data-a="cel-cortar"][data-v="g-anatestecom"]');
+  await m.click('[data-a="cel-ruido"][data-v="0"]');
+  ok(await esperar(j, () => !!document.querySelector('#cel-txt') && APP.estado.cel.ruido === 0), 'sinal volta pro jogador');
+  // áudio (microfone falso do Chrome)
+  await j.click('[data-a="cel-gravar"]');
+  ok(await j.waitForSelector('.cel-grav', { timeout: 4000 }).then(() => true, () => false), 'grava áudio');
+  await j.waitForTimeout(1300);
+  await j.click('.cel-grav [data-a="cel-gravar"]');
+  ok(await esperar(m, () => APP.estado.msgs.some((x) => x.aud)), 'mestre recebe o áudio');
+  base = await db(m);
+  const aud = Object.keys(base).find((k) => k.startsWith('audios/'));
+  ok(!!aud && /^data:audio\//.test(base[aud].dado) && base[aud].dado.length < 650000, 'áudio fica pequeno no banco');
+  await m.goto(srv.url + '#/cel/todos'); await m.waitForSelector('.msg-aud');
+  await m.click('.msg-aud');
+  ok(await esperar(m, (id) => !!APP.cel.audios[id], aud ? aud.split('/')[1] : ''), 'mestre baixa e toca o áudio');
+
+  // ---------- usuário e senha ----------
+  const k = await abrir();
+  ok(await k.isVisible('[data-a="com-senha"]'), 'entrada tem a opção de usuário e senha');
+  await k.click('[data-a="com-senha"]'); await quadro(k);
+  await k.fill('#s-user', 'Rin Teste'); await k.fill('#s-senha', '123');
+  await k.click('[data-a="senha-criar"]'); await quadro(k);
+  ok(/Senha fraca/.test(await k.textContent('.aviso-erro')), 'senha curta é recusada');
+  await k.fill('#s-senha', 'segredo1'); await k.click('[data-a="senha-criar"]');
+  await k.waitForSelector('.inicio');
+  ok(await k.evaluate(() => APP.estado.user.nome) === 'Rin Teste', 'conta com senha usa o nome de usuário');
+  ok(!(await k.isVisible('.nav a[href="#/mesa"]')), 'conta com senha não vira mestre');
+  ok(!!(await k.evaluate(() => JSON.parse(localStorage.getItem('fakeauth'))['rin.teste@marcos-mili.github.io'])), 'usuário sem e-mail vira um e-mail interno');
+  await k.click('[data-a="nova"][data-v="pj"]'); await k.waitForSelector('.ficha');
+  const idRin = await k.evaluate(() => APP.rota().id);
+  await k.waitForTimeout(200);
+  ok(((await db(k))['fichas/' + idRin] || {}).dono === 'p-rintestemarcosmiligithubio', 'conta com senha salva ficha no banco');
+  await k.goto(srv.url + '#/cel/g-anatestecom'); await k.waitForSelector('#cel-txt');
+  await k.fill('#cel-txt', 'Kaori, sou eu, a Rin'); await k.press('#cel-txt', 'Enter');
+  ok(await esperar(j, () => !!document.querySelector('.nav-n')), 'jogador recebe mensagem de outro jogador');
+  await m.goto(srv.url + '#/cel'); await m.waitForSelector('.cel-lista');
+  ok(await esperar(m, () => /Grampo/.test(document.querySelector('.cel-lista').textContent)), 'mestre ouve a conversa entre jogadores (grampo)');
+  base = await db(m);
+  ok(Object.keys(base).filter((x) => x.startsWith('msgs/')).every((x) => base[x].deNome && base[x].deNome !== 'Número desconhecido' || base[x].de.startsWith('npc-')), 'quem manda aparece com o próprio nome');
+  ok(!JSON.stringify(base).includes('@'), 'e-mail continua fora do banco');
+  await k.click('[data-a="sair"]'); await k.waitForSelector('.entrada');
+  await k.click('[data-a="com-senha"]'); await quadro(k);
+  await k.fill('#s-user', 'Rin Teste'); await k.fill('#s-senha', 'errada1'); await k.click('.senha button[type="submit"]');
+  ok(await esperar(k, () => /errados/.test((document.querySelector('.aviso-erro') || {}).textContent || '')), 'senha errada avisa');
+  await k.fill('#s-senha', 'segredo1'); await k.click('[data-a="senha-criar"]');
+  ok(await esperar(k, () => /já existe/.test((document.querySelector('.aviso-erro') || {}).textContent || '')), 'criar de novo avisa que já existe');
+  await k.fill('#s-senha', 'segredo1'); await k.click('.senha button[type="submit"]');
+  ok(await k.waitForSelector('.inicio', { timeout: 4000 }).then(() => true, () => false), 'entra de novo com usuário e senha');
 
   // sair
   await j.click('[data-a="sair"]');
