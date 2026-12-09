@@ -14,9 +14,9 @@ Só dá para fazer com a sua conta, o Claude não faz por você. Pode ser pelo n
 
 ## No GitHub
 
-8. O Claude Code não tem permissão de criar repositório na sua conta, então esse é com você: em github.com/new, nome `mesa-camellia`, **Public** (o Pages grátis só publica repositório público; o site não tem nada secreto, fichas, mapa e mensagens ficam no Firebase), sem README, sem .gitignore, sem licença. Depois dê acesso ao app do Claude: github.com/settings/installations > Claude > Configure > Repository access > adicionar `mesa-camellia` > Save. Aí é só avisar o Claude Code que ele sobe o código.
+8. O repositório é o `MARCOS-MILI/MESA-CAMILIA` (criado por você em 09/12/2026, o código já está lá). No plano grátis o Pages só publica repositório público: Settings > General > Danger Zone > Change visibility > Public. O site não tem nada secreto: fichas, mapa e mensagens ficam no Firebase.
 9. No repositório: Settings > Pages > Deploy from a branch > `main` > `/ (root)`.
-10. O site fica em `https://marcos-mili.github.io/mesa-camellia/`.
+10. O site fica em `https://marcos-mili.github.io/MESA-CAMILIA/` (com maiúsculas, igual ao nome do repositório).
 
 ## Teste final
 

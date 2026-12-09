@@ -2,7 +2,7 @@
 
 Site de ficha automática do **Camellia RPG, 2ª edição (v2.1)**, de Gabriel Martins Ferreira Marques (sistema brasileiro não oficial de Jujutsu Kaisen). A mesa é a do Lucas Vailati. O personagem do Marcos é o Gal Enoque.
 Ficha que salva sozinha, mapa da mesa com as fotos dos personagens e celular dos personagens, tudo ao vivo pro mestre. HTML, CSS e JS puros, sem build, GitHub Pages a partir da `main`, pasta raiz.
-Repositório: `MARCOS-MILI/mesa-camellia`. Em 09/12/2026 o app do Claude não conseguiu criar (403); o Marcos cria vazio e público e dá acesso ao app, aí é `add_repo` e `git push -u origin main`.
+Repositório: `MARCOS-MILI/MESA-CAMILIA` (o Marcos criou em 09/12/2026; o app do Claude não pode criar repositório). Site: `https://marcos-mili.github.io/MESA-CAMILIA/`, depois de deixar público e ligar o Pages.
 
 ## O que o Marcos pediu
 
@@ -88,7 +88,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 
 ## Pendências
 
-1. O Marcos criar o repositório e fazer o `docs/PASSO-A-PASSO.md` (inclui ativar E-mail/senha) e mandar o `firebaseConfig`.
+1. O Marcos deixar o repositório público, ligar o Pages e fazer o `docs/PASSO-A-PASSO.md` (inclui ativar E-mail/senha) e mandar o `firebaseConfig`.
 2. Conferir com o livro os números base de Corpo Amaldiçoado e Maldição (hoje zero, com aviso) e as suposições 9 a 16 de `docs/REGRAS-DO-SISTEMA.md`. O livro está no Drive dele, mas o PDF passa do limite de leitura: peça o texto das páginas 19 a 23 e 126 a 135.
 3. Confirmar com o Lucas a lista "Confirmar com o mestre" do mesmo arquivo.
 
