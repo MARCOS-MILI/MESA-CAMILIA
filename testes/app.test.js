@@ -32,6 +32,8 @@ async function rodar(largura) {
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: largura, height: 800 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+  // este teste é do modo local: troca a config de verdade por uma vazia
+  await ctx.route('**/firebase-config.js', (r) => r.fulfill({ body: 'window.CAM_FIREBASE = null;', contentType: 'application/javascript' }));
   const erros = [];
   const abrir = async (h) => {
     const p = await ctx.newPage();
