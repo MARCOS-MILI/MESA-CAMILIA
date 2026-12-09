@@ -1,0 +1,83 @@
+# Camellia 2.1: o que a ficha calcula
+
+Resumo em palavras próprias. A fonte é o livro (`referencia/`). A implementação está em `js/dados.js` e `js/regras.js`.
+
+## Atributos e status
+
+- Todos começam em 1, com +5 pontos, limite natural 4. Teste: 2d10 + atributo. Crítico: 20 natural.
+- Cada ponto (contando o primeiro): Jujutsu +6 PEA, Físico +8 PV, Agilidade +1 PE, Intelecto +2 PE, Carisma +2 PE. Velocidade = 10 + Agilidade.
+- Totais: base da espécie + bônus de atributo + (grau × (fixo da espécie + atributo)) + trocas + ajustes. Dano na alma tira do PV total.
+- Conferido com a ficha do Gal: Mestiço, 4/2/2/1/1, dá PV 28, PEA 44, PE 11, velocidade 12.
+
+## Progressão
+
+- PM livre acumulado: Grau 4 = 1, Grau 3 = 3, Semi 2 = 5, Grau 2 = 7, Semi 1 = 9, Grau 1 = 12, Especial = 15. O 1 inicial de Liberação é à parte.
+- PA: 5, +1 no Semi 2, no Semi 1 e no Especial. Energia Reversa +1 (ignora o limite).
+- Maldição não tem semi-grau: (PM/PA) G4 1/0, G3 1/1, G2 1/1, G1 2/1, Esp 4/1, Esp2 1/1, Esp3 2/0, Esp4 3/1.
+- Pontos de Técnica = pontos em Liberação (contando o primeiro).
+- PM se gasta em: maestria, especialização avançada (1), mecha (3, +1 por nível), golpe marcial (2, +1 por melhoria) e trocas (1 PM = +10 PV, +10 PEA ou +2 PE).
+
+## Peculiaridades
+
+- Gêmeo: -1 PA (+2 se o gêmeo morreu). PEA = média dos dois arredondada para cima; morto, dobra.
+- Restrição Amaldiçoada Completa: PEA 0, Jujutsu 0, sem maestria, +1 PA por grau cheio, sem limite em Físico e Agilidade.
+- Restrição Amaldiçoada Inativa: +1 em Físico e Agilidade (limite 5), PEA = metade do PEA do gêmeo.
+- Restrição Física: Físico 0, Agilidade 0, 1 PV, +2 PA por grau, sem limite em Jujutsu e Intelecto.
+- Sem Inata: +2 PA, Jujutsu até 3, Físico até 6, +1 PM no Semi 2, Semi 1 e Especial.
+- Absurdo: Jujutsu 0, só o PEA base. Mundano: Humano, tudo 1, Jujutsu 0.
+- Corpo Amaldiçoado: sem PV; com 1 núcleo, +2 PA. Mestiço, Restrições e Maldição não têm Energia Reversa.
+- Seis Olhos: +40 PEA, Liberação começa em 2, custos de PEA pela metade.
+
+## Técnicas
+
+- Base: 10 PEA, 1 PE, 2 m, 2 turnos. Efeitos permitidos: 2 + limitações + melhorias.
+- Limitações: Custo +4 PEA (depois +2), Exaustão +2 PE (depois +1), Drenagem 2 PEA/turno (depois +1), Recarga 2 turnos (depois +1).
+- Cada Alcance +2 m, cada Duração +2 turnos.
+- Criar 1 PT; melhorar 1 PT; Técnica Máxima 2 PT (Liberação 6, só uma, +8 PEA, +3 PE, recarga 6, +4 efeitos); Reversão 1 PT (precisa de EAR).
+- Liberação Máxima (Liberação 4, uma vez por combate): dobra custo e valores.
+
+## Combate
+
+- PEA mínimo 1 ao gastar (menos Maldição e Restrição). PE 0: desmaia 2 rodadas e volta com metade.
+- PV 0: Reflexão Pré-Morte, 3 turnos. Golpe único de 60 ou mais mata.
+- Desarmado: (Físico)d4. Fortificar até 18 PEA (+1 dado a cada 9 na arma, 6 no punho). Flash Negro: (3 × Liberação + PEA) × 2.
+- Cura reversa: 1d20 + Jujutsu (custa igual em PEA) ou 1d6 + Jujutsu (custa o dobro).
+- Bagagem: 3 + Físico. Arma pesada com Físico menor que 5: DT +3 e velocidade -2.
+
+## Shikigami
+
+- Atributos Jujutsu, Físico, Agilidade começam em 1, 3 PA, limite 3 (pode zerar um por +1).
+- PV = 8 + 4×Físico; Complexo +3+Físico; Massivo +5+Físico. PE = 4 + Agilidade; +2; +3. Velocidade 10 + Agilidade. Complexo dá +1 PA.
+- Invocar: 6/10/16 PEA e 2/2/4 PE por estágio; parcial paga metade por rodada. Ações: 1/2/3, custo em PE = número de efeitos. Destruído: recarga 6.
+- Maestria: Shikigami 1 pede nível 1 (complexo 2); Shikigami 2 pede 3 (complexo 4); massivo 5 ou 6.
+
+## Mecha
+
+- Potência e Mobilidade começam em 1, +4 por nível (limites 5/8/10). Altura 3/5/10, resistência 8/14/20.
+- Módulos: 2 iniciais (o torso altera), + metade da Mobilidade por nível seguinte. Ativar módulo: 15 PEA.
+- Armas: 1 + membros, dividindo a Potência. Repulsora e munição (Potência)d8; corpo a corpo (Mobilidade)d6 + Potência; longa "(Potência)d6 - altura", como está escrito no livro.
+- Só leva dano com crítico ou ataque acima da resistência, tirado do PEA do piloto.
+
+## Confirmar com o mestre
+
+1. O PM inicial do Grau 4 é separado do 1 de Liberação? (a ficha assume que sim)
+2. Bônus de grau usa o atributo atual? (a ficha assume que sim)
+3. Especialização avançada: o livro diz 1 PM na página 18 e 2 PM na 39. A ficha usa 1.
+4. No resumo do Lucas aparece "Semi-Grau 2" duas vezes; pelo livro o segundo é Semi-Grau 1.
+5. Ficha do Gal: marca Energia Reversa, mas Mestiço não aprende (importada desmarcada).
+6. Ficha do Gal: especialização no Grau 4, que o livro libera no Semi-Grau 1 (a ficha avisa, não bloqueia).
+7. Ficha do Gal: tem 3 técnicas com Liberação 1, que dá 1 PT. A terceira está anotada "disponível no Grau 3". A ficha vai avisar que gasta 3 de 1.
+8. Longa distância do mecha, "dado menos altura": conferir se é isso mesmo.
+
+## Suposições da reconstrução (09/12/2026)
+
+O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.js` em diante foram reescritos a partir deste resumo. Onde o resumo não fecha a conta, a ficha assume o seguinte (tudo num lugar só em `js/dados.js`, fácil de trocar):
+
+9. O "grau" do bônus de grau conta cada passo, semi-graus inclusive (Grau 4 = 0, Grau 3 = 1, Semi 2 = 2 ... Especial = 6). Na Maldição, cada grau da tabela dela.
+10. "+1 PA por grau cheio" (Restrição Completa) conta só os graus cheios acima do 4. "+2 PA por grau" (Restrição Física) conta todos os passos.
+11. Gêmeo: vivo -1 PA; morto, -1 + 2 = +1 PA.
+12. Cada nível de maestria custa 1 PM. Mecha: 3 PM no nível 1, +1 por nível depois.
+13. Shikigami: os bônus de Complexo e Massivo se somam (o Massivo também tem o do Complexo).
+14. Flash Negro: o "PEA" da conta é o PEA usado para fortificar o golpe.
+15. Liberação Máxima dobra o custo em PEA e PE e o total do dano.
+16. Os números base de Corpo Amaldiçoado e Maldição não vieram na passagem: a ficha usa zero e avisa para conferir no livro e usar os Ajustes.

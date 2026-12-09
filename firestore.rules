@@ -1,0 +1,52 @@
+// Regras do Firestore da Mesa Camellia.
+// Cole no Console do Firebase (Firestore Database > Regras) e publique.
+// Troque o e-mail de exemplo pelo do mestre SÓ NO CONSOLE. Nunca grave o e-mail real no repositório.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function mestre() {
+      return logado()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['email.do.mestre@gmail.com'];
+    }
+
+    // cada um vê a própria ficha (e as marcadas como visíveis); o mestre vê todas
+    match /fichas/{id} {
+      allow read: if mestre()
+        || (logado() && (resource.data.dono == request.auth.uid || resource.data.visivel == true));
+      allow create: if mestre()
+        || (logado() && request.resource.data.dono == request.auth.uid && request.resource.data.tipo == 'pj');
+      allow update: if mestre()
+        || (logado() && resource.data.dono == request.auth.uid
+            && request.resource.data.dono == resource.data.dono
+            && request.resource.data.tipo == resource.data.tipo);
+      allow delete: if mestre() || (logado() && resource.data.dono == request.auth.uid);
+    }
+
+    match /rolagens/{id} {
+      allow read: if logado();
+      allow create: if logado()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'])
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() <= 300;
+      allow delete: if mestre();
+    }
+
+    // iniciativa: todos leem, só o mestre mexe
+    match /mesa/{id} {
+      allow read: if logado();
+      allow write: if mestre();
+    }
+
+    // anotações e nomes escondidos
+    match /mestre/{id} {
+      allow read, write: if mestre();
+    }
+  }
+}

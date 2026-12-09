@@ -1,0 +1,468 @@
+/* Núcleo da Mesa Camellia: estado, rotas, remendo da tela, eventos, rolagens e login.
+   Telas são funções que devolvem HTML (APP.telas.*). Clique em [data-a] chama APP.acoes[a](v, n, el).
+   Campo com data-k grava sozinho no caminho dentro de d (data-t="num" ou "bool"). */
+(function (g) {
+  'use strict';
+  var R = g.REGRAS, D = g.DADOS, B = g.BANCO;
+  var $ = function (s) { return document.querySelector(s); };
+
+  var APP = g.APP = {
+    telas: {}, acoes: {}, abas: {},
+    estado: { modo: 'carregando', user: null, fichas: {}, rolagens: [], secretas: [], combate: null, folha: null, secreta: false, erro: '' },
+    mestre: { texto: '', nomes: {} },
+    gm: false, banco: null, R: R, D: D
+  };
+
+  /* ---------- utilidades ---------- */
+  var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  APP.h = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); };
+  APP.img = function (s) { return typeof s === 'string' && /^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(s) ? s : ''; };
+  APP.n = R.n;
+  APP.pegar = function (o, p) { return p.split('.').reduce(function (x, k) { return x === null || x === undefined ? undefined : x[k]; }, o); };
+  APP.$ = $;
+
+  /* ---------- fichas e contas ---------- */
+  var cache = {}, versao = {};
+  APP.ficha = function (id) { return APP.estado.fichas[id]; };
+  APP.c = function (id) {
+    var f = APP.estado.fichas[id]; if (!f) return null;
+    var k = cache[id];
+    if (k && k.d === f.d && k.v === (versao[id] || 0)) return k.c;
+    var c = R.calc(f.d);
+    cache[id] = { d: f.d, v: versao[id] || 0, c: c };
+    return c;
+  };
+  APP.pode = function (f) { return !!f && (APP.gm || (APP.estado.user && f.dono === APP.estado.user.uid)); };
+  APP.nome = function (f, id) { return (APP.gm && APP.mestre.nomes && APP.mestre.nomes[id]) || (f && f.d && f.d.nome) || 'Sem nome'; };
+
+  /* fila de gravação: muda na hora aqui e manda pro banco depois de 400 ms sem mexer */
+  var fila = {}, tempo = {};
+  APP.mexer = function (id, caminhos) {
+    var f = APP.estado.fichas[id]; if (!f) return;
+    if (!APP.pode(f)) { APP.toast('Essa ficha não é sua.'); return; }
+    Object.keys(caminhos).forEach(function (k) { B.por(f, k, caminhos[k]); });
+    versao[id] = (versao[id] || 0) + 1;
+    fila[id] = Object.assign(fila[id] || {}, caminhos);
+    clearTimeout(tempo[id]);
+    tempo[id] = setTimeout(function () { APP.enviar(id); }, 400);
+    APP.render();
+  };
+  APP.set = function (id, caminho, valor) { var o = {}; o['d.' + caminho] = valor; APP.mexer(id, o); };
+  APP.enviar = function (id) {
+    var c = fila[id]; delete fila[id]; clearTimeout(tempo[id]);
+    if (!c || !APP.banco) return;
+    APP.banco.gravar(id, c).catch(function (e) { APP.toast('Não salvou: ' + (e && (e.code || e.message) || 'erro')); });
+  };
+  APP.enviarTudo = function () { Object.keys(fila).forEach(APP.enviar); };
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') APP.enviarTudo(); });
+  window.addEventListener('pagehide', function () { APP.enviarTudo(); });
+
+  /* ---------- rotas ---------- */
+  APP.rota = function () {
+    var p = (location.hash || '').replace(/^#\/?/, '').split('/');
+    if (p[0] === 'f' && p[1]) return { tela: 'ficha', id: p[1], aba: p[2] || 'combate' };
+    if (p[0] === 'mesa') return { tela: 'mesa' };
+    return { tela: 'inicio' };
+  };
+  APP.ir = function (h) { if (location.hash !== h) location.hash = h; else APP.render(); };
+  window.addEventListener('hashchange', function () { APP.estado.folha = null; APP.render(); window.scrollTo(0, 0); });
+
+  /* ---------- remendo do DOM: muda só o que mudou, sem perder foco nem texto digitado ---------- */
+  function compativel(a, b) {
+    return a.nodeType === b.nodeType && a.nodeName === b.nodeName && !(a.nodeType === 1 && a.getAttribute('data-key'));
+  }
+  function atributos(a, b) {
+    var i, at;
+    for (i = a.attributes.length - 1; i >= 0; i--) {
+      at = a.attributes[i].name;
+      if (at === 'open' && a.nodeName === 'DETAILS') continue;
+      if (!b.hasAttribute(at)) a.removeAttribute(at);
+    }
+    for (i = 0; i < b.attributes.length; i++) {
+      at = b.attributes[i];
+      if (at.name === 'open' && a.nodeName === 'DETAILS') continue;
+      if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    }
+  }
+  function formulario(a, b) {
+    var foco = a === document.activeElement;
+    if (a.nodeName === 'INPUT') {
+      if (a.type === 'file') return;
+      if (a.type === 'checkbox' || a.type === 'radio') { a.checked = b.hasAttribute('checked'); return; }
+      var v = b.getAttribute('value') || '';
+      if (!foco && a.value !== v) a.value = v;
+    } else if (a.nodeName === 'TEXTAREA') {
+      if (!foco && a.value !== b.value) a.value = b.value;
+    } else if (a.nodeName === 'SELECT') {
+      var o = b.querySelector('option[selected]'), sv = o ? o.getAttribute('value') : (b.options[0] && b.options[0].value);
+      if (!foco && sv !== null && a.value !== sv) a.value = sv;
+    }
+  }
+  function morfar(a, b) {
+    if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    atributos(a, b);
+    if (a.nodeName !== 'TEXTAREA') filhos(a, b);
+    formulario(a, b);
+  }
+  function filhos(a, b) {
+    var chaves = {}, i;
+    for (i = 0; i < a.children.length; i++) { var k = a.children[i].getAttribute('data-key'); if (k) chaves[k] = a.children[i]; }
+    var ak = a.firstChild, bk = b.firstChild;
+    while (bk) {
+      var prox = bk.nextSibling, alvo = null;
+      var key = bk.nodeType === 1 && bk.getAttribute('data-key');
+      if (key) { alvo = chaves[key]; if (alvo && alvo.nodeName !== bk.nodeName) alvo = null; if (alvo) delete chaves[key]; }
+      else if (ak && compativel(ak, bk)) alvo = ak;
+      if (alvo) {
+        if (alvo !== ak) a.insertBefore(alvo, ak); else ak = ak.nextSibling;
+        morfar(alvo, bk);
+      } else a.insertBefore(bk, ak);
+      bk = prox;
+    }
+    while (ak) { var nx = ak.nextSibling; a.removeChild(ak); ak = nx; }
+  }
+  APP.remendar = function (alvo, html) {
+    var t = document.createElement(alvo.nodeName === 'MAIN' ? 'div' : alvo.nodeName);
+    t.innerHTML = html;
+    filhos(alvo, t);
+  };
+
+  /* ---------- desenho ---------- */
+  var pendente = false;
+  APP.render = function () {
+    if (pendente) return; pendente = true;
+    (window.requestAnimationFrame || setTimeout)(function () { pendente = false; APP.desenhar(); });
+  };
+  APP.desenhar = function () {
+    var E = APP.estado, r = APP.rota(), tela;
+    if (E.modo === 'carregando') tela = APP.telas.carregando();
+    else if (E.modo === 'entrada' || E.modo === 'erro') tela = APP.telas.entrada();
+    else if (r.tela === 'ficha') tela = E.fichas[r.id] ? APP.telas.ficha(r.id, r.aba) : (E.carregou ? APP.telas.sumiu() : APP.telas.carregando());
+    else if (r.tela === 'mesa' && APP.gm && APP.telas.mesa) tela = APP.telas.mesa();
+    else tela = APP.telas.inicio();
+    document.body.setAttribute('data-tela', E.modo === 'ok' ? r.tela : 'entrada');
+    APP.remendar($('#topo'), APP.topo(r));
+    APP.remendar($('#tela'), tela);
+    APP.remendar($('#folha'), APP.folha());
+    $('#folha').classList.toggle('aberta', !!E.folha);
+    $('#flutua').hidden = E.modo !== 'ok';
+  };
+
+  APP.topo = function (r) {
+    var E = APP.estado, h = APP.h;
+    var nav = '';
+    if (E.modo === 'ok') {
+      nav = '<nav class="nav">' +
+        '<a class="nav-i' + (r.tela !== 'mesa' ? ' on' : '') + '" href="#/">Fichas</a>' +
+        (APP.gm ? '<a class="nav-i' + (r.tela === 'mesa' ? ' on' : '') + '" href="#/mesa">Mesa</a>' : '') +
+        '<button class="nav-i sair" data-a="sair" title="Sair">' + (APP.banco && APP.banco.tipo === 'local' ? 'Local' : h(E.user && E.user.nome.split(' ')[0])) + '</button>' +
+        '</nav>';
+    }
+    return '<a class="marca" href="#/"><b class="marca-k">呪</b><span><i>Mesa </i><em>Camellia</em></span></a>' + nav;
+  };
+
+  APP.telas.carregando = function () {
+    return '<div class="vazio"><div class="giro" aria-hidden="true"></div><p>Concentrando energia...</p></div>';
+  };
+  APP.telas.sumiu = function () {
+    return '<div class="vazio"><p>Essa ficha não existe mais ou você não tem acesso.</p><a class="bt pri" href="#/">Voltar</a></div>';
+  };
+  APP.telas.entrada = function () {
+    var E = APP.estado, cfg = B.configurado(), h = APP.h;
+    return '<section class="entrada">' +
+      '<div class="entrada-k" aria-hidden="true"><i>領</i><i>域</i><i>展</i><i>開</i></div>' +
+      '<h1 class="entrada-t">Mesa<br><em>Camellia</em></h1>' +
+      '<p class="entrada-s">Ficha automática de Camellia RPG. A ficha salva sozinha e o mestre acompanha tudo ao vivo.</p>' +
+      (E.erro ? '<p class="aviso-erro">' + h(E.erro) + '</p>' : '') +
+      (cfg ? '<button class="bt pri grande" data-a="entrar-google"><span class="g-ico" aria-hidden="true">G</span>Entrar com o Google</button>'
+        : '<p class="nota">O login do Google ainda não foi ligado neste site. Dá pra usar sem login enquanto isso.</p>') +
+      '<button class="bt fan grande" data-a="entrar-local">Usar sem login (só neste aparelho)</button>' +
+      '<p class="nota mini">Dentro do Discord ou do Instagram o login do Google não funciona. Abra no Chrome ou no Safari.</p>' +
+      '</section>';
+  };
+
+  /* lista de rolagens (todos veem) */
+  APP.feed = function (lista, limite) {
+    var h = APP.h;
+    var l = (APP.estado.secretas || []).concat(lista || []).sort(function (a, b) { return b.em - a.em; }).slice(0, limite || 40);
+    if (!l.length) return '<p class="nota">Nenhuma rolagem ainda.</p>';
+    return '<ol class="feed">' + l.map(function (r) {
+      var hora = new Date(r.em); hora = ('0' + hora.getHours()).slice(-2) + ':' + ('0' + hora.getMinutes()).slice(-2);
+      return '<li class="rol' + (r.critico ? ' crit' : '') + (r.secreta ? ' secreta' : '') + '" data-key="' + h(r.id || r.em) + '">' +
+        '<div class="rol-tot">' + h(r.total) + '</div>' +
+        '<div class="rol-txt"><b>' + h(r.quem) + '</b> <span>' + h(r.titulo) + '</span>' + (r.secreta ? ' <i>secreta</i>' : '') +
+        '<small>' + h(r.texto) + '</small></div><time>' + hora + '</time></li>';
+    }).join('') + '</ol>';
+  };
+
+  /* ---------- folha de baixo ---------- */
+  APP.folha = function () {
+    var F = APP.estado.folha; if (!F) return '';
+    var corpo = (APP.folhas[F.tipo] || function () { return ''; })(F);
+    return '<div class="folha-fundo" data-a="fechar"></div><div class="folha-corpo' + (F.critico ? ' crit' : '') + '" role="dialog" aria-modal="true">' +
+      '<button class="folha-x" data-a="fechar" aria-label="Fechar">×</button>' + corpo + '</div>';
+  };
+  APP.abrir = function (F) { APP.estado.folha = F; APP.render(); };
+  APP.folhas = {
+    rolagem: function (F) {
+      var h = APP.h, r = F.r;
+      return '<div class="res' + (r.critico ? ' crit' : '') + (F.flash ? ' flash' : '') + '">' +
+        '<p class="res-tit">' + h(r.titulo) + (r.secreta ? ' <i>(secreta)</i>' : '') + '</p>' +
+        (F.flash ? '<p class="res-flash"><span class="k">黒閃</span> Flash Negro</p>' : r.critico ? '<p class="res-flash">Crítico</p>' : '') +
+        '<p class="res-tot" data-key="t' + h(r.em) + '">' + h(r.total) + '</p>' +
+        '<p class="res-txt">' + h(r.texto) + '</p>' +
+        (F.extra ? '<p class="res-extra">' + h(F.extra) + '</p>' : '') +
+        (F.de ? '<button class="bt fan" data-a="rolar-de-novo">Rolar de novo</button>' : '') + '</div>';
+    },
+    dados: function (F) {
+      var h = APP.h;
+      var rap = ['1d4', '1d6', '1d8', '1d10', '1d12', '1d20', '2d10', '3d6'];
+      return '<h3 class="folha-t">Rolar dados</h3>' +
+        '<div class="rapidos">' + rap.map(function (x) { return '<button class="bt mini" data-a="rolar-expr" data-v="' + x + '">' + x + '</button>'; }).join('') + '</div>' +
+        '<form class="linha" data-a-submit="rolar-livre"><input class="in" id="expr" inputmode="text" autocomplete="off" placeholder="ex.: 2d10+3" value="' + h(F.expr || '') + '">' +
+        '<button class="bt pri" type="submit">Rolar</button></form>' +
+        (APP.gm ? '<label class="chk"><input type="checkbox" data-a-chk="secreta"' + (APP.estado.secreta ? ' checked' : '') + '><span>Rolagem secreta (só o mestre vê)</span></label>' : '');
+    },
+    valor: function (F) {
+      var h = APP.h, f = APP.ficha(F.id), c = APP.c(F.id); if (!f) return '';
+      var nomes = { pv: 'PV', pea: 'PEA', pe: 'PE' };
+      var menos = F.rec === 'pv' ? 'Dano' : 'Gastar', mais = F.rec === 'pv' ? 'Curar' : 'Recuperar';
+      return '<h3 class="folha-t">' + nomes[F.rec] + ' <small>' + c.atual[F.rec] + ' / ' + c[F.rec] + '</small></h3>' +
+        '<input class="in grande" id="valor" type="number" inputmode="numeric" min="0" placeholder="quanto?">' +
+        '<div class="linha">' +
+        '<button class="bt perigo" data-a="valor-aplicar" data-v="-1">' + menos + '</button>' +
+        '<button class="bt pri" data-a="valor-aplicar" data-v="1">' + mais + '</button></div>' +
+        '<button class="bt fan" data-a="valor-cheio">Encher (descanso)</button>';
+    },
+    avisos: function (F) {
+      var h = APP.h;
+      return '<h3 class="folha-t">' + h(F.titulo) + '</h3><ul class="avisos">' + F.lista.map(function (a) { return '<li>' + h(a) + '</li>'; }).join('') + '</ul>' +
+        (F.ir ? '<a class="bt pri" href="' + h(F.ir) + '" data-a="fechar">Abrir a ficha</a>' : '');
+    },
+    confirmar: function (F) {
+      var h = APP.h;
+      return '<h3 class="folha-t">' + h(F.titulo) + '</h3><p>' + h(F.texto) + '</p>' +
+        '<div class="linha"><button class="bt fan" data-a="fechar">Cancelar</button>' +
+        '<button class="bt perigo" data-a="' + h(F.acao) + '" data-v="' + h(F.v) + '">' + h(F.botao || 'Confirmar') + '</button></div>';
+    }
+  };
+
+  /* ---------- toast e efeitos ---------- */
+  var tt;
+  APP.toast = function (msg) {
+    var t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(tt); tt = setTimeout(function () { t.classList.remove('on'); }, 3200);
+  };
+  var tfx;
+  APP.efeito = function (qual) {
+    var b = document.body;
+    b.classList.remove('fx-rolar', 'fx-flash', 'fx-gasto', 'fx-dano');
+    void b.offsetWidth;
+    b.classList.add('fx-' + qual);
+    clearTimeout(tfx); tfx = setTimeout(function () { b.classList.remove('fx-' + qual); }, qual === 'flash' ? 1400 : 700);
+    if (navigator.vibrate && qual === 'flash') try { navigator.vibrate([30, 40, 60]); } catch (e) { }
+  };
+
+  /* ---------- rolagens ---------- */
+  APP.rolagem = function (id, titulo, res, opt) {
+    opt = opt || {};
+    var E = APP.estado, f = id ? APP.ficha(id) : null;
+    var r = {
+      uid: E.user ? E.user.uid : 'local',
+      quem: f ? (f.d.nome || 'Sem nome') : (E.user ? E.user.nome : 'Você'),
+      ficha: id || '', titulo: String(titulo).slice(0, 80),
+      texto: String(res.texto).slice(0, 300), total: Number(res.total) || 0,
+      em: Date.now(), critico: !!(res.critico || opt.flash)
+    };
+    var secreta = APP.gm && E.secreta;
+    if (secreta) { E.secretas = [Object.assign({ secreta: true }, r)].concat(E.secretas).slice(0, 20); }
+    else if (APP.banco) APP.banco.rolar(r).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); });
+    APP.estado.folha = { tipo: 'rolagem', r: Object.assign({ secreta: secreta }, r), flash: !!opt.flash, critico: r.critico, extra: opt.extra || '', de: opt.de };
+    APP.efeito(r.critico ? 'flash' : 'rolar');
+    APP.render();
+    return r;
+  };
+  APP.rolarExpr = function (id, titulo, expr, opt) {
+    var res = R.rolar(expr);
+    if (!res) { APP.toast('Não entendi: ' + expr); return null; }
+    opt = Object.assign({ de: { id: id, titulo: titulo, expr: expr } }, opt || {});
+    if (opt.bonus) { res.total += opt.bonus; res.texto = res.texto.replace(/ = -?\d+$/, '') + ' + ' + opt.bonus + ' = ' + res.total; }
+    if (opt.dobrar) { res.total *= 2; res.texto += ' × 2 = ' + res.total; }
+    return APP.rolagem(id, titulo, res, opt);
+  };
+  APP.rolarTeste = function (id, titulo, valor, bonus) {
+    var res = R.teste(valor, bonus);
+    return APP.rolagem(id, titulo, res, { de: { id: id, titulo: titulo, teste: [valor, bonus || 0] } });
+  };
+
+  /* muda PV/PEA/PE. gasto=true respeita o mínimo de PEA. Devolve false se não deu. */
+  APP.status = function (id, rec, delta, gasto) {
+    var f = APP.ficha(id), c = APP.c(id); if (!f || !c) return false;
+    var r = R.mudar(f.d, c, rec, delta, gasto);
+    if (r.erro) { APP.toast(r.erro); return false; }
+    var o = {}; o['d.dano.' + rec] = r.dano;
+    if (r.eventos.indexOf('premorte') >= 0) { o['d.cond.premorte'] = true; APP.toast('PV zerado: Reflexão Pré-Morte, 3 turnos.'); }
+    if (r.eventos.indexOf('desmaio') >= 0) { o['d.cond.desmaiado'] = true; APP.toast('PE zerado: desmaia por 2 rodadas e volta com metade.'); }
+    if (r.eventos.indexOf('morte') >= 0) APP.toast('Golpe único de 60 ou mais: morte.');
+    if (rec === 'pv' && r.atual > 0 && f.d.cond && f.d.cond.premorte) o['d.cond.premorte'] = null;
+    APP.mexer(id, o);
+    APP.efeito(delta < 0 ? (rec === 'pv' ? 'dano' : 'gasto') : 'rolar');
+    return true;
+  };
+
+  /* ---------- ações gerais ---------- */
+  var A = APP.acoes;
+  A.fechar = function () { APP.estado.folha = null; APP.render(); };
+  A.sair = function () {
+    if (APP.banco && APP.banco.tipo === 'local') {
+      if (!B.configurado()) { APP.toast('Modo local: tudo fica salvo neste aparelho.'); return; }
+      localStorage.removeItem('cam:modo'); location.reload(); return;
+    }
+    APP.enviarTudo();
+    APP.banco.sair().then(function () { location.hash = '#/'; location.reload(); });
+  };
+  A['entrar-local'] = function () { localStorage.setItem('cam:modo', 'local'); comecar(new B.Local()); };
+  A['entrar-google'] = function () {
+    if (!fire) return;
+    APP.estado.erro = '';
+    fire.entrar().catch(function (e) {
+      var c = e && e.code;
+      if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return;
+      APP.estado.erro = c === 'auth/unauthorized-domain' ? 'Este endereço ainda não foi liberado no Firebase (Domínios autorizados).'
+        : c === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.'
+        : c === 'auth/operation-not-allowed' ? 'O login do Google ainda não foi ativado no Firebase.'
+        : 'Não consegui entrar (' + (c || 'erro') + ').';
+      APP.render();
+    });
+  };
+  A.dados = function () { APP.abrir({ tipo: 'dados' }); setTimeout(function () { var i = $('#expr'); i && i.focus(); }, 60); };
+  A['rolar-expr'] = function (v) { var r = APP.rota(); APP.rolarExpr(r.tela === 'ficha' ? r.id : '', 'Rolagem ' + v, v); };
+  A['rolar-livre'] = function () { var v = ($('#expr') || {}).value || ''; if (v.trim()) A['rolar-expr'](v.trim()); };
+  A['rolar-de-novo'] = function () {
+    var de = APP.estado.folha && APP.estado.folha.de; if (!de) return;
+    if (de.teste) APP.rolarTeste(de.id, de.titulo, de.teste[0], de.teste[1]);
+    else APP.rolarExpr(de.id, de.titulo, de.expr, { de: de });
+  };
+
+  /* ---------- eventos ---------- */
+  function fichaDe(el) { var x = el.closest('[data-f]'); return x ? x.getAttribute('data-f') : APP.rota().id; }
+  APP.fichaDe = fichaDe;
+  function valorCampo(el) {
+    var t = el.getAttribute('data-t');
+    if (t === 'bool') return !!el.checked;
+    if (t === 'num') { var v = el.value === '' ? 0 : Number(el.value); return isFinite(v) ? v : 0; }
+    return el.value;
+  }
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-a]'); if (!el) return;
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'LABEL') return;
+    var a = el.getAttribute('data-a');
+    if (!A[a]) return;
+    if (el.tagName !== 'A') e.preventDefault();
+    A[a](el.getAttribute('data-v'), el.getAttribute('data-n'), el, e);
+  });
+  document.addEventListener('submit', function (e) {
+    var a = e.target.getAttribute('data-a-submit'); if (!a) return;
+    e.preventDefault(); A[a] && A[a](null, null, e.target, e);
+  });
+  function campo(e) {
+    var el = e.target;
+    if (el.hasAttribute('data-k')) {
+      var id = fichaDe(el), v = valorCampo(el);
+      if (el.type === 'number' && el.getAttribute('data-t') === 'num') {
+        var mn = el.getAttribute('min'), mx = el.getAttribute('max');
+        if (e.type === 'change') { if (mn !== null && v < +mn) v = +mn; if (mx !== null && v > +mx) v = +mx; }
+      }
+      APP.set(id, el.getAttribute('data-k'), v);
+      return;
+    }
+    if (el.hasAttribute('data-raiz') && e.type !== 'input') { var o = {}; o[el.getAttribute('data-raiz')] = valorCampo(el); APP.mexer(fichaDe(el), o); return; }
+    if (el.hasAttribute('data-mestre')) { APP.notaMestre && APP.notaMestre(el.getAttribute('data-mestre'), el.value); return; }
+    if (el.hasAttribute('data-a-chk') && e.type === 'change') { var k = el.getAttribute('data-a-chk'); A[k] && A[k](el.checked, null, el, e); return; }
+    if (el.hasAttribute('data-arquivo') && e.type === 'change') { var q = el.getAttribute('data-arquivo'); A[q] && A[q](el.files && el.files[0], null, el, e); el.value = ''; }
+  }
+  document.addEventListener('input', function (e) { if (e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') campo(e); });
+  document.addEventListener('change', campo);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && APP.estado.folha) A.fechar(); });
+  A.secreta = function (v) { APP.estado.secreta = !!v; APP.render(); };
+
+  /* ---------- arquivos: foto e importação ---------- */
+  APP.reduzirFoto = function (arq) {
+    return new Promise(function (ok, erro) {
+      if (!arq || !/^image\//.test(arq.type)) { erro(new Error('Escolha uma imagem.')); return; }
+      var url = URL.createObjectURL(arq), im = new Image();
+      im.onload = function () {
+        var lado = 400, k = Math.min(1, lado / Math.max(im.width, im.height));
+        var cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        ok(cv.toDataURL('image/jpeg', 0.78));
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); erro(new Error('Não consegui abrir essa imagem.')); };
+      im.src = url;
+    });
+  };
+  APP.novaFicha = function (tipo, d) {
+    var E = APP.estado;
+    var npc = tipo !== 'pj';
+    var doc = { dono: E.user.uid, donoNome: E.user.nome, tipo: npc ? 'npc' : 'pj', visivel: false, d: d || R.nova(tipo), atualizadoEm: Date.now() };
+    if (!npc && !doc.d.jogador) doc.d.jogador = E.user.nome === 'Você' ? '' : E.user.nome;
+    return APP.banco.criar(doc).then(function (id) {
+      E.fichas[id] = E.fichas[id] || doc;
+      return id;
+    }, function (e) { APP.toast('Não consegui criar: ' + (e.code || e.message)); throw e; });
+  };
+  A.nova = function (v) {
+    var tipo = v === 'npc' || v === 'npc-maldicao' ? v : 'pj';
+    if (tipo !== 'pj' && !APP.gm) return;
+    APP.novaFicha(tipo).then(function (id) { APP.ir('#/f/' + id + '/ficha'); });
+  };
+  A.importar = function (arq) {
+    if (!arq) return;
+    var leitor = new FileReader();
+    leitor.onload = function () {
+      var r;
+      try { r = R.importar(JSON.parse(leitor.result)); } catch (e) { APP.toast(e.message || 'Arquivo inválido.'); return; }
+      var tipo = r.tipo === 'npc' && APP.gm ? 'npc' : 'pj';
+      APP.novaFicha(tipo, r.d).then(function (id) {
+        if (r.avisos.length) APP.abrir({ tipo: 'avisos', titulo: 'Ficha importada. Confira:', lista: r.avisos, ir: '#/f/' + id });
+        else { APP.toast('Ficha importada.'); APP.ir('#/f/' + id); }
+      });
+    };
+    leitor.readAsText(arq);
+  };
+
+  /* ---------- início ---------- */
+  var fire = null;
+  function comecar(banco) {
+    APP.banco = banco;
+    APP.estado.modo = 'carregando'; APP.render();
+    var parar = null;
+    banco.iniciar(function (s) {
+      if (APP.banco !== banco) return;
+      if (parar) { parar(); parar = null; }
+      if (s.modo !== 'ok') {
+        APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false;
+        APP.estado.fichas = {}; APP.estado.rolagens = []; APP.estado.combate = null;
+        APP.render(); return;
+      }
+      APP.estado.modo = 'ok'; APP.estado.user = s.user; APP.gm = !!s.gm; APP.estado.carregou = false;
+      parar = banco.ouvir({
+        fichas: function (m) {
+          Object.keys(fila).forEach(function (id) { if (m[id]) Object.keys(fila[id]).forEach(function (k) { B.por(m[id], k, fila[id][k]); }); });
+          APP.estado.fichas = m; APP.estado.carregou = true; APP.render();
+        },
+        rolagens: function (l) { APP.estado.rolagens = l; APP.render(); },
+        combate: function (c) { APP.estado.combate = c; APP.render(); },
+        mestre: function (n) { APP.mestre = { texto: n.texto || '', nomes: n.nomes || {} }; APP.render(); },
+        erro: function (e) { APP.toast('Erro no banco: ' + (e.code || e.message)); }
+      });
+    });
+  }
+  APP.iniciar = function () {
+    var querLocal = localStorage.getItem('cam:modo') === 'local';
+    if (B.configurado() && !querLocal) { fire = new B.Fire(); comecar(fire); }
+    else comecar(new B.Local());
+  };
+  APP.usarGoogle = function () { localStorage.removeItem('cam:modo'); location.reload(); };
+})(window);

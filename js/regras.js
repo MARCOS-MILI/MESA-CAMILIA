@@ -1,0 +1,384 @@
+/* Contas da ficha do Camellia 2.1. Funções puras: rodam no navegador e no node (testes/regras.test.js).
+   O resumo das regras está em docs/REGRAS-DO-SISTEMA.md. */
+(function (g) {
+  'use strict';
+  var D = g.DADOS || (typeof require === 'function' ? (require('./dados.js'), g.DADOS) : null);
+
+  function n(v, def) { v = Number(v); return isFinite(v) ? v : (def === undefined ? 0 : def); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function novoId() { return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 7); }
+  function obj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
+
+  /* mapa {id: item} vira lista ordenada (campo o, depois id) */
+  function lista(m) {
+    return Object.keys(m || {}).filter(function (k) { return obj(m[k]); })
+      .map(function (k) { return Object.assign({ id: k }, m[k]); })
+      .sort(function (a, b) { return n(a.o) - n(b.o) || (a.id < b.id ? -1 : 1); });
+  }
+
+  function nova(tipo) {
+    var npc = tipo === 'npc' || tipo === 'npc-maldicao';
+    return {
+      v: 1,
+      nome: npc ? (tipo === 'npc-maldicao' ? 'Maldição' : 'NPC') : '',
+      jogador: '', foto: '',
+      especie: tipo === 'npc-maldicao' ? 'maldicao' : 'humano',
+      grau: 0, pec: 'nenhuma', escola: '', cla: '', espec: '', especAv: false,
+      ear: false, nucleos: 1,
+      attr: { jujutsu: 1, fisico: 1, agilidade: 1, intelecto: 1, carisma: 1 },
+      gemeo: { morto: false, pea: 0 },
+      trocas: { pv: 0, pea: 0, pe: 0 },
+      ajuste: { pv: 0, pea: 0, pe: 0, vel: 0, pm: 0, pa: 0, pt: 0 },
+      alma: 0,
+      dano: { pv: 0, pea: 0, pe: 0 },
+      cond: {}, condExtra: '',
+      maestria: { liberacao: 1, antidominio: 0, barreiras: 0, shikigami: 0 },
+      inata: { nome: '', texto: '' },
+      tecnicas: {}, marcial: {}, votos: {}, repertorio: {}, equip: {}, shikigamis: {}, mechas: {},
+      almaVis: { reforcar: false, contorno: false }, encarnacao: false,
+      combate: { fort: 0, limax: false, arma: '' },
+      notas: ''
+    };
+  }
+
+  /* completa o que faltar com o padrão e troca listas por mapas com id */
+  function normalizar(d) {
+    var base = nova(d && d.especie === 'maldicao' ? 'npc-maldicao' : 'pj');
+    function fundir(alvo, fonte) {
+      Object.keys(fonte).forEach(function (k) {
+        var v = fonte[k];
+        if (v === null || v === undefined) return;
+        if (Array.isArray(v)) {
+          var m = {};
+          v.forEach(function (it, i) { if (it !== null && it !== undefined) m[novoId() + i] = obj(it) ? Object.assign({ o: i }, it) : { t: String(it), o: i }; });
+          alvo[k] = m;
+        } else if (obj(v) && obj(alvo[k])) fundir(alvo[k], v);
+        else alvo[k] = v;
+      });
+    }
+    if (obj(d)) fundir(base, d);
+    if (!D.ESPECIES[base.especie]) base.especie = 'humano';
+    if (!D.PECULIARIDADES[base.pec]) base.pec = 'nenhuma';
+    return base;
+  }
+
+  function contexto(d) {
+    var esp = D.ESPECIES[d.especie] || D.ESPECIES.humano;
+    var pec = D.PECULIARIDADES[d.pec] || D.PECULIARIDADES.nenhuma;
+    var graus = esp.maldicao ? D.GRAUS_MALDICAO : D.GRAUS;
+    var gi = clamp(Math.round(n(d.grau)), 0, graus.length - 1);
+    return { esp: esp, pec: pec, graus: graus, gi: gi, grau: graus[gi] };
+  }
+
+  function custoEscada(qtd, primeiro, depois) { return qtd > 0 ? primeiro + depois * (qtd - 1) : 0; }
+
+  /* custo e números de uma técnica. opt: {seisolhos, limax} */
+  function tecnica(t, opt) {
+    opt = opt || {};
+    var L = t.lim || {};
+    var c = n(L.custo), e = n(L.exaustao), dr = n(L.drenagem), r = n(L.recarga), o = n(L.outras);
+    var mel = n(t.melhorias);
+    var r0 = {
+      pea: 10 + custoEscada(c, 4, 2),
+      pe: 1 + custoEscada(e, 2, 1),
+      drenagem: custoEscada(dr, 2, 1),
+      recarga: custoEscada(r, 2, 1),
+      alcance: 2 + 2 * n(t.alcance),
+      duracao: 2 + 2 * n(t.duracao),
+      limitacoes: c + e + dr + r + o,
+      efeitos: 2 + c + e + dr + r + o + mel,
+      usados: n(t.nEfeitos) + n(t.alcance) + n(t.duracao),
+      pt: (t.max ? 2 : 1) + mel + (t.reversao ? 1 : 0)
+    };
+    if (t.max) { r0.pea += 8; r0.pe += 3; r0.recarga += 6; r0.efeitos += 4; }
+    if (opt.seisolhos) { r0.pea = Math.ceil(r0.pea / 2); r0.drenagem = Math.ceil(r0.drenagem / 2); }
+    if (opt.limax) { r0.pea *= 2; r0.pe *= 2; r0.drenagem *= 2; }
+    return r0;
+  }
+
+  function shikigami(s) {
+    var e = clamp(Math.round(n(s.estagio)), 0, 2);
+    var A = s.attr || {};
+    var a = { jujutsu: n(A.jujutsu, 1), fisico: n(A.fisico, 1), agilidade: n(A.agilidade, 1) };
+    var zerados = 0, gasto = 0, avisos = [];
+    Object.keys(a).forEach(function (k) {
+      a[k] = clamp(a[k], 0, 99);
+      if (a[k] === 0) zerados++; else gasto += a[k] - 1;
+      if (a[k] > 3) avisos.push('Atributo acima de 3.');
+    });
+    if (zerados > 1) avisos.push('Só dá pra zerar um atributo.');
+    var paTotal = 3 + (e >= 1 ? 1 : 0) + (zerados ? 1 : 0);
+    if (gasto > paTotal) avisos.push('Gastou ' + gasto + ' PA de ' + paTotal + '.');
+    var F = a.fisico, Ag = a.agilidade;
+    var pv = 8 + 4 * F + (e >= 1 ? 3 + F : 0) + (e >= 2 ? 5 + F : 0);
+    var pe = 4 + Ag + (e >= 1 ? 2 : 0) + (e >= 2 ? 3 : 0);
+    var dn = s.dano || {};
+    var S = D.SHIKIGAMI;
+    return {
+      estagio: e, attr: a, pa: { total: paTotal, gasto: gasto },
+      pv: pv, pe: pe, vel: 10 + Ag,
+      atual: { pv: clamp(pv - n(dn.pv), 0, pv), pe: clamp(pe - n(dn.pe), 0, pe) },
+      invocar: { pea: S.invocarPEA[e], pe: S.invocarPE[e], parcialPEA: Math.ceil(S.invocarPEA[e] / 2), parcialPE: Math.ceil(S.invocarPE[e] / 2) },
+      acoes: S.acoes[e], avisos: avisos
+    };
+  }
+
+  function mecha(m) {
+    var M = D.MECHA;
+    var nv = clamp(Math.round(n(m.nivel, 1)), 1, 3);
+    var pot = n(m.pot, 1), mob = n(m.mob, 1);
+    var lim = M.limites[nv - 1], altura = M.altura[nv - 1];
+    var avisos = [];
+    var pontos = 4 * nv, gasto = (pot - 1) + (mob - 1);
+    if (gasto > pontos) avisos.push('Gastou ' + gasto + ' pontos de ' + pontos + '.');
+    if (pot > lim || mob > lim) avisos.push('Limite do nível ' + nv + ' é ' + lim + '.');
+    var armas = lista(m.armas), soma = 0;
+    var maxArmas = 1 + n(m.membros);
+    var calcArmas = armas.map(function (a) {
+      var p = Math.max(0, n(a.pot, 1)); soma += p;
+      var dado = a.tipo === 'corpo' ? mob + 'd6+' + p : a.tipo === 'longa' ? p + 'd6-' + altura : p + 'd8';
+      return { id: a.id, nome: a.nome, tipo: a.tipo, pot: p, dado: dado };
+    });
+    if (soma > pot) avisos.push('As armas dividem ' + soma + ' de Potência, mas o mecha tem ' + pot + '.');
+    if (armas.length > maxArmas) avisos.push('Cabem ' + maxArmas + ' armas (1 + membros).');
+    var modulos = 2 + n(m.torso) + (nv - 1) * Math.floor(mob / 2);
+    if (lista(m.modulos).length > modulos) avisos.push('Cabem ' + modulos + ' módulos.');
+    return {
+      nivel: nv, pot: pot, mob: mob, limite: lim, pontos: pontos, gasto: gasto,
+      altura: altura, resistencia: M.resistencia[nv - 1], modulos: modulos, maxArmas: maxArmas,
+      armas: calcArmas, pm: 3 + (nv - 1), ativarModulo: 15, avisos: avisos
+    };
+  }
+
+  function calc(d) {
+    var cx = contexto(d), esp = cx.esp, pec = cx.pec, G = cx.grau, gi = cx.gi;
+    var avisos = [];
+    if (esp.conferir) avisos.push('Os números base de ' + esp.nome + ' ainda não foram conferidos com o livro. Acerte PV, PEA e PE em Ajustes.');
+
+    /* atributos efetivos e limites */
+    var a = {}, lim = {}, paGasto = 0, acima = 0;
+    var zera = pec.zera || [], bonus = pec.bonus || {};
+    D.ATRIBUTOS.forEach(function (at) {
+      var k = at.id, bruto = Math.max(1, n(d.attr && d.attr[k], 1));
+      var l = D.LIMITE_NATURAL;
+      if (esp.limites[k] !== undefined) l = esp.limites[k];
+      if (pec.limites && pec.limites[k] !== undefined) l = pec.limites[k];
+      lim[k] = l;
+      if (pec.fixos) bruto = 1;
+      else paGasto += bruto - 1;
+      var v = bruto + n(bonus[k]);
+      if (zera.indexOf(k) >= 0) v = 0;
+      a[k] = v;
+      if (l && v > l) acima += v - l;
+    });
+    if (acima > (d.ear ? 1 : 0)) avisos.push('Atributo acima do limite.');
+
+    /* PA */
+    var paExtra = 0, cheios = 0, semis = 0;
+    for (var i = 1; i <= gi; i++) { if (cx.graus[i].cheio) cheios++; if (cx.graus[i].semInata) semis++; }
+    if (d.pec === 'gemeo') paExtra += d.gemeo && d.gemeo.morto ? 1 : -1;
+    if (d.pec === 'rac') paExtra += cheios;
+    if (d.pec === 'rf') paExtra += 2 * gi;
+    if (d.pec === 'seminata') paExtra += 2;
+    if (esp.nucleos && n(d.nucleos, 1) === 1) paExtra += 2;
+    var earPermitida = !esp.semEAR && !pec.semEAR;
+    var paTotal = pec.fixos ? 0 : G.pa + paExtra + n(d.ajuste && d.ajuste.pa) + (d.ear && earPermitida ? 1 : 0);
+    if (paGasto > paTotal) avisos.push('Gastou ' + paGasto + ' PA de ' + paTotal + '.');
+    if (d.ear && !earPermitida) avisos.push((pec.semEAR ? pec.nome : esp.nome) + ' não aprende Energia Reversa.');
+
+    /* PV, PEA, PE */
+    var aj = d.ajuste || {}, tr = d.trocas || {}, gr = esp.grau, m = gi;
+    var pv = esp.base[0] + 8 * a.fisico + m * (gr.pv[0] + a[gr.pv[1]]) + D.TROCA.pv * n(tr.pv) + n(aj.pv) - n(d.alma);
+    var pea = esp.base[1] + 6 * a.jujutsu + m * (gr.pea[0] + a[gr.pea[1]]) + D.TROCA.pea * n(tr.pea) + n(aj.pea);
+    var pe = esp.base[2] + a.agilidade + 2 * a.intelecto + 2 * a.carisma + m * (gr.pe[0] + a[gr.pe[1]]) + D.TROCA.pe * n(tr.pe) + n(aj.pe);
+    var gem = d.gemeo || {};
+    if (d.pec === 'rac') pea = 0;
+    if (d.pec === 'absurdo') pea = esp.base[1] + n(aj.pea);
+    if (d.pec === 'gemeo') pea = gem.morto ? pea * 2 : n(gem.pea) > 0 ? Math.ceil((pea + n(gem.pea)) / 2) : pea;
+    if (d.pec === 'rai') pea = Math.floor(n(gem.pea) / 2) + n(aj.pea);
+    if (d.pec === 'seisolhos') pea += 40;
+    if (d.pec === 'rf') pv = 1;
+    if (esp.semPV) pv = 0;
+    pv = Math.max(0, pv); pea = Math.max(0, pea); pe = Math.max(0, pe);
+    if (d.pec === 'mundano' && d.especie !== 'humano') avisos.push('Mundano só pode ser Humano.');
+
+    /* equipamento */
+    var equip = lista(d.equip), carga = 0, pesada = false;
+    equip.forEach(function (it) { carga += Math.max(0, n(it.q, 1)); if (it.pesada) pesada = true; });
+    var bagagem = 3 + a.fisico;
+    if (carga > bagagem) avisos.push('Carregando ' + carga + ' de ' + bagagem + ' na bagagem.');
+    var lento = pesada && a.fisico < 5;
+    var vel = 10 + a.agilidade + n(aj.vel) - (lento ? 2 : 0);
+
+    /* maestria e PM */
+    var ma = d.maestria || {};
+    var libIni = d.pec === 'rac' ? 0 : d.pec === 'seisolhos' ? 2 : 1;
+    var lib = Math.max(n(ma.liberacao), libIni);
+    var itensPM = [];
+    function pm(nome, v) { if (v) itensPM.push({ nome: nome, v: v }); return v; }
+    var pmGasto = pm('Liberação', lib - libIni) + pm('Anti-Domínio', n(ma.antidominio)) + pm('Barreiras', n(ma.barreiras)) + pm('Shikigamis', n(ma.shikigami));
+    pmGasto += pm('Especialização avançada', d.especAv ? 1 : 0);
+    lista(d.mechas).forEach(function (me) { pmGasto += pm('Mecha ' + (me.nome || ''), 3 + clamp(Math.round(n(me.nivel, 1)), 1, 3) - 1); });
+    lista(d.marcial).forEach(function (gm) { pmGasto += pm('Golpe ' + (gm.nome || ''), 2 + n(gm.melhorias)); });
+    pmGasto += pm('Trocas', n(tr.pv) + n(tr.pea) + n(tr.pe));
+    var pmTotal = G.pm + (d.pec === 'seminata' ? semis : 0) + n(aj.pm);
+    if (pmGasto > pmTotal) avisos.push('Gastou ' + pmGasto + ' PM de ' + pmTotal + '.');
+    if (pec.semMaestria && (n(ma.liberacao) + n(ma.antidominio) + n(ma.barreiras) + n(ma.shikigami)) > 0) avisos.push(pec.nome + ' não tem maestria.');
+    if (d.especAv && G.nivel < 4) avisos.push('Especialização avançada só a partir do Semi-Grau 1.');
+    D.MAESTRIAS.forEach(function (tr0) {
+      var nv = tr0.id === 'liberacao' ? lib : n(ma[tr0.id]);
+      tr0.niveis.forEach(function (lv, i) {
+        if (i >= nv) return;
+        var falta = [];
+        if (lv.grau && G.nivel < lv.grau) falta.push(D.GRAUS[lv.grau].nome);
+        if (lv.jujutsu && a.jujutsu < lv.jujutsu) falta.push('Jujutsu ' + lv.jujutsu);
+        if (falta.length) avisos.push(tr0.nome + ' ' + (i + 1) + ' (' + lv.t + ') pede ' + falta.join(' e ') + '.');
+      });
+    });
+
+    /* técnicas e PT */
+    var opt = { seisolhos: d.pec === 'seisolhos', limax: !!(d.combate && d.combate.limax) };
+    var tecs = {}, ptGasto = 0, maximas = 0;
+    lista(d.tecnicas).forEach(function (t) {
+      var c = tecnica(t, opt);
+      tecs[t.id] = c; ptGasto += c.pt;
+      if (t.max) maximas++;
+      if (c.usados > c.efeitos) avisos.push((t.nome || 'Técnica') + ': usa ' + c.usados + ' efeitos de ' + c.efeitos + '.');
+      if (t.reversao && !(d.ear && earPermitida)) avisos.push((t.nome || 'Técnica') + ': reversão precisa de Energia Reversa.');
+    });
+    if (maximas && lib < 6) avisos.push('Técnica Máxima pede Liberação 6.');
+    if (maximas > 1) avisos.push('Só pode ter uma Técnica Máxima.');
+    var ptTotal = lib + n(aj.pt);
+    if (ptGasto > ptTotal) avisos.push('As técnicas gastam ' + ptGasto + ' PT de ' + ptTotal + '.');
+    if (opt.limax && lib < 4) avisos.push('Liberação Máxima pede Liberação 4.');
+
+    /* shikigamis */
+    var shs = lista(d.shikigamis), shCalc = {};
+    var nvSh = n(ma.shikigami);
+    shs.forEach(function (s, i) {
+      var c = shikigami(s); shCalc[s.id] = c;
+      var pede = D.SHIKIGAMI.maestria[c.estagio][Math.min(i, 1)];
+      if (i > 1) avisos.push('Só cabem dois shikigamis.');
+      else if (nvSh < pede) avisos.push((s.nome || 'Shikigami') + ' (' + D.SHIKIGAMI.estagios[c.estagio] + ') pede Shikigamis ' + pede + '.');
+    });
+
+    var dn = d.dano || {};
+    var restrito = !!pec.restricao || !!esp.livreDoMinimo;
+    var fort = clamp(n(d.combate && d.combate.fort), 0, 18);
+    return {
+      esp: esp, pec: pec, grau: G, gi: gi, graus: cx.graus,
+      attr: a, limites: lim, semPV: !!esp.semPV,
+      pv: pv, pea: pea, pe: pe, vel: vel,
+      atual: { pv: clamp(pv - n(dn.pv), 0, pv), pea: clamp(pea - n(dn.pea), 0, pea), pe: clamp(pe - n(dn.pe), 0, pe) },
+      pa: { total: paTotal, gasto: paGasto },
+      pm: { total: pmTotal, gasto: pmGasto, itens: itensPM },
+      pt: { total: ptTotal, gasto: ptGasto },
+      lib: lib, libIni: libIni, earPermitida: earPermitida, ear: !!d.ear && earPermitida,
+      livreDoMinimo: restrito,
+      bagagem: bagagem, carga: carga, lento: lento,
+      fort: fort,
+      desarmado: Math.max(1, a.fisico) + Math.floor(fort / 6) + 'd4',
+      flash: (3 * lib + fort) * 2,
+      tecnicas: tecs, shikigamis: shCalc,
+      avisos: avisos
+    };
+  }
+
+  /* soma delta a PV, PEA ou PE. gasto: é custo (PEA não passa de 1). Devolve o novo dano e o que aconteceu. */
+  function mudar(d, c, rec, delta, gasto) {
+    var total = c[rec], atual = c.atual[rec];
+    var res = { eventos: [], erro: '' };
+    if (gasto && delta < 0 && rec === 'pea' && !c.livreDoMinimo && atual + delta < 1) {
+      res.erro = 'Não dá: o PEA não pode ficar abaixo de 1 ao gastar.';
+      res.atual = atual; res.dano = total - atual;
+      return res;
+    }
+    if (gasto && delta < 0 && atual + delta < 0) {
+      res.erro = 'Não tem ' + rec.toUpperCase() + ' suficiente.';
+      res.atual = atual; res.dano = total - atual;
+      return res;
+    }
+    var novo = clamp(atual + delta, 0, total);
+    if (rec === 'pv' && !gasto && -delta >= 60) res.eventos.push('morte');
+    if (rec === 'pv' && novo === 0 && atual > 0) res.eventos.push('premorte');
+    if (rec === 'pe' && novo === 0 && atual > 0) res.eventos.push('desmaio');
+    res.atual = novo; res.dano = total - novo;
+    return res;
+  }
+
+  /* rolagem: "2d10+4", "3d4", "1d6-2+1d8". rng devolve [0, 1). */
+  function rolar(expr, rng) {
+    rng = rng || Math.random;
+    var s = String(expr || '').replace(/\s+/g, '').toLowerCase();
+    if (!s || !/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/.test(s)) return null;
+    var partes = [], total = 0, textos = [];
+    s.match(/[+-]?[^+-]+/g).forEach(function (tk, i) {
+      var sinal = tk[0] === '-' ? -1 : 1;
+      var corpo = tk.replace(/^[+-]/, '');
+      var md = corpo.match(/^(\d*)d(\d+)$/);
+      var txt;
+      if (md) {
+        var q = clamp(md[1] === '' ? 1 : n(md[1]), 0, 100), f = clamp(n(md[2]), 1, 1000);
+        var vals = [];
+        for (var j = 0; j < q; j++) vals.push(1 + Math.floor(rng() * f));
+        var soma = vals.reduce(function (x, y) { return x + y; }, 0);
+        partes.push({ sinal: sinal, q: q, f: f, vals: vals, soma: soma });
+        total += sinal * soma;
+        txt = q + 'd' + f + ' (' + (vals.join(', ') || '0') + ')';
+      } else {
+        var v = n(corpo);
+        partes.push({ sinal: sinal, v: v });
+        total += sinal * v;
+        txt = String(v);
+      }
+      textos.push((i === 0 ? (sinal < 0 ? '-' : '') : (sinal < 0 ? ' - ' : ' + ')) + txt);
+    });
+    return { expr: s, total: total, partes: partes, texto: textos.join('') + ' = ' + total };
+  }
+
+  /* acrescenta dados ao primeiro NdM da expressão */
+  function maisDados(expr, extra) {
+    if (!extra) return expr;
+    return String(expr).replace(/(\d*)d(\d+)/, function (x, q, f) { return ((q === '' ? 1 : n(q)) + extra) + 'd' + f; });
+  }
+
+  /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural. */
+  function teste(valor, bonus, rng) {
+    var r = rolar('2d10', rng);
+    var nat = r.total, mod = n(valor) + n(bonus);
+    return {
+      nat: nat, mod: mod, total: nat + mod, critico: nat === 20, dados: r.partes[0].vals,
+      texto: '2d10 (' + r.partes[0].vals.join(', ') + ')' + (mod ? (mod > 0 ? ' + ' : ' - ') + Math.abs(mod) : '') + ' = ' + (nat + mod)
+    };
+  }
+
+  /* iniciativa: {rodada, turno, ordem: [{id, nome, vel}]} */
+  function ordenar(ordem) {
+    return (ordem || []).slice().sort(function (a, b) { return n(b.vel) - n(a.vel) || String(a.nome).localeCompare(String(b.nome)); });
+  }
+  function proximo(c) {
+    var t = n(c.turno) + 1, r = n(c.rodada, 1);
+    if (t >= (c.ordem || []).length) { t = 0; r++; }
+    return { rodada: r, turno: t, ordem: c.ordem || [] };
+  }
+
+  function exportar(d, tipo) { return { camellia: 1, tipo: tipo || 'pj', d: d }; }
+  function importar(o) {
+    var d = o && obj(o.d) ? o.d : o && obj(o.dados) ? o.dados : o;
+    if (!obj(d) || (!d.attr && !d.nome)) throw new Error('Esse arquivo não parece uma ficha.');
+    d = normalizar(d);
+    var avisos = [], c = calc(d);
+    if (d.ear && !c.earPermitida) {
+      d.ear = false;
+      avisos.push('Energia Reversa desmarcada: ' + (c.pec.semEAR ? c.pec.nome : c.esp.nome) + ' não aprende.');
+      c = calc(d);
+    }
+    return { d: d, tipo: o && o.tipo === 'npc' ? 'npc' : 'pj', avisos: avisos.concat(c.avisos) };
+  }
+
+  g.REGRAS = {
+    nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, mecha: mecha,
+    mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
+    exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

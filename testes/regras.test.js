@@ -1,0 +1,204 @@
+/* node testes/regras.test.js */
+'use strict';
+require('../js/dados.js');
+require('../js/regras.js');
+var R = globalThis.REGRAS;
+var assert = require('assert');
+
+var certos = 0, errados = 0;
+function t(nome, fn) {
+  try { fn(); certos++; console.log('ok   ' + nome); }
+  catch (e) { errados++; console.log('ERRO ' + nome + '\n     ' + e.message); }
+}
+function ficha(mudar) { var d = R.nova('pj'); mudar && mudar(d); return d; }
+function seq(vals) { var i = 0; return function () { return vals[i++ % vals.length]; }; }
+/* rng que tira exatamente o valor v num dado de f faces */
+function face(v, f) { return (v - 1) / f + 0.0001; }
+
+var gal = ficha(function (d) { d.especie = 'mestico'; d.attr = { jujutsu: 4, fisico: 2, agilidade: 2, intelecto: 1, carisma: 1 }; });
+
+t('Mestiço 4/2/2/1/1 no Grau 4: PV 28, PEA 44, PE 11, velocidade 12', function () {
+  var c = R.calc(gal);
+  assert.deepStrictEqual([c.pv, c.pea, c.pe, c.vel], [28, 44, 11, 12]);
+  assert.deepStrictEqual([c.pa.gasto, c.pa.total], [5, 5]);
+});
+
+t('Humano tudo 1 no Grau 4', function () {
+  var c = R.calc(ficha());
+  assert.deepStrictEqual([c.pv, c.pea, c.pe, c.vel], [20, 22, 10, 11]);
+});
+
+t('bônus de grau usa fixo da espécie + atributo atual', function () {
+  var c = R.calc(ficha(function (d) { d.grau = 1; d.attr.fisico = 2; }));
+  assert.strictEqual(c.pv, 12 + 16 + (12 + 2));
+  assert.strictEqual(c.pea, 16 + 6 + (12 + 1));
+  assert.strictEqual(c.pe, 5 + 1 + 2 + 2 + (2 + 1));
+});
+
+t('PM e PA acumulados por grau', function () {
+  var pm = [], pa = [];
+  for (var g = 0; g < 7; g++) { var c = R.calc(ficha(function (d) { d.grau = g; })); pm.push(c.pm.total); pa.push(c.pa.total); }
+  assert.deepStrictEqual(pm, [1, 3, 5, 7, 9, 12, 15]);
+  assert.deepStrictEqual(pa, [5, 5, 6, 6, 7, 7, 8]);
+});
+
+t('Maldição usa a tabela própria, sem semi-grau', function () {
+  var c = R.calc(ficha(function (d) { d.especie = 'maldicao'; d.grau = 7; }));
+  assert.strictEqual(c.grau.nome, 'Especial 4');
+  assert.deepStrictEqual([c.pm.total, c.pa.total], [15, 11]);
+  assert.ok(c.livreDoMinimo);
+});
+
+t('limites: Mestiço vai até 5 em Físico, Humano avisa no 5', function () {
+  assert.ok(!R.calc(ficha(function (d) { d.especie = 'mestico'; d.attr.fisico = 5; })).avisos.some(function (a) { return /limite/.test(a); }));
+  assert.ok(R.calc(ficha(function (d) { d.attr.fisico = 5; })).avisos.some(function (a) { return /limite/.test(a); }));
+});
+
+t('Gêmeo: -1 PA vivo, +1 morto, PEA na média ou dobrado', function () {
+  var vivo = R.calc(ficha(function (d) { d.pec = 'gemeo'; d.gemeo = { morto: false, pea: 31 }; }));
+  assert.strictEqual(vivo.pa.total, 4);
+  assert.strictEqual(vivo.pea, Math.ceil((22 + 31) / 2));
+  var morto = R.calc(ficha(function (d) { d.pec = 'gemeo'; d.gemeo = { morto: true, pea: 0 }; }));
+  assert.deepStrictEqual([morto.pa.total, morto.pea], [6, 44]);
+});
+
+t('Restrição Completa: PEA 0, Jujutsu 0, +1 PA por grau cheio, sem limite físico', function () {
+  var c = R.calc(ficha(function (d) { d.pec = 'rac'; d.grau = 3; d.attr.fisico = 7; d.maestria.liberacao = 0; }));
+  assert.deepStrictEqual([c.pea, c.attr.jujutsu], [0, 0]);
+  assert.strictEqual(c.pa.total, 6 + 2);
+  assert.ok(!c.avisos.some(function (a) { return /limite/.test(a); }));
+  assert.ok(c.livreDoMinimo);
+});
+
+t('Restrição Física: 1 PV, Físico e Agilidade 0, +2 PA por grau', function () {
+  var c = R.calc(ficha(function (d) { d.pec = 'rf'; d.grau = 2; }));
+  assert.deepStrictEqual([c.pv, c.attr.fisico, c.attr.agilidade, c.pa.total], [1, 0, 0, 6 + 4]);
+});
+
+t('Sem Inata: +2 PA e +1 PM no Semi 2, Semi 1 e Especial', function () {
+  var c = R.calc(ficha(function (d) { d.pec = 'seminata'; d.grau = 6; }));
+  assert.deepStrictEqual([c.pa.total, c.pm.total], [10, 18]);
+});
+
+t('Seis Olhos: +40 PEA, Liberação começa em 2 (2 PT), técnica pela metade', function () {
+  var d = ficha(function (d) { d.pec = 'seisolhos'; d.tecnicas = { a: { nome: 'x' } }; });
+  var c = R.calc(d);
+  assert.deepStrictEqual([c.pea, c.lib, c.pt.total, c.pm.gasto], [62, 2, 2, 0]);
+  assert.strictEqual(c.tecnicas.a.pea, 5);
+});
+
+t('técnica base e limitações em escada', function () {
+  var b = R.tecnica({});
+  assert.deepStrictEqual([b.pea, b.pe, b.alcance, b.duracao, b.efeitos, b.pt], [10, 1, 2, 2, 2, 1]);
+  var t2 = R.tecnica({ lim: { custo: 2, exaustao: 2, drenagem: 3, recarga: 1 }, alcance: 2, duracao: 1 });
+  assert.deepStrictEqual([t2.pea, t2.pe, t2.drenagem, t2.recarga, t2.alcance, t2.duracao, t2.efeitos], [16, 4, 4, 2, 6, 4, 10]);
+});
+
+t('Prisão do Gal: 14 PEA, 1 PE, 4 m, 4 turnos, 5 efeitos de 5', function () {
+  var p = R.tecnica({ nEfeitos: 3, alcance: 1, duracao: 1, lim: { custo: 1, outras: 2 } });
+  assert.deepStrictEqual([p.pea, p.pe, p.alcance, p.duracao, p.usados, p.efeitos], [14, 1, 4, 4, 5, 5]);
+});
+
+t('Técnica Máxima: +8 PEA, +3 PE, recarga 6, +4 efeitos, 2 PT; Liberação Máxima dobra', function () {
+  var m = R.tecnica({ max: true });
+  assert.deepStrictEqual([m.pea, m.pe, m.recarga, m.efeitos, m.pt], [18, 4, 6, 6, 2]);
+  var lm = R.tecnica({}, { limax: true });
+  assert.deepStrictEqual([lm.pea, lm.pe], [20, 2]);
+});
+
+t('PT: três técnicas com Liberação 1 avisam 3 de 1', function () {
+  var d = JSON.parse(JSON.stringify(gal));
+  d.tecnicas = { a: { nome: 'a' }, b: { nome: 'b' }, c: { nome: 'c' } };
+  var c = R.calc(d);
+  assert.deepStrictEqual([c.pt.gasto, c.pt.total], [3, 1]);
+  assert.ok(c.avisos.indexOf('As técnicas gastam 3 PT de 1.') >= 0);
+});
+
+t('PM: maestria, especialização avançada, mecha, golpe e trocas', function () {
+  var d = ficha(function (d) {
+    d.grau = 5; d.maestria = { liberacao: 3, antidominio: 1, barreiras: 0, shikigami: 0 }; d.especAv = true;
+    d.mechas = { m: { nivel: 2 } }; d.marcial = { g: { melhorias: 1 } }; d.trocas = { pv: 1, pea: 0, pe: 1 };
+  });
+  var c = R.calc(d);
+  assert.strictEqual(c.pm.gasto, 2 + 1 + 1 + 4 + 3 + 2);
+  assert.strictEqual(c.pv, R.calc(ficha(function (x) { x.grau = 5; })).pv + 10);
+  assert.strictEqual(c.pe, R.calc(ficha(function (x) { x.grau = 5; })).pe + 2);
+});
+
+t('importar: Energia Reversa de Mestiço sai desmarcada e avisa', function () {
+  var r = R.importar({ camellia: 1, d: { nome: 'Teste', especie: 'mestico', ear: true, especAv: true, attr: { jujutsu: 4, fisico: 2, agilidade: 2, intelecto: 1, carisma: 1 }, tecnicas: [{ nome: 'a' }, { nome: 'b' }] } });
+  assert.strictEqual(r.d.ear, false);
+  assert.ok(/Energia Reversa desmarcada/.test(r.avisos[0]));
+  assert.strictEqual(Object.keys(r.d.tecnicas).length, 2);
+  assert.ok(r.avisos.some(function (a) { return /Semi-Grau 1/.test(a); }));
+  var c = R.calc(r.d);
+  assert.deepStrictEqual([c.pv, c.pea, c.pe, c.vel], [28, 44, 11, 12]);
+});
+
+t('rolagem de expressão', function () {
+  var r = R.rolar('2d10+4', seq([face(7, 10), face(9, 10)]));
+  assert.strictEqual(r.total, 20);
+  assert.strictEqual(r.texto, '2d10 (7, 9) + 4 = 20');
+  assert.strictEqual(R.rolar('1d6-2', seq([face(1, 6)])).total, -1);
+  assert.strictEqual(R.rolar('oi'), null);
+});
+
+t('teste de atributo e crítico com 20 natural', function () {
+  var c = R.teste(3, 2, seq([0.99, 0.99]));
+  assert.deepStrictEqual([c.nat, c.total, c.critico], [20, 25, true]);
+  assert.strictEqual(R.teste(3, 0, seq([0, 0])).critico, false);
+});
+
+t('PEA não passa de 1 ao gastar (Maldição pode zerar)', function () {
+  var c = R.calc(gal);
+  assert.ok(R.mudar(gal, c, 'pea', -44, true).erro);
+  assert.strictEqual(R.mudar(gal, c, 'pea', -43, true).atual, 1);
+  var m = ficha(function (d) { d.especie = 'maldicao'; d.ajuste.pea = 10; });
+  var cm = R.calc(m);
+  assert.strictEqual(R.mudar(m, cm, 'pea', -cm.pea, true).atual, 0);
+});
+
+t('PV 0 entra em Pré-Morte, golpe de 60 mata, PE 0 desmaia', function () {
+  var c = R.calc(gal);
+  assert.deepStrictEqual(R.mudar(gal, c, 'pv', -30).eventos, ['premorte']);
+  assert.deepStrictEqual(R.mudar(gal, c, 'pv', -60).eventos, ['morte', 'premorte']);
+  assert.deepStrictEqual(R.mudar(gal, c, 'pe', -11, true).eventos, ['desmaio']);
+  assert.strictEqual(R.mudar(gal, c, 'pv', 5).dano, 0);
+});
+
+t('desarmado, fortificar e Flash Negro', function () {
+  var c = R.calc(ficha(function (d) { d.attr.fisico = 3; d.combate.fort = 13; d.maestria.liberacao = 2; }));
+  assert.strictEqual(c.desarmado, '5d4');
+  assert.strictEqual(c.flash, (3 * 2 + 13) * 2);
+  assert.strictEqual(R.maisDados('1d8+2', 1), '2d8+2');
+});
+
+t('shikigami: PV, PE e invocação por estágio', function () {
+  var s = R.shikigami({ estagio: 1, attr: { jujutsu: 1, fisico: 3, agilidade: 2 } });
+  assert.deepStrictEqual([s.pv, s.pe, s.vel, s.pa.total, s.pa.gasto], [8 + 12 + 6, 4 + 2 + 2, 12, 4, 3]);
+  assert.deepStrictEqual([s.invocar.pea, s.invocar.pe, s.acoes], [10, 2, 2]);
+  var z = R.shikigami({ estagio: 0, attr: { jujutsu: 0, fisico: 3, agilidade: 3 } });
+  assert.deepStrictEqual([z.pa.total, z.avisos.length], [4, 0]);
+});
+
+t('mecha: módulos, armas e dano', function () {
+  var m = R.mecha({ nivel: 2, pot: 4, mob: 6, membros: 1, armas: { a: { tipo: 'corpo', pot: 2 }, b: { tipo: 'longa', pot: 2 } } });
+  assert.deepStrictEqual([m.modulos, m.maxArmas, m.altura, m.resistencia, m.pm], [5, 2, 5, 14, 4]);
+  assert.deepStrictEqual(m.armas.map(function (a) { return a.dado; }), ['6d6+2', '2d6-5']);
+  assert.deepStrictEqual(m.avisos, []);
+});
+
+t('iniciativa: ordena por velocidade e passa a rodada', function () {
+  var o = R.ordenar([{ id: 'a', nome: 'A', vel: 11 }, { id: 'b', nome: 'B', vel: 14 }]);
+  assert.deepStrictEqual(o.map(function (x) { return x.id; }), ['b', 'a']);
+  var c = R.proximo({ rodada: 1, turno: 1, ordem: o });
+  assert.deepStrictEqual([c.rodada, c.turno], [2, 0]);
+});
+
+t('arma pesada com Físico menor que 5 tira 2 de velocidade', function () {
+  var c = R.calc(ficha(function (d) { d.equip = { a: { nome: 'Martelo', pesada: true } }; }));
+  assert.strictEqual(c.vel, 9);
+});
+
+console.log('\n' + certos + ' certos, ' + errados + ' errados');
+process.exit(errados ? 1 : 0);

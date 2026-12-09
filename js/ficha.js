@@ -1,0 +1,451 @@
+/* Tela inicial e abas da ficha. Visual próprio (talismãs, selos e energia), não imita a ficha de papel. */
+(function (g) {
+  'use strict';
+  var APP = g.APP, R = g.REGRAS, D = g.DADOS, A = APP.acoes, h = APP.h, n = R.n;
+
+  /* ---------- peças reaproveitadas (extras.js e mestre.js usam) ---------- */
+  var U = APP.ui = {};
+  U.cartao = function (kanji, titulo, corpo, cls, canto) {
+    return '<section class="cartao ' + (cls || '') + '">' +
+      '<h2 class="tit"><span class="selo" aria-hidden="true">' + kanji + '</span><span class="tit-t">' + titulo + '</span>' + (canto ? '<span class="tit-c">' + canto + '</span>' : '') + '</h2>' +
+      corpo + '</section>';
+  };
+  U.campo = function (rot, k, v, o) {
+    o = o || {};
+    return '<label class="campo' + (o.cls ? ' ' + o.cls : '') + '"><span>' + rot + '</span><input class="in" data-k="' + k + '" value="' + h(v) + '"' +
+      (o.num ? ' type="number" inputmode="numeric" data-t="num"' + (o.min !== undefined ? ' min="' + o.min + '"' : '') + (o.max !== undefined ? ' max="' + o.max + '"' : '') : ' type="text" autocomplete="off"') +
+      (o.ph ? ' placeholder="' + h(o.ph) + '"' : '') + (o.lista ? ' list="' + o.lista + '"' : '') + '></label>';
+  };
+  U.area = function (rot, k, v, ph) {
+    return '<label class="campo"><span>' + rot + '</span><textarea class="in" rows="3" data-k="' + k + '"' + (ph ? ' placeholder="' + h(ph) + '"' : '') + '>' + h(v) + '</textarea></label>';
+  };
+  U.sel = function (rot, k, v, ops, num) {
+    return '<label class="campo"><span>' + rot + '</span><select class="in" data-k="' + k + '"' + (num ? ' data-t="num"' : '') + '>' +
+      ops.map(function (o) { return '<option value="' + h(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + h(o[1]) + '</option>'; }).join('') + '</select></label>';
+  };
+  U.chk = function (rot, k, v, dis) {
+    return '<label class="chk' + (dis ? ' off' : '') + '"><input type="checkbox" data-k="' + k + '" data-t="bool"' + (v ? ' checked' : '') + (dis ? ' disabled' : '') + '><span>' + rot + '</span></label>';
+  };
+  U.passo = function (k, v, min, max, rot) {
+    return '<div class="passo" data-min="' + min + '" data-max="' + max + '"' + (rot ? ' aria-label="' + h(rot) + '"' : '') + '>' +
+      '<button class="passo-b" data-a="passo" data-v="' + k + '" data-n="-1" aria-label="menos"' + (v <= min ? ' disabled' : '') + '>−</button>' +
+      '<b class="passo-v">' + h(v) + '</b>' +
+      '<button class="passo-b" data-a="passo" data-v="' + k + '" data-n="1" aria-label="mais"' + (v >= max ? ' disabled' : '') + '>+</button></div>';
+  };
+  U.barra = function (rec, atual, total) {
+    var p = total > 0 ? Math.max(0, Math.min(1, atual / total)) : 0;
+    return '<div class="barra ' + rec + (p <= 0.25 ? ' baixa' : '') + '"><i style="transform:scaleX(' + p.toFixed(3) + ')"></i></div>';
+  };
+  U.conta = function (rot, gasto, total) {
+    return '<span class="conta' + (gasto > total ? ' estourou' : gasto === total ? ' cheia' : '') + '">' + rot + ' <b>' + gasto + '</b>/' + total + '</span>';
+  };
+  U.avisos = function (l) {
+    if (!l || !l.length) return '';
+    return '<ul class="avisos">' + l.map(function (a) { return '<li>' + h(a) + '</li>'; }).join('') + '</ul>';
+  };
+  U.retrato = function (d, cls) {
+    var im = APP.img(d.foto);
+    return '<div class="retrato ' + (cls || '') + '">' + (im ? '<img src="' + im + '" alt="">' : '<span>' + h((d.nome || '?').trim().charAt(0).toUpperCase() || '?') + '</span>') + '</div>';
+  };
+  U.miniBarras = function (c) {
+    return '<div class="mini-b">' + (c.semPV ? '' : U.barra('pv', c.atual.pv, c.pv)) + U.barra('pea', c.atual.pea, c.pea) + U.barra('pe', c.atual.pe, c.pe) + '</div>';
+  };
+  U.linhaFicha = function (id, f, extra) {
+    var c = APP.c(id), d = f.d;
+    return '<a class="fc" href="#/f/' + h(id) + '" data-key="fc' + h(id) + '">' + U.retrato(d) +
+      '<div class="fc-t"><b>' + h(APP.nome(f, id)) + '</b><small>' + h(c.esp.nome) + ' · ' + h(c.grau.nome) + (f.tipo === 'npc' ? ' · NPC' : '') + (extra || '') + '</small>' +
+      U.miniBarras(c) + '</div></a>';
+  };
+  U.subtitulo = function (c, d) {
+    return [c.esp.nome, c.grau.nome, d.pec !== 'nenhuma' ? c.pec.nome : ''].filter(Boolean).join(' · ');
+  };
+
+  A.passo = function (k, delta, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id); if (!f) return;
+    var w = el.closest('.passo'), min = Number(w.getAttribute('data-min')), max = Number(w.getAttribute('data-max'));
+    var v = R.clamp(n(APP.pegar(f.d, k)) + Number(delta), min, max);
+    APP.set(id, k, v);
+  };
+
+  /* ---------- tela inicial ---------- */
+  APP.telas.inicio = function () {
+    var E = APP.estado, uid = E.user.uid, ids = Object.keys(E.fichas);
+    ids.sort(function (a, b) { return String(APP.nome(E.fichas[a], a)).localeCompare(String(APP.nome(E.fichas[b], b))); });
+    var minhas = ids.filter(function (id) { return E.fichas[id].dono === uid && E.fichas[id].tipo === 'pj'; });
+    var outras = ids.filter(function (id) { return minhas.indexOf(id) < 0 && E.fichas[id].tipo === 'pj'; });
+    var npcs = ids.filter(function (id) { return E.fichas[id].tipo === 'npc'; });
+    var local = APP.banco.tipo === 'local';
+    var lista = function (l, vazio) { return l.length ? '<div class="lista-f">' + l.map(function (id) { return U.linhaFicha(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">' + vazio + '</p>'; };
+    var bts = '<div class="linha bts">' +
+      '<button class="bt pri" data-a="nova" data-v="pj">+ Nova ficha</button>' +
+      '<label class="bt fan arq">Importar<input type="file" accept=".json,application/json" data-arquivo="importar" hidden></label></div>';
+    var html = '<div class="inicio">';
+    html += U.cartao('呪', APP.gm && !local ? 'Fichas da mesa' : 'Suas fichas', bts + lista(minhas, 'Nenhuma ficha ainda. Crie a sua ou importe um arquivo.'), 'principal',
+      local ? '<span class="tag">local</span>' : '');
+    if (outras.length) html += U.cartao('人', APP.gm ? 'Jogadores' : 'Outros personagens', lista(outras, ''));
+    if (npcs.length || APP.gm) html += U.cartao('鬼', 'NPCs e maldições', (APP.gm ? '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>' : '') + lista(npcs, 'Nenhum NPC.'));
+    if (E.combate && E.combate.ordem && E.combate.ordem.length && APP.telas.iniciativaLeitura) html += APP.telas.iniciativaLeitura();
+    html += U.cartao('賽', 'Rolagens da mesa', APP.feed(E.rolagens, 15));
+    if (local && g.BANCO.configurado()) html += '<p class="nota centro"><button class="bt link" data-a="usar-google">Entrar com o Google pra jogar com a mesa</button></p>';
+    return html + '</div>';
+  };
+  A['usar-google'] = function () { APP.usarGoogle(); };
+
+  /* ---------- ficha ---------- */
+  var ABAS = [
+    ['combate', '戦', 'Combate'], ['ficha', '体', 'Ficha'], ['tecnicas', '術', 'Técnicas'],
+    ['maestria', '極', 'Maestria'], ['extras', '式', 'Extras'], ['bolsa', '具', 'Bolsa']
+  ];
+  APP.telas.ficha = function (id, aba) {
+    var f = APP.ficha(id), c = APP.c(id), d = f.d, pode = APP.pode(f);
+    if (!ABAS.some(function (a) { return a[0] === aba; })) aba = 'combate';
+    var corpo = (APP.abas[aba] || APP.abas.combate)(id, f, c, d);
+    return '<div class="ficha" data-f="' + h(id) + '">' +
+      '<header class="ficha-topo">' + U.retrato(d, 'grande') +
+      '<div class="ficha-id"><h1>' + h(APP.nome(f, id)) + '</h1><p>' + h(U.subtitulo(c, d)) + '</p>' +
+      '<div class="ficha-num"><span>VEL <b>' + c.vel + '</b></span><span>LIB <b>' + c.lib + '</b></span>' + (c.ear ? '<span class="ear">反転</span>' : '') + '</div></div>' +
+      '<div class="ficha-k" aria-hidden="true">呪</div></header>' +
+      '<nav class="abas" role="tablist">' + ABAS.map(function (a) {
+        return '<a class="aba' + (a[0] === aba ? ' on' : '') + '" role="tab" href="#/f/' + h(id) + '/' + a[0] + '"><i aria-hidden="true">' + a[1] + '</i><span>' + a[2] + '</span></a>';
+      }).join('') + '</nav>' +
+      (pode ? '' : '<p class="nota centro">Você está só olhando esta ficha.</p>') +
+      '<fieldset class="aba-corpo"' + (pode ? '' : ' disabled') + '>' + corpo + '</fieldset></div>';
+  };
+
+  /* ---------- aba Combate ---------- */
+  var NOME_REC = { pv: 'PV', pea: 'PEA', pe: 'PE' };
+  APP.abas.combate = function (id, f, c, d) {
+    var cb = d.combate || {};
+    var st = ['pv', 'pea', 'pe'].filter(function (r) { return !(r === 'pv' && c.semPV); }).map(function (r) {
+      return '<div class="st st-' + r + '" data-key="st-' + r + '">' +
+        '<div class="st-cab"><span class="st-nome">' + NOME_REC[r] + '</span>' +
+        '<button class="st-num" data-a="valor" data-v="' + r + '" aria-label="Mudar ' + NOME_REC[r] + '"><b>' + c.atual[r] + '</b><small>/' + c[r] + '</small></button></div>' +
+        U.barra(r, c.atual[r], c[r]) +
+        '<div class="st-bts">' + [-5, -1, 1, 5].map(function (x) {
+          return '<button class="bt mini' + (x < 0 ? ' menos' : '') + '" data-a="st" data-v="' + r + '" data-n="' + x + '">' + (x > 0 ? '+' : '−') + Math.abs(x) + '</button>';
+        }).join('') + '</div></div>';
+    }).join('');
+    var lm = c.lib >= 4 ? '<button class="chip lm' + (cb.limax ? ' on' : '') + '" data-a="limax">解放 Liberação Máxima' + (cb.limax ? ': ligada' : '') + '</button>' : '';
+    var html = U.cartao('命', 'Status', '<div class="sts">' + st + '</div>' + lm, 'status');
+
+    var conds = D.CONDICOES.map(function (k) {
+      return '<button class="chip' + (d.cond && d.cond[k.id] ? ' on' : '') + '" data-a="cond" data-v="' + k.id + '">' + k.nome + '</button>';
+    }).join('');
+    html += U.cartao('縛', 'Condições', '<div class="chips">' + conds + '</div>' + U.campo('Outras', 'condExtra', d.condExtra, { ph: 'ex.: veneno 2 turnos' }));
+
+    var tests = D.ATRIBUTOS.map(function (at) {
+      return '<button class="at-bt" data-a="teste" data-v="' + at.id + '"><small>' + at.curto + '</small><b>' + c.attr[at.id] + '</b></button>';
+    }).join('');
+    html += U.cartao('試', 'Testes', '<div class="at-bts">' + tests + '</div>' +
+      '<div class="linha fim"><span class="nota">2d10 + atributo + bônus. 20 natural é crítico.</span>' + U.campo('Bônus', 'combate.bonus', n(cb.bonus), { num: true, cls: 'curto' }) + '</div>');
+
+    var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
+    var extraArma = Math.floor(c.fort / 9), extraPunho = Math.floor(c.fort / 6);
+    var golpe = '<div class="golpe">' +
+      '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' +
+      '<p class="nota">Punho +' + extraPunho + ' dado' + (extraPunho === 1 ? '' : 's') + ' · arma +' + extraArma + ' dado' + (extraArma === 1 ? '' : 's') + '</p>' +
+      '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small></button>' +
+      armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, extraArma)) + '</small></button>'; }).join('') +
+      '</div>' +
+      '<button class="bt flash" data-a="flash"><span>黒閃</span> Flash Negro <small>+' + c.flash + '</small></button>' +
+      '</div>';
+    if (c.ear) golpe += '<div class="linha bts"><button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + c.attr.jujutsu + '</button><button class="bt rev" data-a="cura" data-v="6">1d6+' + c.attr.jujutsu + ' (custa o dobro)</button></div>';
+    html += U.cartao('拳', 'Golpe', golpe);
+
+    var tecs = R.lista(d.tecnicas);
+    var lt = tecs.length ? '<ul class="usar">' + tecs.map(function (t) {
+      var tc = c.tecnicas[t.id];
+      return '<li data-key="u' + h(t.id) + '"><div><b>' + h(t.nome || 'Técnica') + '</b><small>' + tc.pea + ' PEA · ' + tc.pe + ' PE' + (tc.drenagem ? ' · ' + tc.drenagem + '/turno' : '') + ' · ' + tc.alcance + ' m · ' + tc.duracao + ' t' + (t.dado ? ' · ' + h(t.dado) : '') + '</small></div>' +
+        '<button class="bt pri" data-a="usar" data-v="' + h(t.id) + '">Usar</button></li>';
+    }).join('') + '</ul>' : '<p class="nota">Nenhuma técnica. Crie na aba Técnicas.</p>';
+    html += U.cartao('術', d.inata && d.inata.nome ? h(d.inata.nome) : 'Técnicas', lt);
+    if (APP.abas.combateExtras) html += APP.abas.combateExtras(id, f, c, d);
+    if (c.avisos.length) html += U.cartao('注', 'Conferir', U.avisos(c.avisos), 'aviso');
+    return html;
+  };
+
+  A.st = function (rec, delta, el) {
+    var id = APP.fichaDe(el); delta = Number(delta);
+    APP.status(id, rec, delta, delta < 0 && rec !== 'pv');
+  };
+  A.valor = function (rec, x, el) {
+    APP.abrir({ tipo: 'valor', id: APP.fichaDe(el), rec: rec });
+    setTimeout(function () { var i = APP.$('#valor'); i && i.focus(); }, 80);
+  };
+  A['valor-aplicar'] = function (sinal) {
+    var F = APP.estado.folha, v = Math.abs(n((APP.$('#valor') || {}).value));
+    if (!F || !v) { APP.toast('Digite quanto.'); return; }
+    if (APP.status(F.id, F.rec, Number(sinal) * v, Number(sinal) < 0 && F.rec !== 'pv')) A.fechar();
+  };
+  A['valor-cheio'] = function () {
+    var F = APP.estado.folha; if (!F) return;
+    var o = {}; o['d.dano.' + F.rec] = 0;
+    if (F.rec === 'pv') o['d.cond.premorte'] = null;
+    if (F.rec === 'pe') o['d.cond.desmaiado'] = null;
+    APP.mexer(F.id, o); A.fechar();
+  };
+  A.cond = function (k, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id);
+    APP.set(id, 'cond.' + k, f.d.cond && f.d.cond[k] ? null : true);
+  };
+  A.limax = function (x, y, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id);
+    APP.set(id, 'combate.limax', !(f.d.combate && f.d.combate.limax));
+    if (!(f.d.combate && f.d.combate.limax)) APP.toast('Liberação Máxima desligada.'); else APP.efeito('gasto');
+  };
+  A.teste = function (at, x, el) {
+    var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id), nome = D.ATRIBUTOS.filter(function (a) { return a.id === at; })[0].nome;
+    APP.rolarTeste(id, 'Teste de ' + nome, c.attr[at], n(f.d.combate && f.d.combate.bonus));
+  };
+  function pagarFort(id, c) {
+    if (!c.fort) return true;
+    return APP.status(id, 'pea', -c.fort, true);
+  }
+  function golpe(id, qual, flash) {
+    var f = APP.ficha(id), c = APP.c(id), lm = !!(f.d.combate && f.d.combate.limax);
+    var expr = c.desarmado, nome = 'Soco';
+    if (qual && qual !== 'punho') {
+      var it = f.d.equip && f.d.equip[qual]; if (!it) return;
+      expr = R.maisDados(it.dado, Math.floor(c.fort / 9)); nome = it.nome || 'Arma';
+    }
+    if (!pagarFort(id, c)) return;
+    var extra = c.fort ? 'Fortificado com ' + c.fort + ' PEA.' : '';
+    if (flash) extra = 'Flash Negro: (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = +' + c.flash + '. ' + extra;
+    APP.rolarExpr(id, (flash ? 'Flash Negro: ' : '') + nome, expr, { flash: flash, bonus: flash ? c.flash : 0, dobrar: lm, extra: extra.trim(), de: null });
+  }
+  A.golpe = function (qual, x, el) { golpe(APP.fichaDe(el), qual, false); };
+  A.flash = function (x, y, el) { golpe(APP.fichaDe(el), 'punho', true); };
+  A.cura = function (tipo, x, el) {
+    var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id);
+    var r = R.rolar((tipo === '6' ? '1d6+' : '1d20+') + c.attr.jujutsu);
+    var custo = tipo === '6' ? r.total * 2 : r.total;
+    var sobra = c.atual.pea - custo;
+    if (sobra < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pra essa cura (' + custo + ').'); return; }
+    var o = {};
+    o['d.dano.pea'] = c.pea - sobra;
+    o['d.dano.pv'] = Math.max(0, n(f.d.dano && f.d.dano.pv) - r.total);
+    if (c.atual.pv + r.total > 0) o['d.cond.premorte'] = null;
+    APP.mexer(id, o);
+    APP.rolagem(id, 'Cura reversa', { total: r.total, texto: r.texto + ' · custou ' + custo + ' PEA' });
+  };
+  A.usar = function (tid, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[tid], tc = c.tecnicas[tid];
+    if (!t) return;
+    var minimo = c.livreDoMinimo ? 0 : 1;
+    if (c.atual.pea - tc.pea < minimo) { APP.toast('PEA insuficiente: precisa de ' + tc.pea + (minimo ? ' e sobrar 1' : '') + '.'); return; }
+    if (c.atual.pe - tc.pe < 0) { APP.toast('PE insuficiente: precisa de ' + tc.pe + '.'); return; }
+    var o = {}, ape = c.atual.pe - tc.pe;
+    o['d.dano.pea'] = c.pea - (c.atual.pea - tc.pea);
+    o['d.dano.pe'] = c.pe - ape;
+    if (ape === 0 && c.atual.pe > 0) { o['d.cond.desmaiado'] = true; APP.toast('PE zerado: desmaia por 2 rodadas.'); }
+    APP.mexer(id, o);
+    var lm = !!(f.d.combate && f.d.combate.limax);
+    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, t.nome || 'Técnica', t.dado, { dobrar: lm, extra: 'Gastou ' + tc.pea + ' PEA e ' + tc.pe + ' PE.', de: null });
+    else { APP.toast((t.nome || 'Técnica') + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE.'); APP.efeito('gasto'); }
+  };
+
+  /* ---------- aba Ficha ---------- */
+  APP.abas.ficha = function (id, f, c, d) {
+    var esp = Object.keys(D.ESPECIES).map(function (k) { return [k, D.ESPECIES[k].nome]; });
+    var pecs = Object.keys(D.PECULIARIDADES).map(function (k) { return [k, D.PECULIARIDADES[k].nome]; });
+    var graus = c.graus.map(function (gr, i) { return [i, gr.nome]; });
+    var ident = '<div class="foto-l">' + U.retrato(d, 'grande') +
+      '<label class="bt fan arq">Trocar foto<input type="file" accept="image/*" data-arquivo="foto" hidden></label>' +
+      (APP.img(d.foto) ? '<button class="bt fan" data-a="foto-tirar">Tirar</button>' : '') + '</div>' +
+      '<div class="grade2">' + U.campo('Nome', 'nome', d.nome) + U.campo('Jogador', 'jogador', d.jogador) +
+      U.sel('Espécie', 'especie', d.especie, esp) + U.sel('Grau', 'grau', c.gi, graus, true) +
+      U.sel('Peculiaridade', 'pec', d.pec, pecs) + U.campo('Escola técnica', 'escola', d.escola, { ph: 'Tóquio, Kyoto, independente...' }) +
+      U.campo('Clã', 'cla', d.cla) + '</div>';
+    if (c.pec.gemeo) ident += '<div class="grade2">' + U.campo('PEA do gêmeo', 'gemeo.pea', n(d.gemeo && d.gemeo.pea), { num: true, min: 0 }) + (d.pec === 'gemeo' ? U.chk('O gêmeo morreu', 'gemeo.morto', d.gemeo && d.gemeo.morto) : '') + '</div>';
+    if (c.esp.nucleos) ident += U.campo('Núcleos', 'nucleos', n(d.nucleos, 1), { num: true, min: 0 });
+    ident += U.chk('Energia Amaldiçoada Reversa' + (c.earPermitida ? '' : ' (não disponível)'), 'ear', d.ear, !c.earPermitida && !d.ear);
+    ident += '<div class="resumos">' + (c.esp.resumo ? '<p><b>' + h(c.esp.nome) + ':</b> ' + h(c.esp.resumo) + '</p>' : '') +
+      (c.pec.resumo ? '<p><b>' + h(c.pec.nome) + ':</b> ' + h(c.pec.resumo) + '</p>' : '') + '</div>';
+    var html = U.cartao('名', 'Quem é', ident);
+
+    var ats = D.ATRIBUTOS.map(function (at) {
+      var bruto = n(d.attr[at.id], 1), ef = c.attr[at.id], lim = c.limites[at.id];
+      var acima = lim && ef > lim;
+      return '<div class="at" data-key="at-' + at.id + '"><div class="at-n"><b>' + at.nome + '</b><small>' + at.bonus + ' por ponto · limite ' + (lim || 'livre') + '</small></div>' +
+        (ef !== bruto ? '<span class="at-ef" title="valor usado nas contas">' + ef + '</span>' : '') +
+        '<div class="' + (acima ? 'acima' : '') + '">' + U.passo('attr.' + at.id, bruto, 1, 20, at.nome) + '</div></div>';
+    }).join('');
+    html += U.cartao('体', 'Atributos', ats, '', U.conta('PA', c.pa.gasto, c.pa.total));
+
+    var tot = '<div class="totais">' + (c.semPV ? '' : '<div class="tot pv"><small>PV</small><b>' + c.pv + '</b></div>') +
+      '<div class="tot pea"><small>PEA</small><b>' + c.pea + '</b></div><div class="tot pe"><small>PE</small><b>' + c.pe + '</b></div>' +
+      '<div class="tot"><small>VEL</small><b>' + c.vel + '</b></div><div class="tot"><small>Bagagem</small><b>' + c.carga + '/' + c.bagagem + '</b></div></div>';
+    html += U.cartao('力', 'Totais', tot);
+
+    var trocas = '<p class="nota">Cada troca custa 1 PM: +10 PV, +10 PEA ou +2 PE.</p><div class="trocas">' +
+      ['pv', 'pea', 'pe'].map(function (r) { return '<div class="troca"><span>' + NOME_REC[r] + '</span>' + U.passo('trocas.' + r, n(d.trocas[r]), 0, 30, 'Trocas ' + NOME_REC[r]) + '</div>'; }).join('') + '</div>';
+    html += U.cartao('換', 'Trocas', trocas, '', U.conta('PM', c.pm.gasto, c.pm.total));
+
+    var aj = '<p class="nota">Pra bônus de item, voto, mestre ou regra que a ficha não conta.</p><div class="grade3">' +
+      [['pv', 'PV'], ['pea', 'PEA'], ['pe', 'PE'], ['vel', 'Velocidade'], ['pa', 'PA'], ['pm', 'PM'], ['pt', 'PT']].map(function (x) { return U.campo(x[1], 'ajuste.' + x[0], n(d.ajuste[x[0]]), { num: true }); }).join('') +
+      U.campo('Dano na alma', 'alma', n(d.alma), { num: true, min: 0 }) + '</div>';
+    html += '<details class="cartao dobra"><summary class="tit"><span class="selo" aria-hidden="true">調</span><span class="tit-t">Ajustes</span></summary>' + aj + '</details>';
+
+    if (APP.gm) {
+      var gm = U.chk('Visível pros jogadores', 'visivel', f.visivel).replace('data-k="visivel"', 'data-raiz="visivel"');
+      if (f.tipo === 'npc') gm += '<button class="bt fan" data-a="esconder-nome">' + (APP.mestre.nomes[id] ? 'Mostrar o nome real' : 'Esconder o nome (aparece "Desconhecido")') + '</button>';
+      html += U.cartao('師', 'Mestre', gm);
+    }
+    html += '<div class="linha bts fim"><button class="bt fan" data-a="exportar">Baixar arquivo da ficha</button><button class="bt perigo" data-a="apagar-ficha">Apagar ficha</button></div>';
+    if (c.avisos.length) html += U.cartao('注', 'Conferir', U.avisos(c.avisos), 'aviso');
+    return html;
+  };
+  A.foto = function (arq, x, el) {
+    var id = APP.fichaDe(el);
+    APP.reduzirFoto(arq).then(function (url) { APP.set(id, 'foto', url); }, function (e) { APP.toast(e.message); });
+  };
+  A['foto-tirar'] = function (x, y, el) { APP.set(APP.fichaDe(el), 'foto', ''); };
+  A.exportar = function (x, y, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id);
+    var blob = new Blob([JSON.stringify(R.exportar(f.d, f.tipo), null, 1)], { type: 'application/json' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = (f.d.nome || 'ficha').replace(/[^\wÀ-ú -]+/g, '').trim() + ' ficha.json';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+  A['apagar-ficha'] = function (x, y, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id);
+    APP.abrir({ tipo: 'confirmar', titulo: 'Apagar ' + (f.d.nome || 'esta ficha') + '?', texto: 'Não dá pra desfazer. Se quiser guardar, baixe o arquivo antes.', acao: 'apagar-ok', v: id, botao: 'Apagar' });
+  };
+  A['apagar-ok'] = function (id) {
+    APP.estado.folha = null;
+    APP.banco.apagar(id).then(function () { APP.toast('Ficha apagada.'); APP.ir('#/'); }, function (e) { APP.toast('Não apagou: ' + (e.code || e.message)); });
+  };
+  A['esconder-nome'] = function (x, y, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), real = APP.mestre.nomes[id];
+    var o = {};
+    if (real) { APP.set(id, 'nome', real); o['nomes.' + id] = null; }
+    else { o['nomes.' + id] = f.d.nome || 'NPC'; APP.set(id, 'nome', 'Desconhecido'); }
+    APP.mestre.nomes = Object.assign({}, APP.mestre.nomes);
+    if (real) delete APP.mestre.nomes[id]; else APP.mestre.nomes[id] = o['nomes.' + id];
+    APP.banco.mestre('notas', o);
+    APP.render();
+  };
+
+  /* ---------- listas (técnicas, golpes, votos, repertório, equipamento) ---------- */
+  var MODELOS = {
+    tecnicas: function () { return { nome: 'Nova técnica', efeitos: '', nEfeitos: 2, alcance: 0, duracao: 0, melhorias: 0, lim: { custo: 0, exaustao: 0, drenagem: 0, recarga: 0, outras: 0 }, max: false, reversao: false, dado: '', texto: '' }; },
+    marcial: function () { return { nome: 'Golpe marcial', melhorias: 0, dado: '', texto: '' }; },
+    votos: function () { return { t: '' }; },
+    repertorio: function () { return { t: '', b: 0, attr: 'intelecto' }; },
+    equip: function () { return { nome: '', q: 1, dado: '', pesada: false, texto: '' }; }
+  };
+  APP.modelos = MODELOS;
+  A['item-novo'] = function (lista, x, el) {
+    var id = APP.fichaDe(el), novo = R.novoId(), m = (MODELOS[lista] || function () { return {}; })();
+    m.o = Date.now();
+    APP.set(id, lista + '.' + novo, m);
+    APP.novoItem = novo;
+  };
+  A['item-apagar'] = function (caminho, nome, el) {
+    APP.abrir({ tipo: 'confirmar', titulo: 'Apagar ' + (nome || 'este item') + '?', texto: 'Some da ficha.', acao: 'item-apagar-ok', v: APP.fichaDe(el) + '|' + caminho, botao: 'Apagar' });
+  };
+  A['item-apagar-ok'] = function (v) { var p = v.split('|'); APP.estado.folha = null; APP.set(p[0], p[1], null); };
+  function abrirNovo(itId) { var x = APP.novoItem === itId; if (x) APP.novoItem = null; return x ? ' open' : ''; }
+  U.abrirNovo = abrirNovo;
+
+  /* ---------- aba Técnicas ---------- */
+  APP.abas.tecnicas = function (id, f, c, d) {
+    var html = U.cartao('生', 'Técnica inata', U.campo('Nome', 'inata.nome', d.inata.nome, { ph: 'nome da técnica' }) + U.area('Como funciona', 'inata.texto', d.inata.texto));
+    var tecs = R.lista(d.tecnicas);
+    var lista = tecs.map(function (t) {
+      var tc = c.tecnicas[t.id], p = 'tecnicas.' + t.id + '.', L = t.lim || {};
+      var lims = D.LIMITACOES.map(function (l) {
+        return '<div class="lim"><span>' + l.nome + '<small>' + l.efeito + '</small></span>' + U.passo(p + 'lim.' + l.id, n(L[l.id]), 0, 12, l.nome) + '</div>';
+      }).join('');
+      return '<details class="tec' + (tc.usados > tc.efeitos ? ' estourou' : '') + '" data-key="t' + h(t.id) + '"' + abrirNovo(t.id) + '>' +
+        '<summary><b>' + h(t.nome || 'Técnica') + (t.max ? ' <i class="tag max">máxima</i>' : '') + '</b>' +
+        '<span class="tec-c">' + tc.pea + ' PEA · ' + tc.pe + ' PE · ' + tc.alcance + ' m · ' + tc.duracao + ' t' + (tc.recarga ? ' · recarga ' + tc.recarga : '') + (tc.drenagem ? ' · ' + tc.drenagem + ' PEA/turno' : '') + '</span>' +
+        '<span class="tec-e">efeitos ' + tc.usados + '/' + tc.efeitos + ' · ' + tc.pt + ' PT</span></summary>' +
+        '<div class="tec-corpo">' + U.campo('Nome', p + 'nome', t.nome) + U.area('Efeitos', p + 'efeitos', t.efeitos, 'ex.: Aplicar Condição x2, Vampirismo') +
+        '<div class="grade2 passos">' +
+        '<div class="lim"><span>Outros efeitos<small>sem contar alcance e duração</small></span>' + U.passo(p + 'nEfeitos', n(t.nEfeitos), 0, 30) + '</div>' +
+        '<div class="lim"><span>Alcance<small>+2 m cada</small></span>' + U.passo(p + 'alcance', n(t.alcance), 0, 20) + '</div>' +
+        '<div class="lim"><span>Duração<small>+2 turnos cada</small></span>' + U.passo(p + 'duracao', n(t.duracao), 0, 20) + '</div>' +
+        '<div class="lim"><span>Melhorias<small>1 PT e +1 efeito cada</small></span>' + U.passo(p + 'melhorias', n(t.melhorias), 0, 20) + '</div></div>' +
+        '<h4 class="sub">Limitações <small>' + tc.limitacoes + '</small></h4><div class="grade2 passos">' + lims + '</div>' +
+        '<div class="linha">' + U.chk('Técnica Máxima', p + 'max', t.max) + U.chk('Reversão', p + 'reversao', t.reversao) + '</div>' +
+        U.campo('Dado de dano', p + 'dado', t.dado, { ph: 'ex.: 2d10' }) + U.area('Descrição', p + 'texto', t.texto) +
+        '<button class="bt perigo mini" data-a="item-apagar" data-v="tecnicas.' + h(t.id) + '" data-n="' + h(t.nome) + '">Apagar técnica</button></div></details>';
+    }).join('');
+    html += U.cartao('術', 'Técnicas', '<p class="nota">Base: 10 PEA, 1 PE, 2 m, 2 turnos e 2 efeitos. Cada limitação libera +1 efeito.</p>' +
+      '<div class="tecs">' + lista + '</div><button class="bt pri" data-a="item-novo" data-v="tecnicas">+ Nova técnica</button>', '', U.conta('PT', c.pt.gasto, c.pt.total));
+    var av = c.avisos.filter(function (a) { return /técnica|Técnica|PT|efeitos|reversão/.test(a); });
+    if (av.length) html += U.cartao('注', 'Conferir', U.avisos(av), 'aviso');
+    return html;
+  };
+
+  /* ---------- aba Maestria ---------- */
+  APP.abas.maestria = function (id, f, c, d) {
+    var pm = '<ul class="pm-l">' + (c.pm.itens.length ? c.pm.itens.map(function (i) { return '<li><span>' + h(i.nome) + '</span><b>' + i.v + '</b></li>'; }).join('') : '<li><span>Nada gasto ainda</span></li>') + '</ul>';
+    var html = U.cartao('極', 'Pontos de maestria', pm, '', U.conta('PM', c.pm.gasto, c.pm.total));
+    D.MAESTRIAS.forEach(function (tr) {
+      var nv = tr.id === 'liberacao' ? c.lib : n(d.maestria[tr.id]);
+      var min = tr.id === 'liberacao' ? c.libIni : 0;
+      var nivs = '<ol class="niveis">' + tr.niveis.map(function (lv, i) {
+        var req = lv.grau ? D.GRAUS[lv.grau].nome : '';
+        if (lv.jujutsu) req += (req ? ', ' : '') + 'Jujutsu ' + lv.jujutsu;
+        return '<li class="' + (i < nv ? 'on' : '') + '"><span>' + h(lv.t) + '</span>' + (req ? '<small>' + h(req) + '</small>' : '') + '</li>';
+      }).join('') + '</ol>';
+      html += U.cartao(tr.kanji, tr.nome, nivs, 'arvore', U.passo('maestria.' + tr.id, nv, min, tr.niveis.length, tr.nome));
+    });
+    html += U.cartao('専', 'Especialização', U.campo('Especialização técnica', 'espec', d.espec) + U.chk('Especialização avançada (1 PM, a partir do Semi-Grau 1)', 'especAv', d.especAv));
+    var gm = R.lista(d.marcial).map(function (gl) {
+      var p = 'marcial.' + gl.id + '.';
+      return '<div class="item" data-key="m' + h(gl.id) + '"><div class="grade2">' + U.campo('Golpe', p + 'nome', gl.nome) + U.campo('Dado', p + 'dado', gl.dado, { ph: 'ex.: 2d6' }) + '</div>' +
+        '<div class="linha"><span class="nota">Melhorias (custa ' + (2 + n(gl.melhorias)) + ' PM)</span>' + U.passo(p + 'melhorias', n(gl.melhorias), 0, 10) + '</div>' +
+        U.area('Como funciona', p + 'texto', gl.texto) +
+        '<div class="linha">' + (gl.dado && R.rolar(gl.dado) ? '<button class="bt" data-a="rolar-item" data-v="marcial.' + h(gl.id) + '">Rolar ' + h(gl.dado) + '</button>' : '') +
+        '<button class="bt perigo mini" data-a="item-apagar" data-v="marcial.' + h(gl.id) + '" data-n="' + h(gl.nome) + '">Apagar</button></div></div>';
+    }).join('');
+    html += U.cartao('武', 'Arte marcial', '<p class="nota">Cada golpe custa 2 PM, +1 por melhoria.</p>' + gm + '<button class="bt fan" data-a="item-novo" data-v="marcial">+ Golpe marcial</button>');
+    var alma = U.chk('Reforçar a própria alma', 'almaVis.reforcar', d.almaVis.reforcar) + U.chk('Ver o contorno da alma', 'almaVis.contorno', d.almaVis.contorno) +
+      U.chk('Voto: Encarnação (4 PA em Intelecto, não ser Maldição)', 'encarnacao', d.encarnacao, c.esp.maldicao);
+    html += U.cartao('魂', 'Alma', alma);
+    var votos = R.lista(d.votos).map(function (v) {
+      return '<div class="item curto" data-key="v' + h(v.id) + '">' + U.area('Voto', 'votos.' + v.id + '.t', v.t, 'o que promete e o que ganha') +
+        '<button class="bt perigo mini" data-a="item-apagar" data-v="votos.' + h(v.id) + '" data-n="o voto">Apagar</button></div>';
+    }).join('');
+    html += U.cartao('誓', 'Votos vinculativos', votos + '<button class="bt fan" data-a="item-novo" data-v="votos">+ Voto</button>');
+    var av = c.avisos.filter(function (a) { return /PM|maestria|Especialização|pede/.test(a); });
+    if (av.length) html += U.cartao('注', 'Conferir', U.avisos(av), 'aviso');
+    return html;
+  };
+  A['rolar-item'] = function (caminho, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), it = APP.pegar(f.d, caminho);
+    if (it && it.dado) APP.rolarExpr(id, it.nome || 'Rolagem', it.dado);
+  };
+
+  /* ---------- aba Bolsa ---------- */
+  APP.abas.bolsa = function (id, f, c, d) {
+    var eq = R.lista(d.equip).map(function (it) {
+      var p = 'equip.' + it.id + '.';
+      return '<div class="item" data-key="e' + h(it.id) + '"><div class="grade2">' + U.campo('Item', p + 'nome', it.nome) + U.campo('Dano', p + 'dado', it.dado, { ph: 'ex.: 1d8+2' }) + '</div>' +
+        '<div class="linha"><span class="nota">Quantidade</span>' + U.passo(p + 'q', n(it.q, 1), 0, 99) + U.chk('Pesada', p + 'pesada', it.pesada) + '</div>' +
+        U.area('Detalhes', p + 'texto', it.texto) +
+        '<div class="linha">' + (it.dado && R.rolar(it.dado) ? '<button class="bt" data-a="rolar-item" data-v="equip.' + h(it.id) + '">Rolar ' + h(it.dado) + '</button>' : '') +
+        '<button class="bt perigo mini" data-a="item-apagar" data-v="equip.' + h(it.id) + '" data-n="' + h(it.nome) + '">Apagar</button></div></div>';
+    }).join('');
+    var html = U.cartao('具', 'Equipamento', (c.lento ? '<p class="aviso-erro">Arma pesada com Físico menor que 5: DT +3 e velocidade -2.</p>' : '') + eq +
+      '<button class="bt fan" data-a="item-novo" data-v="equip">+ Item</button>', '', U.conta('Bagagem', c.carga, c.bagagem));
+    var ats = D.ATRIBUTOS.map(function (a) { return [a.id, a.nome]; });
+    var rep = R.lista(d.repertorio).map(function (r) {
+      var p = 'repertorio.' + r.id + '.';
+      return '<div class="item rep" data-key="r' + h(r.id) + '">' + U.campo('Repertório', p + 't', r.t, { ph: 'ex.: conhece laboratórios' }) +
+        '<div class="linha">' + U.campo('Bônus', p + 'b', n(r.b), { num: true, cls: 'curto' }) + U.sel('Atributo', p + 'attr', r.attr || 'intelecto', ats) +
+        '<button class="bt" data-a="rolar-rep" data-v="' + h(r.id) + '">Rolar</button>' +
+        '<button class="bt perigo mini" data-a="item-apagar" data-v="repertorio.' + h(r.id) + '" data-n="o repertório">×</button></div></div>';
+    }).join('');
+    html += U.cartao('歴', 'Repertório', rep + '<button class="bt fan" data-a="item-novo" data-v="repertorio">+ Repertório</button>');
+    html += U.cartao('記', 'Anotações', U.area('Notas', 'notas', d.notas, 'o que quiser lembrar'));
+    return html;
+  };
+  A['rolar-rep'] = function (rid, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), r = f.d.repertorio[rid]; if (!r) return;
+    APP.rolarTeste(id, (r.t || 'Repertório').slice(0, 60), c.attr[r.attr || 'intelecto'], n(r.b));
+  };
+})(window);

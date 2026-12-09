@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mesa Camellia</title>
+<meta name="description" content="Ficha automática de Camellia RPG com a mesa ao vivo.">
+<meta name="theme-color" content="#07070c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Boku&display=swap&text=%E4%BA%BA%E4%BD%93%E5%85%B7%E5%8A%9B%E5%8F%8D%E5%90%8D%E5%91%AA%E5%91%BD%E5%9F%9F%E5%B0%82%E5%B1%95%E5%B7%A1%E5%B8%AB%E5%B8%B3%E5%BC%8F%E6%88%A6%E6%8B%B3%E6%8F%9B%E6%94%BE%E6%A5%B5%E6%A9%9F%E6%AD%A6%E6%AD%B4%E6%B3%A8%E7%94%9F%E7%9C%BC%E7%B0%A1%E7%B8%9B%E8%A1%93%E8%A7%A3%E8%A8%98%E8%A9%A6%E8%AA%93%E8%AA%BF%E8%B3%BD%E8%BB%A2%E9%96%83%E9%96%8B%E9%A0%98%E9%AC%BC%E9%AD%82%E9%BB%92">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<header id="topo" class="topo"></header>
+<main id="tela" class="tela"><div class="vazio"><p>Carregando...</p></div></main>
+<div id="folha" class="folha"></div>
+<button id="flutua" class="flutua" data-a="dados" aria-label="Rolar dados" hidden>
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 2 10 13h12Zm-6 11L3 22.5M22 13l7 9.5M10 13l6 17 6-17M3 9.5 10 13m19-3.5L22 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+</button>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div class="fx" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<noscript><p class="nota centro">Ligue o JavaScript pra usar a ficha.</p></noscript>
+<script src="firebase-config.js"></script>
+<script src="js/dados.js"></script>
+<script src="js/regras.js"></script>
+<script src="js/banco.js"></script>
+<script src="js/app.js"></script>
+<script src="js/ficha.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/mestre.js"></script>
+<script>APP.iniciar();</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+/* Tela do mestre: fichas ao vivo, iniciativa, rolagens, NPCs e anotações. */
+(function (g) {
+  'use strict';
+  var APP = g.APP, R = g.REGRAS, A = APP.acoes, U = APP.ui, h = APP.h, n = R.n;
+
+  function combate() { var c = APP.estado.combate; return c && c.ordem ? c : { rodada: 1, turno: 0, ordem: [] }; }
+  function gravarCombate(c) {
+    APP.estado.combate = c && c.ordem.length ? c : null;
+    APP.render();
+    APP.banco.combate(APP.estado.combate).catch(function (e) { APP.toast('Não salvou a iniciativa: ' + (e.code || e.message)); });
+  }
+  function nomeIni(o) { return APP.gm && APP.mestre.nomes[o.id] ? APP.mestre.nomes[o.id] : o.nome; }
+
+  function iniciativa(editar) {
+    var C = combate();
+    if (!C.ordem.length && !editar) return '';
+    var li = C.ordem.map(function (o, i) {
+      var f = APP.ficha(o.id), c = f ? APP.c(o.id) : null;
+      return '<li class="ini-i' + (i === C.turno ? ' vez' : '') + '" data-key="i' + h(o.id) + '">' +
+        '<span class="ini-n">' + (i + 1) + '</span><div class="ini-t"><b>' + h(nomeIni(o)) + '</b>' +
+        (c && editar ? U.miniBarras(c) : '') + '</div>' +
+        (editar ? '<input class="in ini-vel" type="number" inputmode="numeric" data-ini-vel="' + h(o.id) + '" value="' + n(o.vel) + '" aria-label="Velocidade">' +
+          '<button class="bt mini menos" data-a="ini-tirar" data-v="' + h(o.id) + '" aria-label="Tirar">×</button>' : '<span class="ini-vel-l">' + n(o.vel) + '</span>') + '</li>';
+    }).join('');
+    var corpo = (C.ordem.length ? '<ol class="ini">' + li + '</ol>' : '<p class="nota">Ninguém na iniciativa.</p>');
+    if (editar) {
+      var fora = Object.keys(APP.estado.fichas).filter(function (id) { return !C.ordem.some(function (o) { return o.id === id; }); });
+      corpo += '<div class="linha bts">' +
+        '<button class="bt pri" data-a="ini-prox"' + (C.ordem.length ? '' : ' disabled') + '>Próximo turno</button>' +
+        '<button class="bt fan" data-a="ini-ordenar">Ordenar</button>' +
+        '<button class="bt perigo" data-a="ini-fim"' + (C.ordem.length ? '' : ' disabled') + '>Encerrar</button></div>';
+      if (fora.length) corpo += '<div class="linha"><select class="in" id="ini-add" aria-label="Quem entra">' + fora.map(function (id) {
+        return '<option value="' + h(id) + '">' + h(APP.nome(APP.ficha(id), id)) + ' (vel ' + APP.c(id).vel + ')</option>';
+      }).join('') + '</select><button class="bt" data-a="ini-add">Entrar</button></div>' +
+        '<button class="bt fan mini" data-a="ini-todos">Todos os jogadores</button>';
+    }
+    return U.cartao('巡', 'Iniciativa', corpo, 'ini-c', C.ordem.length ? '<span class="tag">rodada ' + n(C.rodada, 1) + '</span>' : '');
+  }
+  APP.telas.iniciativaLeitura = function () { return iniciativa(false); };
+
+  function cartaoVivo(id, f) {
+    var c = APP.c(id), d = f.d, C = combate();
+    var st = ['pv', 'pea', 'pe'].filter(function (r) { return !(r === 'pv' && c.semPV); }).map(function (r) {
+      return '<div class="mc-st"><span class="mc-r ' + r + '">' + r.toUpperCase() + '</span><b>' + c.atual[r] + '<small>/' + c[r] + '</small></b>' +
+        U.barra(r, c.atual[r], c[r]) +
+        '<button class="bt mini menos" data-a="st" data-v="' + r + '" data-n="-5">−5</button>' +
+        '<button class="bt mini menos" data-a="st" data-v="' + r + '" data-n="-1">−1</button>' +
+        '<button class="bt mini" data-a="st" data-v="' + r + '" data-n="1">+1</button></div>';
+    }).join('');
+    var conds = Object.keys(d.cond || {}).filter(function (k) { return d.cond[k]; }).map(function (k) {
+      var cd = g.DADOS.CONDICOES.filter(function (x) { return x.id === k; })[0];
+      return '<button class="chip on mini" data-a="cond" data-v="' + h(k) + '">' + h(cd ? cd.nome : k) + ' ×</button>';
+    }).join('') + (d.condExtra ? '<span class="chip">' + h(d.condExtra) + '</span>' : '');
+    var naIni = C.ordem.some(function (o) { return o.id === id; });
+    return '<article class="mc' + (f.tipo === 'npc' ? ' npc' : '') + '" data-f="' + h(id) + '" data-key="mc' + h(id) + '">' +
+      '<div class="mc-cab">' + U.retrato(d) + '<a href="#/f/' + h(id) + '"><b>' + h(APP.nome(f, id)) + '</b><small>' + h(U.subtitulo(c, d)) + ' · vel ' + c.vel + '</small></a>' +
+      (f.tipo === 'npc' ? '<button class="chip mini' + (f.visivel ? ' on' : '') + '" data-a="visivel">' + (f.visivel ? 'visível' : 'oculto') + '</button>' : '') + '</div>' +
+      st + (conds ? '<div class="chips">' + conds + '</div>' : '') +
+      (naIni ? '' : '<button class="bt fan mini" data-a="ini-um">+ Iniciativa</button>') + '</article>';
+  }
+
+  APP.telas.mesa = function () {
+    var E = APP.estado, ids = Object.keys(E.fichas);
+    ids.sort(function (a, b) {
+      var fa = E.fichas[a], fb = E.fichas[b];
+      return (fa.tipo === 'npc') - (fb.tipo === 'npc') || String(APP.nome(fa, a)).localeCompare(String(APP.nome(fb, b)));
+    });
+    var html = '<div class="mesa"><div class="mesa-k" aria-hidden="true"><i>領</i><i>域</i><i>展</i><i>開</i></div>';
+    html += iniciativa(true);
+    html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
+      '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');
+    html += U.cartao('賽', 'Rolagens', APP.feed(E.rolagens, 40) + (E.rolagens.length ? '<button class="bt fan mini" data-a="limpar-rolagens">Limpar rolagens</button>' : ''));
+    html += U.cartao('記', 'Anotações do mestre', '<textarea class="in notas-m" rows="6" data-mestre="texto" placeholder="só você vê">' + h(APP.mestre.texto) + '</textarea>');
+    return html + '</div>';
+  };
+
+  var tNota;
+  APP.notaMestre = function (campo, valor) {
+    APP.mestre[campo] = valor;
+    clearTimeout(tNota);
+    tNota = setTimeout(function () { var o = {}; o[campo] = valor; APP.banco.mestre('notas', o); }, 600);
+  };
+
+  function entrar(ids) {
+    var C = combate(), ordem = C.ordem.slice();
+    ids.forEach(function (id) {
+      if (ordem.some(function (o) { return o.id === id; })) return;
+      var f = APP.ficha(id); if (!f) return;
+      ordem.push({ id: id, nome: f.d.nome || 'Sem nome', vel: APP.c(id).vel });
+    });
+    var atual = C.ordem[C.turno];
+    ordem = R.ordenar(ordem);
+    var t = atual ? Math.max(0, ordem.findIndex(function (o) { return o.id === atual.id; })) : 0;
+    gravarCombate({ rodada: n(C.rodada, 1), turno: t, ordem: ordem });
+  }
+  A['ini-add'] = function () { var s = APP.$('#ini-add'); if (s && s.value) entrar([s.value]); };
+  A['ini-um'] = function (x, y, el) { entrar([APP.fichaDe(el)]); };
+  A['ini-todos'] = function () { entrar(Object.keys(APP.estado.fichas).filter(function (id) { return APP.estado.fichas[id].tipo === 'pj'; })); };
+  A['ini-prox'] = function () {
+    var p = R.proximo(combate());
+    gravarCombate(p);
+    var o = p.ordem[p.turno];
+    if (o) APP.toast('Vez de ' + nomeIni(o) + (p.turno === 0 ? ' (rodada ' + p.rodada + ')' : '') + '.');
+  };
+  A['ini-ordenar'] = function () { var C = combate(); gravarCombate({ rodada: C.rodada, turno: 0, ordem: R.ordenar(C.ordem) }); };
+  A['ini-fim'] = function () {
+    APP.abrir({ tipo: 'confirmar', titulo: 'Encerrar o combate?', texto: 'A iniciativa some pra todo mundo.', acao: 'ini-fim-ok', v: '', botao: 'Encerrar' });
+  };
+  A['ini-fim-ok'] = function () {
+    APP.estado.folha = null;
+    Object.keys(APP.estado.fichas).forEach(function (id) {
+      var f = APP.estado.fichas[id];
+      if (f.d.combate && f.d.combate.limax) APP.set(id, 'combate.limax', false);
+    });
+    gravarCombate(null);
+  };
+  A['ini-tirar'] = function (id) {
+    var C = combate(), ordem = C.ordem.filter(function (o) { return o.id !== id; });
+    gravarCombate({ rodada: C.rodada, turno: Math.min(C.turno, Math.max(0, ordem.length - 1)), ordem: ordem });
+  };
+  document.addEventListener('change', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-ini-vel'); if (!id) return;
+    var C = combate();
+    gravarCombate({ rodada: C.rodada, turno: C.turno, ordem: C.ordem.map(function (o) { return o.id === id ? Object.assign({}, o, { vel: n(e.target.value) }) : o; }) });
+  });
+  A.visivel = function (x, y, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id);
+    APP.mexer(id, { visivel: !f.visivel });
+  };
+  A['limpar-rolagens'] = function () {
+    APP.abrir({ tipo: 'confirmar', titulo: 'Limpar as rolagens?', texto: 'Apaga o histórico pra todo mundo.', acao: 'limpar-ok', v: '', botao: 'Limpar' });
+  };
+  A['limpar-ok'] = function () {
+    APP.estado.folha = null; APP.estado.secretas = [];
+    APP.banco.limparRolagens().then(function () { APP.toast('Rolagens limpas.'); }, function (e) { APP.toast('Não limpou: ' + (e.code || e.message)); });
+    APP.render();
+  };
+})(window);
