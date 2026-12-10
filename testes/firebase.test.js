@@ -20,7 +20,7 @@ function falso(R) {
   const ouvAuth = [];
   const setUser = (u) => { user = u; sessionStorage.setItem('fakeuser', JSON.stringify(u)); setTimeout(() => ouvAuth.forEach((f) => f(u)), 0); };
   const logado = () => !!user && (user.provider === 'google.com' || user.provider === 'password');
-  const mestre = () => logado() && user.emailVerified && user.email === R.mestre;
+  const mestre = () => logado() && ((user.emailVerified && user.email === R.mestre) || !!ler()['mestres/' + user.uid]);
 
   /* regras (iguais às do firestore.rules) */
   function podeLer(p, d) {
@@ -28,6 +28,7 @@ function falso(R) {
     if (c === 'fichas') return mestre() || (logado() && !!d && (d.dono === user.uid || d.visivel === true));
     if (c === 'rolagens' || c === 'mesa' || c === 'linhas') return logado();
     if (c === 'mestre') return mestre();
+    if (c === 'pessoas' || c === 'mestres') return mestre() || (logado() && p.split('/')[1] === user.uid);
     if (c === 'tokens') return mestre() || (logado() && !!d && d.oculto === false);
     if (c === 'msgs' || c === 'audios') return mestre() || (logado() && !!d && (d.para === 'todos' || d.para === user.uid || d.deUid === user.uid));
     return false;
@@ -51,7 +52,13 @@ function falso(R) {
       const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'];
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300;
     }
-    if (c === 'mesa' || c === 'mestre') return mestre();
+    if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
+    if (c === 'pessoas') {
+      if (depois === undefined) return mestre();
+      const ks = ['nome', 'tipo', 'login', 'gm', 'em'];
+      return logado() && p.split('/')[1] === user.uid && Object.keys(depois).every((k) => ks.includes(k)) &&
+        typeof depois.nome === 'string' && depois.nome.length <= 40 && (!('login' in depois) || (typeof depois.login === 'string' && depois.login.length <= 60));
+    }
     if (c === 'tokens') {
       if (mestre()) return true;
       if (!logado()) return false;
@@ -178,20 +185,20 @@ function falso(R) {
       if (String(senha).length < 6) throw erro('auth/weak-password');
       const uid = 'p-' + email.replace(/[^a-z]/g, '');
       c[email] = { senha, uid, nome: null }; localStorage.setItem('fakeauth', JSON.stringify(c));
-      const u = { uid, email, emailVerified: false, displayName: null, provider: 'password', isAnonymous: false };
+      const u = { uid, email, emailVerified: false, displayName: null, provider: 'password', providerData: [{ providerId: 'password' }], isAnonymous: false };
       setUser(u); return { user: comPerfil(u) };
     },
     async signInWithEmailAndPassword(email, senha) {
       const c = contas()[email];
       if (!c || c.senha !== senha) throw erro('auth/invalid-credential');
-      const u = { uid: c.uid, email, emailVerified: false, displayName: c.nome, provider: 'password', isAnonymous: false };
+      const u = { uid: c.uid, email, emailVerified: false, displayName: c.nome, provider: 'password', providerData: [{ providerId: 'password' }], isAnonymous: false };
       setUser(u); return { user: comPerfil(u) };
     },
     async sendPasswordResetEmail(email) { window.__resetPara = email; },
     onAuthStateChanged(cb) { ouvAuth.push(cb); setTimeout(() => cb(user), 5); },
     async signInWithPopup() {
       const g = window.__google; if (!g) throw erro('auth/popup-closed-by-user');
-      const u = { uid: 'g-' + g.email.replace(/[^a-z]/g, ''), email: g.email, emailVerified: true, displayName: g.nome, provider: 'google.com', isAnonymous: false };
+      const u = { uid: 'g-' + g.email.replace(/[^a-z]/g, ''), email: g.email, emailVerified: true, displayName: g.nome, provider: 'google.com', providerData: [{ providerId: 'google.com' }], isAnonymous: false };
       setUser(u); return { user: u };
     },
     async signInWithRedirect() { return this.signInWithPopup(); },
@@ -436,6 +443,22 @@ function falso(R) {
   ok(await esperar(k, () => /já existe/.test((document.querySelector('.aviso-erro') || {}).textContent || '')), 'criar de novo avisa que já existe');
   await k.fill('#s-senha', 'segredo1'); await k.click('.senha button[type="submit"]');
   ok(await k.waitForSelector('.inicio', { timeout: 4000 }).then(() => true, () => false), 'entra de novo com usuário e senha');
+
+  // ---------- mestre escolhido no site (pra quem entra com usuário e senha) ----------
+  const uidRin = 'p-rintestemarcosmiligithubio';
+  ok(await k.evaluate((u) => firebase.firestore().doc('mestres/' + u).set({ nome: 'eu' }).then(() => false, () => true), uidRin), 'jogador não vira mestre sozinho');
+  ok(await k.evaluate(() => firebase.firestore().collection('pessoas').get().then(() => false, () => true)), 'jogador não lê a lista de quem entrou');
+  await m.goto(srv.url + '#/mesa'); await m.waitForSelector('.quem-m');
+  ok(await esperar(m, () => /usuário e senha: rin\.teste/.test(document.querySelector('.quem-m').textContent)), 'mestre vê quem entrou com usuário e senha');
+  ok(/você/.test(await m.textContent('.quem-m')) && !/@/.test(await m.textContent('.quem-m')), 'lista mostra "você" e nenhum e-mail');
+  await m.click('[data-a="mestre-por"][data-v="' + uidRin + '"]'); await quadro(m);
+  await m.click('.folha [data-a="mestre-por-ok"]');
+  ok(await k.waitForSelector('.nav a[href="#/mesa"]', { timeout: 8000 }).then(() => true, () => false), 'conta com senha vira mestre e a tela dela recarrega sozinha');
+  await k.goto(srv.url + '#/'); await k.waitForSelector('.inicio');
+  ok(await esperar(k, () => Object.values(APP.estado.fichas).some((f) => f.dono === 'g-anatestecom')), 'mestre pelo site vê a ficha dos outros');
+  await m.waitForSelector('[data-a="mestre-tirar"]');
+  await m.click('[data-a="mestre-tirar"]');
+  ok(await esperar(k, () => !document.querySelector('.nav a[href="#/mesa"]') && APP.gm === false).then(async (r) => r || await k.waitForFunction(() => APP.gm === false, null, { timeout: 8000 }).then(() => true, () => false)), 'tirar de mestre volta a ser jogador');
 
   // sair
   await j.click('[data-a="sair"]');

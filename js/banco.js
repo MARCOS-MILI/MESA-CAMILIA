@@ -167,6 +167,11 @@
         self.fs.doc('mestre/notas').get().then(function () { return true; }, function () { return false; }).then(function (gm) {
           self.gm = gm;
           self.user = { uid: u.uid, nome: String(u.displayName || self.nomePendente || 'Jogador').slice(0, 40) };
+          /* ficha de quem entrou, pra o mestre poder tornar alguém mestre pelo site (sem e-mail no banco) */
+          var prov = (u.providerData && u.providerData[0] && u.providerData[0].providerId) || '';
+          var pessoa = { nome: self.user.nome, tipo: prov === 'password' ? 'senha' : 'google', gm: gm, em: Date.now() };
+          if (pessoa.tipo === 'senha') pessoa.login = String(u.email || '').split('@')[0].slice(0, 60);
+          self.fs.doc('pessoas/' + u.uid).set(pessoa).catch(function () { });
           cb({ modo: 'ok', user: self.user, gm: gm });
         });
       });
@@ -199,6 +204,8 @@
         var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.fichas(m);
       }, erro));
       paradas.push(fs.doc('mestre/notas').onSnapshot(function (s) { h.mestre(s.exists ? s.data() : {}); }, erro));
+      if (h.pessoas) paradas.push(fs.collection('pessoas').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.pessoas(m); }, erro));
+      if (h.mestres) paradas.push(fs.collection('mestres').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.mestres(m); }, erro));
     } else {
       /* jogador: as próprias e as visíveis (duas consultas, porque as regras do Firestore exigem) */
       var minhas = {}, visiveis = {};
@@ -210,6 +217,14 @@
         visiveis = {}; s.forEach(function (d) { visiveis[d.id] = d.data(); }); juntar();
       }, erro));
     }
+    /* virou mestre (ou deixou de ser) pelo site: avisa pra recarregar */
+    var gm = this.gm, era = false;
+    if (h.virouMestre) paradas.push(fs.doc('mestres/' + uid).onSnapshot(function (s) {
+      if (s.metadata && s.metadata.fromCache) return;
+      if (s.exists && !gm) h.virouMestre(true);
+      else if (!s.exists && gm && era) h.virouMestre(false);
+      era = s.exists;
+    }, function () { }));
     paradas.push(fs.collection('rolagens').orderBy('em', 'desc').limit(MAX_ROL).onSnapshot(function (s) {
       var l = []; s.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); h.rolagens(l);
     }, erro));
@@ -281,6 +296,10 @@
   Fire.prototype.msg = function (doc) { return this.fs.collection('msgs').add(doc); };
   Fire.prototype.audio = function (doc) { var ref = this.fs.collection('audios').doc(); return ref.set(doc).then(function () { return ref.id; }); };
   Fire.prototype.lerAudio = function (id) { return this.fs.collection('audios').doc(id).get().then(function (s) { return s.exists ? s.data() : null; }); };
+  Fire.prototype.mestreSet = function (uid, sim, nome) {
+    var r = this.fs.doc('mestres/' + uid);
+    return sim ? r.set({ nome: String(nome || '').slice(0, 40), por: this.user.uid, em: Date.now() }) : r.delete();
+  };
   Fire.prototype.limparMsgs = function () { return Promise.all([this.apagarTodos('msgs'), this.apagarTodos('audios')]); };
 
   g.BANCO = { Local: Local, Fire: Fire, configurado: configurado, por: por, aninhar: aninhar, emailDe: emailDe, nomeDe: nomeDe };

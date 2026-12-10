@@ -11,6 +11,7 @@ Repositório: `MARCOS-MILI/MESA-CAMILIA` (o Marcos criou em 09/12/2026; o app do
 3. 09/12/2026: juntar um tabletop (mapa da mesa) com moldes de cidades japonesas tipo Shibuya, foto do personagem como peça que dá pra arrastar, e três jeitos de entrar: sem login, Google, e usuário e senha (pra quem tem controle dos pais).
 4. 09/12/2026, print do Lucas (mestre): simular a mesa mexendo as peças com foto; "sistema de comunicação como se fosse o celular", que ele possa desativar, com interferência; "mesmo se for só por texto tá de boas, e o áudio bem fudido também". Inventário não precisa (já existe a aba Bolsa).
 5. 09/12/2026: a parte do mestre (aba Mesa e tudo que o mestre mexe) só pra e-mails escolhidos por ele, que podem ser vários. Isso é a lista de e-mails no `mestre()` das regras, só no console. O resto é jogador e vê só a própria ficha. Ele vai mandar as fichas dos jogadores pra virar arquivo de "Importar" (`{camellia: 1, tipo: 'pj', d}`). Esses arquivos têm coisa pessoal do personagem: não entram no repositório, vão direto pra ele.
+6. 10/12/2026: um mestre tem o Chrome bloqueado e precisa entrar com usuário e senha (feito: "Quem é mestre" na tela Mesa). E poder editar a ficha depois de criada (feito: botão "Editar ficha" no topo; os campos já ficavam na aba Ficha, mas ele não achou).
 
 ## Como falar com ele
 
@@ -60,7 +61,10 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 - `tokens/{id}`: `{dono, ficha, nome, foto, fotoDe, tipo: 'pj'|'npc'|'peca', x, y, tam, oculto, em}`. Foto é JPEG quadrado de 160 px. O jogador lê as não escondidas (`where oculto == false`) e mexe só nas dele. O nome da peça é `d.nome` da ficha (nunca o nome real escondido).
 - `mesa/celular`: `{desligado, ruido: 0-3, audio, cortados: {uid: true}}`. `linhas/{id}`: contato do celular, `{dono, nome, npc, agenda}`; a do jogador tem id = uid, a do mestre `npc-...`.
 - `msgs/{id}`: `{de, deUid, deNome, para: 'todos'|idDaLinha, texto, em, ruido, aud?, dur?}`. A mensagem é embaralhada antes de sair (o banco só guarda o que chegou). Jogador ouve com três consultas (`para == todos`, `para == uid`, `deUid == uid`). `audios/{id}`: `{de, deUid, para, dado}` com o áudio em base64, baixado só quando tocam.
-- Usuário e senha: quem digita só um nome ganha o e-mail interno `nome@marcos-mili.github.io` (`BANCO.emailDe`). Conta com senha nunca é mestre (as regras pedem e-mail verificado).
+- Usuário e senha: quem digita só um nome ganha o e-mail interno `nome@marcos-mili.github.io` (`BANCO.emailDe`).
+- Mestre: e-mail Google verificado na lista das regras do console, ou `mestres/{uid}` (`{nome, por, em}`), que um mestre cria no card "Quem é mestre" da tela Mesa. É assim que conta de usuário e senha vira mestre.
+- `pessoas/{uid}`: `{nome, tipo: 'google'|'senha', login, gm, em}`, gravada por cada um ao entrar. `login` é só a parte antes do @ e só pra conta com senha (nada de e-mail no banco). Só o mestre lê a lista. `gm` é o que a pessoa mesma diz, serve só pra mostrar "mestre pelo e-mail".
+- Quem vira ou deixa de ser mestre recarrega sozinho: cada um escuta o próprio `mestres/{uid}`. O `sessionStorage` `cam:virou` impede recarregar em laço se as regras do console estiverem velhas.
 - `mesa/combate`: `{rodada, turno, ordem: [{id, nome, vel}]}`. `mestre/notas`: `{texto, nomes: {id: nomeReal}}`. Quem consegue ler `mestre/notas` é tratado como mestre.
 - NPC com nome escondido: `d.nome = 'Desconhecido'` e o nome real em `mestre/notas.nomes`.
 - Listas editáveis são mapas com id (campo `o` pra ordem), nunca arrays. PV, PEA e PE atuais são guardados como o quanto falta (`d.dano`).
@@ -75,8 +79,8 @@ Escuro quase preto, energia em azul e violeta, selos vermelhos com kanji (呪, �
 
 ```
 node testes/regras.test.js     # contas (26 testes)
-node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa e celular (144 checagens)
-node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular e áudio (68)
+node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa e celular (150 checagens)
+node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular, áudio e mestre escolhido no site (75)
 ```
 Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`) e trocam o `firebase-config.js` (o `app.test.js` por uma config vazia, pra ficar no modo local; o `firebase.test.js` por uma falsa). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
 
@@ -89,7 +93,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 
 ## Pendências
 
-1. O Marcos testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
+1. O Marcos colar as regras novas no console (com `pessoas` e `mestres`; os e-mails dele estão só no console) e testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
 2. Conferir com o livro os números base de Corpo Amaldiçoado e Maldição (hoje zero, com aviso) e as suposições 9 a 16 de `docs/REGRAS-DO-SISTEMA.md`. O livro está no Drive dele, mas o PDF passa do limite de leitura: peça o texto das páginas 19 a 23 e 126 a 135.
 3. Confirmar com o Lucas a lista "Confirmar com o mestre" do mesmo arquivo.
 

@@ -5,18 +5,35 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // entra com Google ou com usuário e senha; o mestre precisa ser Google (e-mail verificado)
-    // Mestres: um ou mais e-mails Google, em minúsculas, entre aspas e separados por vírgula.
-    // Exemplo do formato: ['primeiro@exemplo.com', 'segundo@exemplo.com']
-    // Quem não está na lista é jogador: vê só a própria ficha (e as que o mestre deixar visíveis).
+    // entra com Google ou com usuário e senha.
+    // Mestre é quem está na lista de e-mails Google (em minúsculas, entre aspas e separados por vírgula,
+    // ex.: ['primeiro@exemplo.com', 'segundo@exemplo.com']) ou quem um mestre escolheu no site (mestres/{uid}).
+    // Quem não é mestre é jogador: vê só a própria ficha (e as que o mestre deixar visíveis).
     function logado() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider in ['google.com', 'password'];
     }
     function mestre() {
-      return logado()
-        && request.auth.token.email_verified == true
-        && request.auth.token.email in ['email.do.mestre@gmail.com'];
+      return logado() && (
+        (request.auth.token.email_verified == true
+          && request.auth.token.email in ['email.do.mestre@gmail.com'])
+        || exists(/databases/$(database)/documents/mestres/$(request.auth.uid)));
+    }
+
+    // quem já entrou no site (cada um grava a própria; só o mestre lê a lista)
+    match /pessoas/{id} {
+      allow read: if mestre() || (logado() && id == request.auth.uid);
+      allow create, update: if logado() && id == request.auth.uid
+        && request.resource.data.keys().hasOnly(['nome', 'tipo', 'login', 'gm', 'em'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 40
+        && (!('login' in request.resource.data) || (request.resource.data.login is string && request.resource.data.login.size() <= 60));
+      allow delete: if mestre();
+    }
+
+    // mestres escolhidos no site (serve pra quem entra com usuário e senha)
+    match /mestres/{id} {
+      allow read: if mestre() || (logado() && id == request.auth.uid);
+      allow write: if mestre();
     }
 
     // cada um vê a própria ficha (e as marcadas como visíveis); o mestre vê todas

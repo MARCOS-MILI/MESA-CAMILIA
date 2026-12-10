@@ -198,7 +198,7 @@
       '<p class="entrada-s">Ficha automática de Camellia RPG, mapa da mesa e celular dos personagens. Tudo salva sozinho e o mestre acompanha ao vivo.</p>' +
       (E.erro ? '<p class="aviso-erro" role="alert">' + h(E.erro) + '</p>' : '') +
       (cfg ? '<button class="bt pri grande" data-a="entrar-google"><span class="g-ico" aria-hidden="true">G</span>Entrar com o Google</button>' +
-        '<button class="bt grande' + (sen ? ' on' : '') + '" data-a="com-senha" aria-expanded="' + (sen ? 'true' : 'false') + '">Entrar com usuário e senha</button>' + (sen ? form : '')
+        '<button class="bt grande' + (sen ? ' on' : '') + '" data-a="com-senha" aria-expanded="' + (sen ? 'true' : 'false') + '">Usuário e senha (entrar ou criar conta)</button>' + (sen ? form : '')
         : '<p class="nota">O login online ainda não foi ligado neste site. Dá pra usar sem login enquanto isso.</p>') +
       '<button class="bt fan grande" data-a="entrar-local">Usar sem login (só neste aparelho)</button>' +
       '<p class="nota mini">Dentro do Discord ou do Instagram o login do Google não funciona. Abra no Chrome ou no Safari, ou use usuário e senha.</p>' +
@@ -513,6 +513,7 @@
         APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false;
         APP.estado.fichas = {}; APP.estado.rolagens = []; APP.estado.combate = null;
         APP.estado.tokens = {}; APP.estado.msgs = []; APP.estado.linhas = {}; APP.estado.linhasOk = false; APP.estado.mapa = null; APP.estado.fundo = null; APP.estado.cel = {};
+        APP.estado.pessoas = {}; APP.estado.mestres = {};
         APP.render(); return;
       }
       APP.estado.modo = 'ok'; APP.estado.user = s.user; APP.gm = !!s.gm; APP.estado.carregou = false;
@@ -530,6 +531,16 @@
         cel: function (c) { APP.estado.cel = c || {}; APP.render(); },
         linhas: function (l) { APP.estado.linhas = l; APP.estado.linhasOk = true; APP.render(); },
         msgs: function (l) { var antes = APP.estado.msgs; APP.estado.msgs = l; APP.aoMsgs && APP.aoMsgs(l, antes); APP.render(); },
+        pessoas: function (m) { APP.estado.pessoas = m; APP.render(); },
+        mestres: function (m) { APP.estado.mestres = m; APP.render(); },
+        virouMestre: function (sim) {
+          /* recarrega uma vez só (se as regras do console estiverem velhas, não fica em laço) */
+          var ult = String(sessionStorage.getItem('cam:virou') || '').split(':');
+          if (ult[0] === String(sim) && Date.now() - Number(ult[1]) < 30000) return;
+          sessionStorage.setItem('cam:virou', sim + ':' + Date.now());
+          APP.toast(sim ? 'Você virou mestre. Abrindo a Mesa...' : 'Você não é mais mestre.');
+          setTimeout(function () { location.reload(); }, 1200);
+        },
         erro: function (e) { APP.toast('Erro no banco: ' + (e.code || e.message)); }
       });
     });

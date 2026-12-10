@@ -70,8 +70,41 @@
     html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
       '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');
     html += U.cartao('賽', 'Rolagens', APP.feed(E.rolagens, 40) + (E.rolagens.length ? '<button class="bt fan mini" data-a="limpar-rolagens">Limpar rolagens</button>' : ''));
+    if (APP.banco.tipo !== 'local') html += quemMestre();
     html += U.cartao('記', 'Anotações do mestre', '<textarea class="in notas-m" rows="6" data-mestre="texto" placeholder="só você vê">' + h(APP.mestre.texto) + '</textarea>');
     return html + '</div>';
+  };
+
+  /* quem é mestre: os do e-mail (regras do console) e os que um mestre escolheu aqui (mestres/{uid}) */
+  function quemMestre() {
+    var E = APP.estado, P = E.pessoas || {}, M = E.mestres || {}, eu = E.user && E.user.uid;
+    var ids = Object.keys(P).sort(function (a, b) { return String(P[a].nome || '').localeCompare(String(P[b].nome || '')); });
+    var li = ids.map(function (uid) {
+      var p = P[uid], site = !!M[uid];
+      var bt = uid === eu ? '<span class="tag">você</span>'
+        : site ? '<button class="chip on mini" data-a="mestre-tirar" data-v="' + h(uid) + '">mestre ×</button>'
+        : p.gm === true ? '<span class="tag">mestre pelo e-mail</span>'
+        : '<button class="bt mini" data-a="mestre-por" data-v="' + h(uid) + '">Tornar mestre</button>';
+      return '<li data-key="p' + h(uid) + '"><div><b>' + h(p.nome || 'Sem nome') + '</b><small>' +
+        (p.tipo === 'senha' ? 'usuário e senha: ' + h(p.login || '') : 'Google') + '</small></div>' + bt + '</li>';
+    }).join('');
+    return U.cartao('師', 'Quem é mestre', (li ? '<ul class="usar pessoas">' + li + '</ul>' : '<p class="nota">Ninguém entrou ainda.</p>') +
+      '<p class="nota mini">Aparece aqui quem já entrou no site pelo menos uma vez. Quem virar mestre recarrega sozinho e ganha a aba Mesa.</p>', 'quem-m');
+  }
+  A['mestre-por'] = function (uid) {
+    var p = (APP.estado.pessoas || {})[uid]; if (!p) return;
+    APP.abrir({ tipo: 'confirmar', titulo: 'Tornar ' + (p.nome || 'essa pessoa') + ' mestre?', texto: 'Vai ver todas as fichas, as peças escondidas e mexer em tudo da mesa. Dá pra tirar depois.', acao: 'mestre-por-ok', v: uid, botao: 'Tornar mestre' });
+  };
+  A['mestre-por-ok'] = function (uid) {
+    var p = (APP.estado.pessoas || {})[uid] || {};
+    APP.estado.folha = null; APP.render();
+    APP.banco.mestreSet(uid, true, p.nome).then(function () { APP.toast((p.nome || 'A pessoa') + ' agora é mestre.'); },
+      function (e) { APP.toast('Não deu: ' + (e.code || e.message) + '. Confira se as regras novas foram publicadas no Firebase.'); });
+  };
+  A['mestre-tirar'] = function (uid) {
+    var p = (APP.estado.pessoas || {})[uid] || {};
+    APP.banco.mestreSet(uid, false).then(function () { APP.toast((p.nome || 'A pessoa') + ' voltou a ser jogador.'); },
+      function (e) { APP.toast('Não deu: ' + (e.code || e.message)); });
   };
 
   var tNota;

@@ -103,7 +103,9 @@
     return '<div class="ficha" data-f="' + h(id) + '">' +
       '<header class="ficha-topo">' + U.retrato(d, 'grande') +
       '<div class="ficha-id"><h1>' + h(APP.nome(f, id)) + '</h1><p>' + h(U.subtitulo(c, d)) + '</p>' +
-      '<div class="ficha-num"><span>VEL <b>' + c.vel + '</b></span><span>LIB <b>' + c.lib + '</b></span>' + (c.ear ? '<span class="ear">反転</span>' : '') + '</div></div>' +
+      '<div class="ficha-num"><span>VEL <b>' + c.vel + '</b></span><span>LIB <b>' + c.lib + '</b></span>' + (c.ear ? '<span class="ear">反転</span>' : '') + '</div>' +
+      (pode ? (aba === 'ficha' ? '<a class="bt mini editar on" href="#/f/' + h(id) + '/combate">Pronto</a>'
+        : '<a class="bt mini editar" href="#/f/' + h(id) + '/ficha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>Editar ficha</a>') : '') + '</div>' +
       '<div class="ficha-k" aria-hidden="true">呪</div></header>' +
       '<nav class="abas" role="tablist">' + ABAS.map(function (a) {
         return '<a class="aba' + (a[0] === aba ? ' on' : '') + '" role="tab" href="#/f/' + h(id) + '/' + a[0] + '"><i aria-hidden="true">' + a[1] + '</i><span>' + a[2] + '</span></a>';

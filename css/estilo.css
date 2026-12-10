@@ -742,3 +742,13 @@ body[data-tela="cel"] .tela { padding-bottom: 14px; }
 }
 @media (min-width: 560px) { .moldes { grid-template-columns: repeat(3, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .cel-chiado { animation: none !important; } .tk { transition: none; } }
+
+/* botão Editar ficha no topo da ficha */
+.ficha-id .editar { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; min-height: 36px; text-decoration: none; color: var(--texto); }
+.ficha-id .editar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ficha-id .editar.on { background: var(--energia); border-color: transparent; color: #fff; }
+
+/* quem é mestre (tela Mesa) */
+.pessoas li > div { min-width: 0; }
+.pessoas b { overflow-wrap: anywhere; }
+.pessoas .tag, .pessoas .bt, .pessoas .chip { flex: none; }

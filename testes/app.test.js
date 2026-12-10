@@ -111,8 +111,11 @@ async function rodar(largura) {
   await clicar(p, '.st-pea .st-num');
   await clicar(p, '[data-a="valor-cheio"]');
 
-  // aba Ficha
-  await aba('ficha');
+  // aba Ficha (aberta pelo botão Editar ficha do topo)
+  ok(/Editar ficha/.test(await txt('.ficha-topo .editar')), 'ficha já criada tem o botão Editar ficha');
+  await clicar(p, '.ficha-topo .editar'); await quadro(p);
+  ok(/\/ficha$/.test(p.url()) && await p.isVisible('.aba-corpo input[data-k="nome"]'), 'Editar ficha abre os campos pra mudar');
+  ok(/Pronto/.test(await txt('.ficha-topo .editar')), 'editando, o botão vira Pronto');
   await larguraOk('aba Ficha');
   await clicar(p, '.at[data-key="at-fisico"] [data-n="1"]');
   ok(/36/.test(await txt('.tot.pv b')), 'Físico 3 dá PV 36');
