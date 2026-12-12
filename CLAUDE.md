@@ -27,7 +27,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 
 | Arquivo | O que é |
 |---|---|
-| `index.html` | Página única. Ordem dos scripts: `firebase-config.js`, `js/dados.js`, `regras.js`, `banco.js`, `app.js`, `ficha.js`, `extras.js`, `mestre.js`, `moldes.js`, `tabuleiro.js`, `celular.js`, `APP.iniciar()`. |
+| `index.html` | Página única. Ordem dos scripts: `firebase-config.js`, `js/dados.js`, `regras.js`, `banco.js`, `app.js`, `ficha.js`, `extras.js`, `mestre.js`, `ajuda.js`, `moldes.js`, `tabuleiro.js`, `celular.js`, `APP.iniciar()`. |
 | `js/dados.js` | Tabelas do livro (espécies, graus, peculiaridades, maestrias, condições, shikigami, mecha). |
 | `js/regras.js` | Contas puras (`REGRAS.calc`, `tecnica`, `shikigami`, `mecha`, `mudar`, `rolar`, `teste`, `importar`). Roda no node. |
 | `js/banco.js` | `BANCO.Local` (localStorage) e `BANCO.Fire` (Google ou usuário e senha + Firestore), mesma interface. O SDK só é baixado com o Firebase configurado. |
@@ -35,6 +35,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 | `js/ficha.js` | Tela inicial e abas Combate, Ficha, Técnicas, Maestria, Bolsa. Peças de interface em `APP.ui`. |
 | `js/extras.js` | Aba Extras (shikigamis e mechas) e o bloco "Invocações" no Combate. |
 | `js/mestre.js` | Tela Mesa: iniciativa, fichas ao vivo, rolagens, NPCs, anotações. |
+| `js/ajuda.js` | Explicações curtas: botão `?` (`APP.ui.q`) em condições, golpe, técnicas, limitações, e cada nível de maestria é tocável. Texto em `APP.AJUDA`; `geral: true` é resumo sem número do livro. O mestre completa ou troca (fica em `mesa/ajuda`). |
 | `js/moldes.js` | Oito mapas prontos em SVG desenhado por código (Shibuya, Shinjuku, metrô, Kyoto, santuário, escola, hospital, em branco). Quadrado de 64 px. `MOLDES.url(id)` faz a imagem uma vez só. |
 | `js/tabuleiro.js` | Tela Mapa: arrastar peça (encaixa no quadrado, régua em metros), mover e dar zoom no mapa (dedo, pinça, roda), painel da peça, folhas "Colocar no mapa" e "Mapa da mesa". A peça acompanha nome e foto da ficha. |
 | `js/celular.js` | Tela Celular: grupo da mesa, conversa direta, áudio gravado já com chiado, controle da linha do mestre (cortar, interferência, áudio, cortar um jogador), contatos NPC e grampo. |
@@ -68,6 +69,8 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 - `mesa/combate`: `{rodada, turno, ordem: [{id, nome, vel}]}`. `mestre/notas`: `{texto, nomes: {id: nomeReal}}`. Quem consegue ler `mestre/notas` é tratado como mestre.
 - NPC com nome escondido: `d.nome = 'Desconhecido'` e o nome real em `mestre/notas.nomes`.
 - Técnica pode ter `peaFixo`: custo de PEA combinado com o mestre (campo "PEA combinado com o mestre"). Vazio segue a conta da regra. Ex.: a Sangria do Gal, paga em PV, tem 0.
+- Técnica pode ter `pvCusto` ("1d6" ou número: o Usar tira esse PV sozinho e mostra a rolagem) e `trocaPV`/`trocaMax` (troca PV por PEA: o Usar abre a folha `troca`, que nunca deixa menos de 1 PV). Ex.: Prisão do Gal `pvCusto: '1d6'`, Sangria `trocaPV: 3, trocaMax: 20`.
+- `mesa/ajuda`: `{chave: texto}` com as explicações que o mestre completou (todo logado lê, só o mestre grava; as regras de `mesa/*` já cobrem).
 - Listas editáveis são mapas com id (campo `o` pra ordem), nunca arrays. PV, PEA e PE atuais são guardados como o quanto falta (`d.dano`).
 - No modo local, `APP.gm` é `true` (a pessoa é mestre de si mesma).
 - Arquivo exportado: `{camellia: 1, tipo, d}`. `REGRAS.importar` aceita também `d` puro e listas, e desmarca Energia Reversa onde não pode.
@@ -80,7 +83,7 @@ Escuro quase preto, energia em azul e violeta, selos vermelhos com kanji (呪, �
 
 ```
 node testes/regras.test.js     # contas (27 testes)
-node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa e celular (150 checagens)
+node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa, celular, PV automático e explicações (190 checagens)
 node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular, áudio e mestre escolhido no site (75)
 ```
 Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`) e trocam o `firebase-config.js` (o `app.test.js` por uma config vazia, pra ficar no modo local; o `firebase.test.js` por uma falsa). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
@@ -90,7 +93,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 - Não guardar senha, código nem e-mail de mestre no repositório. E-mail real só no Console do Firebase.
 - Nunca escrever chave secreta em arquivo nenhum. O `firebaseConfig` é público por natureza.
 - Nada de spoiler de história em texto aberto.
-- `referencia/` e `pessoal/` não vão pro Git (`.gitignore`). A ficha do Gal fica em `pessoal/Gal Enoque ficha.json` (12/12/2026: Grau 3, Liberação 4, PV 40, PEA 60, PE 15, velocidade 12, 4 estalos, PT 4 de 4). Ela é refeita com um script node que chama `REGRAS.importar` e `REGRAS.exportar`. O teste de regras ainda usa a versão antiga dela (Grau 4). O livro tem autor: resumir com palavras próprias.
+- `referencia/` e `pessoal/` não vão pro Git (`.gitignore`). A ficha do Gal fica em `pessoal/Gal Enoque ficha.json` (12/12/2026: Grau 3, Liberação 4, PV 40, PEA 60, PE 15, velocidade 12, 4 estalos, PT 4 de 4; Prisão tira 1d6 PV, Sangria troca 3 PV por 1 PEA até 20). Ela é refeita com um script node que chama `REGRAS.importar` e `REGRAS.exportar`. O teste de regras ainda usa a versão antiga dela (Grau 4). O livro tem autor: resumir com palavras próprias.
 
 ## Pendências
 

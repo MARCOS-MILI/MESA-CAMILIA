@@ -19,9 +19,10 @@ const FICHA = {
     nome: 'Teste Mestiço', especie: 'mestico', grau: 0, ear: true, especAv: true,
     attr: { jujutsu: 4, fisico: 2, agilidade: 2, intelecto: 1, carisma: 1 },
     tecnicas: [
-      { nome: 'Prisão', nEfeitos: 3, alcance: 1, duracao: 1, lim: { custo: 1, outras: 2 } },
+      { nome: 'Prisão', nEfeitos: 3, alcance: 1, duracao: 1, lim: { custo: 1, outras: 2 }, pvCusto: '1d6' },
       { nome: 'Espinhos', nEfeitos: 2, lim: { outras: 1 }, dado: '2d6' },
-      { nome: 'Esmagamento', nEfeitos: 2, lim: { outras: 1 }, dado: '2d10' }
+      { nome: 'Esmagamento', nEfeitos: 2, lim: { outras: 1 }, dado: '2d10' },
+      { nome: 'Sangria', nEfeitos: 1, lim: { outras: 1 }, peaFixo: 0, trocaPV: 3, trocaMax: 20 }
     ]
   }
 };
@@ -60,7 +61,7 @@ async function rodar(largura) {
   await p.waitForSelector('.folha.aberta .avisos');
   const av = await txt('.folha .avisos');
   ok(/Energia Reversa desmarcada/.test(av), 'importar desmarca a Energia Reversa do Mestiço');
-  ok(/3 PT de 1/.test(av), 'importar avisa as técnicas acima do PT');
+  ok(/4 PT de 1/.test(av), 'importar avisa as técnicas acima do PT');
   ok(/Semi-Grau 1/.test(av), 'importar avisa a especialização antes do Semi-Grau 1');
   await clicar(p, '.folha .bt.pri');
   await p.waitForSelector('.ficha');
@@ -85,6 +86,10 @@ async function rodar(largura) {
   // técnica
   await clicar(p, '.usar li:nth-child(1) [data-a="usar"]');
   ok(await num('pea') === 30 && await num('pe') === 10, 'usar Prisão gasta 14 PEA e 1 PE');
+  const pvP = await num('pv');
+  ok(pvP >= 17 && pvP <= 22 && /Prisão: PV perdido/.test(await txt('.res-tit')) && /Gastou 14 PEA/.test(await txt('.res-txt')), 'Prisão tira 1d6 PV sozinha e mostra a rolagem (' + pvP + ')');
+  ok(/perde 1d6 PV/.test(await txt('.usar')) && /3 PV = 1 PEA/.test(await txt('.usar')), 'lista de técnicas mostra o custo em PV e a troca');
+  await clicar(p, '.folha-x');
   await clicar(p, '.usar li:nth-child(3) [data-a="usar"]');
   await p.waitForSelector('.folha.aberta .res-tot');
   ok(/Esmagamento/.test(await txt('.res-tit')), 'técnica com dado rola o dano');
@@ -110,6 +115,38 @@ async function rodar(largura) {
   ok(await num('pea') === 1, 'gastar até sobrar 1 pode');
   await clicar(p, '.st-pea .st-num');
   await clicar(p, '[data-a="valor-cheio"]');
+
+  // Sangria: troca PV por PEA
+  await clicar(p, '.usar li:nth-child(4) [data-a="usar"]');
+  ok(/cheio/.test(await txt('#toast')) && !(await p.isVisible('.folha.aberta .sangra')), 'Sangria com PEA cheio avisa e não abre');
+  await clicar(p, '.st-pea [data-n="-5"]'); await clicar(p, '.st-pea [data-n="-5"]');
+  await clicar(p, '.usar li:nth-child(4) [data-a="usar"]');
+  ok(await p.isVisible('.folha.aberta .sangra') && (await txt('.sangra-n b')).trim() === '9', 'Sangria abre já no máximo (9 PEA: 27 PV de folga)');
+  await larguraOk('folha da troca');
+  await clicar(p, '[data-a="troca-q"][data-v="-5"]');
+  ok((await txt('.sangra-n b')).trim() === '4' && /Perde 12 PV/.test(await txt('.sangra .nota')), 'menos 5 mostra 4 PEA por 12 PV');
+  await clicar(p, '[data-a="troca-q"][data-v="999"]'); await clicar(p, '[data-a="troca-q"][data-v="-1"]');
+  await clicar(p, '[data-a="troca-ok"]');
+  ok([await num('pv'), await num('pea'), await num('pe')].join() === '4,42,8', 'trocar 8 PEA: PV 28 vira 4, PEA 34 vira 42, gasta 1 PE');
+  await clicar(p, '.usar li:nth-child(4) [data-a="usar"]');
+  ok((await txt('.sangra-n b')).trim() === '1', 'com 4 PV só dá 1 PEA (sobra 1 PV)');
+  await clicar(p, '[data-a="troca-q"][data-v="5"]');
+  ok((await txt('.sangra-n b')).trim() === '1', 'não passa do máximo');
+  await clicar(p, '[data-a="troca-ok"]');
+  ok(await num('pv') === 1 && await num('pea') === 43, 'PV fica em 1');
+  await clicar(p, '.usar li:nth-child(4) [data-a="usar"]');
+  ok(/1 PV/.test(await txt('#toast')) && !(await p.isVisible('.folha.aberta .sangra')), 'com 1 PV a Sangria não troca');
+  await clicar(p, '.st-pv .st-num'); await clicar(p, '[data-a="valor-cheio"]');
+  await clicar(p, '.st-pea .st-num'); await clicar(p, '[data-a="valor-cheio"]');
+
+  // explicações (toque no ?)
+  await clicar(p, '[data-a="ajuda"][data-v="g:cond"]');
+  ok(await p.isVisible('.folha.aberta .ajs') && /Atordoado/.test(await txt('.ajs')) && /Reflexão Pré-Morte/.test(await txt('.ajs')), 'o ? das condições explica todas');
+  await larguraOk('folha de explicação');
+  await clicar(p, '.folha-x');
+  await clicar(p, '[data-a="ajuda"][data-v="g:golpe"]');
+  ok(/Flash Negro/.test(await txt('.ajs')), 'o ? do golpe explica o Flash Negro');
+  await clicar(p, '.folha-x');
 
   // aba Ficha (aberta pelo botão Editar ficha do topo)
   ok(/Editar ficha/.test(await txt('.ficha-topo .editar')), 'ficha já criada tem o botão Editar ficha');
@@ -138,13 +175,29 @@ async function rodar(largura) {
   ok(await nova.count() === 1, 'técnica nova já abre aberta');
   await nova.locator('[data-v$="lim.custo"][data-n="1"]').click(); await quadro(p);
   ok(/14 PEA/.test(await nova.locator('.tec-c').textContent()), 'limitação de custo sobe pra 14 PEA');
-  ok(/4 PT de 1/.test(await txt('.aba-corpo')), 'avisa o PT gasto');
+  ok(/5 PT de 1/.test(await txt('.aba-corpo')), 'avisa o PT gasto');
+  ok(await nova.locator('input[data-k$=".pvCusto"]').isVisible() && await nova.locator('input[data-k$=".trocaPV"]').isVisible(), 'técnica tem os campos de PV perdido e troca');
+  await clicar(p, 'details.tec[open] [data-a="ajuda"][data-v="g:lim"]');
+  ok(/Exaustão/.test(await txt('.ajs')), 'o ? das limitações explica cada uma');
+  await clicar(p, '.folha-x');
 
   // maestria
   await aba('maestria');
   await larguraOk('aba Maestria');
   await clicar(p, '.arvore [data-v="maestria.barreiras"][data-n="1"]');
   ok(/PM 1\/1|PM\s*1\s*\/\s*1/.test((await txt('.cartao .conta')).replace(/\s+/g, ' ')) || /Barreiras/.test(await txt('.pm-l')), 'nível de maestria gasta PM');
+  await clicar(p, '.niveis li[data-v="m-barreiras-1"]');
+  ok(await p.isVisible('.folha.aberta .ajs') && /Barreira Simples/.test(await txt('.folha .folha-t')), 'tocar no nível da maestria explica o nível');
+  await clicar(p, '[data-a="ajuda-editar"]');
+  await preencher(p, '#aj-txt', 'Regra da mesa de teste.');
+  await clicar(p, '[data-a="ajuda-salvar"]');
+  await p.waitForTimeout(100);
+  ok(/Regra da mesa de teste/.test(await txt('.ajs')) && /do mestre/.test(await txt('.ajs')), 'o mestre completa a explicação');
+  ok(/Regra da mesa de teste/.test(await p.evaluate(() => localStorage.getItem('cam:db'))), 'a explicação do mestre fica salva');
+  await clicar(p, '[data-a="ajuda-editar"]');
+  await clicar(p, '[data-a="ajuda-padrao"]');
+  ok(!/Regra da mesa de teste/.test(await txt('.ajs')), 'voltar ao resumo padrão');
+  await clicar(p, '.folha-x');
 
   // extras
   await aba('extras');

@@ -513,7 +513,7 @@
         APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false;
         APP.estado.fichas = {}; APP.estado.rolagens = []; APP.estado.combate = null;
         APP.estado.tokens = {}; APP.estado.msgs = []; APP.estado.linhas = {}; APP.estado.linhasOk = false; APP.estado.mapa = null; APP.estado.fundo = null; APP.estado.cel = {};
-        APP.estado.pessoas = {}; APP.estado.mestres = {};
+        APP.estado.pessoas = {}; APP.estado.mestres = {}; APP.estado.ajuda = {};
         APP.render(); return;
       }
       APP.estado.modo = 'ok'; APP.estado.user = s.user; APP.gm = !!s.gm; APP.estado.carregou = false;
@@ -532,6 +532,7 @@
         linhas: function (l) { APP.estado.linhas = l; APP.estado.linhasOk = true; APP.render(); },
         msgs: function (l) { var antes = APP.estado.msgs; APP.estado.msgs = l; APP.aoMsgs && APP.aoMsgs(l, antes); APP.render(); },
         pessoas: function (m) { APP.estado.pessoas = m; APP.render(); },
+        ajuda: function (m) { APP.estado.ajuda = m || {}; APP.render(); },
         mestres: function (m) { APP.estado.mestres = m; APP.render(); },
         virouMestre: function (sim) {
           /* recarrega uma vez só (se as regras do console estiverem velhas, não fica em laço) */

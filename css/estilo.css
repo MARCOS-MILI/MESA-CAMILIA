@@ -752,3 +752,19 @@ body[data-tela="cel"] .tela { padding-bottom: 14px; }
 .pessoas li > div { min-width: 0; }
 .pessoas b { overflow-wrap: anywhere; }
 .pessoas .tag, .pessoas .bt, .pessoas .chip { flex: none; }
+
+/* toque pra explicar */
+.q-bt { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-height: 30px; margin-left: 6px; padding: 0; border-radius: 50%; border: 1px solid var(--linha2); background: transparent; color: var(--texto2); font: 700 .9rem/1 var(--f-tit); cursor: pointer; vertical-align: middle; flex: none; }
+.q-bt:active { transform: scale(.94); }
+.niveis li[data-a] { cursor: pointer; }
+.niveis li > span { flex: 1; }
+.niveis li .q-i { padding-left: 4px; font: 700 .78rem/1 var(--f-tit); font-style: normal; color: var(--texto3); }
+.ajs { display: grid; gap: 14px; }
+.aj h4 { margin: 0 0 4px; font: 700 1rem/1.2 var(--f-tit); text-transform: uppercase; letter-spacing: .03em; }
+.aj p { margin: 0; line-height: 1.45; }
+.aj .nota { margin-top: 4px; }
+.aj .bt.link { padding-left: 0; min-height: 36px; }
+#aj-txt { width: 100%; margin: 8px 0; }
+.sangra .rapidos { grid-template-columns: repeat(5, 1fr); }
+.sangra-n { text-align: center; margin: 4px 0 10px; color: var(--texto2); }
+.sangra-n b { display: block; font: 700 2.6rem/1 var(--f-tit); color: var(--texto); }

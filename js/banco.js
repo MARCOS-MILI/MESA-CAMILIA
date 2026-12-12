@@ -74,6 +74,7 @@
     h.fundo && h.fundo(db.mesa.fundo || null);
     h.tokens && h.tokens(clone(db.tokens));
     h.cel && h.cel(db.mesa.celular || {});
+    h.ajuda && h.ajuda(db.mesa.ajuda || {});
     h.linhas && h.linhas(clone(db.linhas));
     h.msgs && h.msgs(lista(db.msgs).sort(function (a, b) { return a.em - b.em; }));
   };
@@ -122,6 +123,7 @@
     return this.salvar(db);
   };
   Local.prototype.apagarToken = function (id) { var db = this.ler(); delete db.tokens[id]; return this.salvar(db); };
+  Local.prototype.ajuda = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.ajuda)) db.mesa.ajuda = {}; return db.mesa.ajuda; }, c); };
   Local.prototype.cel = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.celular)) db.mesa.celular = {}; return db.mesa.celular; }, c); };
   Local.prototype.linha = function (id, doc) { var db = this.ler(); db.linhas[id] = Object.assign(db.linhas[id] || {}, clone(doc)); return this.salvar(db); };
   Local.prototype.apagarLinha = function (id) { var db = this.ler(); delete db.linhas[id]; return this.salvar(db); };
@@ -234,6 +236,7 @@
     if (h.mapa) doc('mesa/mapa', h.mapa, null);
     if (h.fundo) doc('mesa/fundo', h.fundo, null);
     if (h.cel) doc('mesa/celular', h.cel, {});
+    if (h.ajuda) doc('mesa/ajuda', h.ajuda, {});
     if (h.tokens) mapa(this.gm ? fs.collection('tokens') : fs.collection('tokens').where('oculto', '==', false), h.tokens);
     if (h.linhas) mapa(fs.collection('linhas'), h.linhas);
     if (h.msgs) {
@@ -291,6 +294,7 @@
   };
   Fire.prototype.apagarToken = function (id) { return this.fs.collection('tokens').doc(id).delete(); };
   Fire.prototype.cel = function (c) { return this.juntar('mesa/celular', c); };
+  Fire.prototype.ajuda = function (c) { return this.juntar('mesa/ajuda', c); };
   Fire.prototype.linha = function (id, doc) { return this.fs.collection('linhas').doc(id).set(doc, { merge: true }); };
   Fire.prototype.apagarLinha = function (id) { return this.fs.collection('linhas').doc(id).delete(); };
   Fire.prototype.msg = function (doc) { return this.fs.collection('msgs').add(doc); };

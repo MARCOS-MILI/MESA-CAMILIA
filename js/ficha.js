@@ -133,7 +133,7 @@
     var conds = D.CONDICOES.map(function (k) {
       return '<button class="chip' + (d.cond && d.cond[k.id] ? ' on' : '') + '" data-a="cond" data-v="' + k.id + '">' + k.nome + '</button>';
     }).join('');
-    html += U.cartao('縛', 'Condições', '<div class="chips">' + conds + '</div>' + U.campo('Outras', 'condExtra', d.condExtra, { ph: 'ex.: veneno 2 turnos' }));
+    html += U.cartao('縛', 'Condições', '<div class="chips">' + conds + '</div>' + U.campo('Outras', 'condExtra', d.condExtra, { ph: 'ex.: veneno 2 turnos' }), '', U.q('g:cond', 'cada condição'));
 
     var tests = D.ATRIBUTOS.map(function (at) {
       return '<button class="at-bt" data-a="teste" data-v="' + at.id + '"><small>' + at.curto + '</small><b>' + c.attr[at.id] + '</b></button>';
@@ -152,12 +152,13 @@
       '<button class="bt flash" data-a="flash"><span>黒閃</span> Flash Negro <small>+' + c.flash + '</small></button>' +
       '</div>';
     if (c.ear) golpe += '<div class="linha bts"><button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + c.attr.jujutsu + '</button><button class="bt rev" data-a="cura" data-v="6">1d6+' + c.attr.jujutsu + ' (custa o dobro)</button></div>';
-    html += U.cartao('拳', 'Golpe', golpe);
+    html += U.cartao('拳', 'Golpe', golpe, '', U.q('g:golpe', 'soco, Fortificar e Flash Negro'));
 
     var tecs = R.lista(d.tecnicas);
     var lt = tecs.length ? '<ul class="usar">' + tecs.map(function (t) {
       var tc = c.tecnicas[t.id];
-      return '<li data-key="u' + h(t.id) + '"><div><b>' + h(t.nome || 'Técnica') + '</b><small>' + tc.pea + ' PEA · ' + tc.pe + ' PE' + (tc.drenagem ? ' · ' + tc.drenagem + '/turno' : '') + ' · ' + tc.alcance + ' m · ' + tc.duracao + ' t' + (t.dado ? ' · ' + h(t.dado) : '') + '</small></div>' +
+      return '<li data-key="u' + h(t.id) + '"><div><b>' + h(t.nome || 'Técnica') + '</b><small>' + tc.pea + ' PEA · ' + tc.pe + ' PE' + (tc.drenagem ? ' · ' + tc.drenagem + '/turno' : '') + ' · ' + tc.alcance + ' m · ' + tc.duracao + ' t' + (t.dado ? ' · ' + h(t.dado) : '') +
+        (t.pvCusto && R.rolar(t.pvCusto) ? ' · perde ' + h(t.pvCusto) + ' PV' : '') + (n(t.trocaPV) > 0 ? ' · ' + n(t.trocaPV) + ' PV = 1 PEA' : '') + '</small></div>' +
         '<button class="bt pri" data-a="usar" data-v="' + h(t.id) + '">Usar</button></li>';
     }).join('') + '</ul>' : '<p class="nota">Nenhuma técnica. Crie na aba Técnicas.</p>';
     html += U.cartao('術', d.inata && d.inata.nome ? h(d.inata.nome) : 'Técnicas', lt);
@@ -230,20 +231,84 @@
     APP.mexer(id, o);
     APP.rolagem(id, 'Cura reversa', { total: r.total, texto: r.texto + ' · custou ' + custo + ' PEA' });
   };
+  /* técnica: confere PEA e PE, paga e devolve o objeto pro APP.mexer (ou o erro). */
+  function pagar(c, tc, o) {
+    var minimo = c.livreDoMinimo ? 0 : 1;
+    if (c.atual.pea - tc.pea < minimo) return 'PEA insuficiente: precisa de ' + tc.pea + (minimo ? ' e sobrar 1' : '') + '.';
+    if (c.atual.pe - tc.pe < 0) return 'PE insuficiente: precisa de ' + tc.pe + '.';
+    var ape = c.atual.pe - tc.pe;
+    o['d.dano.pea'] = c.pea - (c.atual.pea - tc.pea);
+    o['d.dano.pe'] = c.pe - ape;
+    if (ape === 0 && c.atual.pe > 0) o['d.cond.desmaiado'] = true;
+    return '';
+  }
+  /* troca de PV por PEA: quanto PEA dá pra recuperar no máximo (sempre sobra 1 PV) */
+  function trocaMax(t, c, tc) {
+    var por = Math.max(1, n(t.trocaPV)), lim = n(t.trocaMax) > 0 ? n(t.trocaMax) : 999;
+    var falta = c.pea - (c.atual.pea - tc.pea);
+    return Math.max(0, Math.min(lim, falta, Math.floor((c.atual.pv - 1) / por)));
+  }
   A.usar = function (tid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[tid], tc = c.tecnicas[tid];
     if (!t) return;
-    var minimo = c.livreDoMinimo ? 0 : 1;
-    if (c.atual.pea - tc.pea < minimo) { APP.toast('PEA insuficiente: precisa de ' + tc.pea + (minimo ? ' e sobrar 1' : '') + '.'); return; }
-    if (c.atual.pe - tc.pe < 0) { APP.toast('PE insuficiente: precisa de ' + tc.pe + '.'); return; }
-    var o = {}, ape = c.atual.pe - tc.pe;
-    o['d.dano.pea'] = c.pea - (c.atual.pea - tc.pea);
-    o['d.dano.pe'] = c.pe - ape;
-    if (ape === 0 && c.atual.pe > 0) { o['d.cond.desmaiado'] = true; APP.toast('PE zerado: desmaia por 2 rodadas.'); }
+    var o = {}, erro = pagar(c, tc, {});
+    if (erro) { APP.toast(erro); return; }
+    if (n(t.trocaPV) > 0) {
+      var mx = trocaMax(t, c, tc);
+      if (!mx) { APP.toast(c.atual.pv <= 1 ? 'Com 1 PV não dá pra trocar.' : 'O PEA já está cheio.'); return; }
+      APP.abrir({ tipo: 'troca', id: id, t: tid, q: mx });
+      return;
+    }
+    pagar(c, tc, o);
+    var extra = 'Gastou ' + tc.pea + ' PEA e ' + tc.pe + ' PE.', pv = t.pvCusto ? R.rolar(t.pvCusto) : null;
+    if (pv && pv.total > 0) {
+      var r = R.mudar(f.d, c, 'pv', -pv.total, false);
+      o['d.dano.pv'] = r.dano;
+      if (r.eventos.indexOf('premorte') >= 0) o['d.cond.premorte'] = true;
+      extra += ' Perdeu ' + pv.total + ' PV' + (/d/.test(pv.expr) ? ' (' + pv.texto + ')' : '') + '.';
+    }
     APP.mexer(id, o);
-    var lm = !!(f.d.combate && f.d.combate.limax);
-    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, t.nome || 'Técnica', t.dado, { dobrar: lm, extra: 'Gastou ' + tc.pea + ' PEA e ' + tc.pe + ' PE.', de: null });
-    else { APP.toast((t.nome || 'Técnica') + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE.'); APP.efeito('gasto'); }
+    var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica';
+    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, { dobrar: lm, extra: extra, de: null });
+    else if (pv && /d/.test(pv.expr)) APP.rolagem(id, nome + ': PV perdido', { total: pv.total, texto: pv.texto + ' · ' + extra });
+    else { APP.toast(nome + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE' + (pv && pv.total > 0 ? ', -' + pv.total + ' PV' : '') + '.'); APP.efeito(pv && pv.total > 0 ? 'dano' : 'gasto'); }
+    avisoFim(o);
+  };
+  function avisoFim(o) {
+    var m = o['d.cond.premorte'] ? 'PV zerado: Reflexão Pré-Morte, 3 turnos.' : o['d.cond.desmaiado'] ? 'PE zerado: desmaia por 2 rodadas.' : '';
+    if (m) setTimeout(function () { APP.toast(m); }, 60);
+  }
+  APP.folhas.troca = function (F) {
+    var f = APP.ficha(F.id), c = APP.c(F.id), t = f && f.d.tecnicas[F.t]; if (!t) return '';
+    var tc = c.tecnicas[F.t], mx = trocaMax(t, c, tc), q = Math.max(0, Math.min(mx, n(F.q))), por = Math.max(1, n(t.trocaPV));
+    var bt = function (d, r) { return '<button class="bt mini" data-a="troca-q" data-v="' + d + '">' + r + '</button>'; };
+    return '<div class="sangra"><h3 class="folha-t">' + h(t.nome || 'Técnica') + ' <small>' + por + ' PV = 1 PEA</small></h3>' +
+      '<p class="sangra-n" data-key="tq"><b>' + q + '</b> PEA</p>' +
+      '<div class="rapidos">' + bt(-5, '−5') + bt(-1, '−1') + bt(1, '+1') + bt(5, '+5') + bt(999, 'Tudo') + '</div>' +
+      '<p class="nota">Perde <b>' + (q * por) + ' PV</b> (fica com ' + (c.atual.pv - q * por) + ') e recupera ' + q + ' PEA' +
+      (tc.pea || tc.pe ? '. Custo da técnica: ' + tc.pea + ' PEA e ' + tc.pe + ' PE' : '') + '. Máximo agora: ' + mx + '.</p>' +
+      '<div class="linha"><button class="bt fan" data-a="fechar">Cancelar</button>' +
+      '<button class="bt pri" data-a="troca-ok"' + (q ? '' : ' disabled') + '>Usar</button></div></div>';
+  };
+  A['troca-q'] = function (v) {
+    var F = APP.estado.folha; if (!F || F.tipo !== 'troca') return;
+    var f = APP.ficha(F.id), c = APP.c(F.id), t = f.d.tecnicas[F.t], mx = trocaMax(t, c, c.tecnicas[F.t]);
+    F.q = Math.max(1, Math.min(mx, n(v) === 999 ? mx : n(F.q) + n(v))); APP.render();
+  };
+  A['troca-ok'] = function () {
+    var F = APP.estado.folha; if (!F || F.tipo !== 'troca') return;
+    var id = F.id, f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[F.t], tc = c.tecnicas[F.t];
+    var q = Math.min(trocaMax(t, c, tc), n(F.q)), por = Math.max(1, n(t.trocaPV)), o = {};
+    if (q < 1) return;
+    var erro = pagar(c, tc, o); if (erro) { APP.toast(erro); return; }
+    o['d.dano.pea'] = Math.max(0, o['d.dano.pea'] - q);
+    o['d.dano.pv'] = n(f.d.dano && f.d.dano.pv) + q * por;
+    APP.mexer(id, o);
+    APP.estado.folha = null;
+    APP.toast((t.nome || 'Técnica') + ': -' + (q * por) + ' PV, +' + q + ' PEA' + (tc.pe ? ', -' + tc.pe + ' PE' : '') + '.');
+    APP.efeito('dano');
+    APP.render();
+    avisoFim(o);
   };
 
   /* ---------- aba Ficha ---------- */
@@ -369,14 +434,18 @@
         '<div class="lim"><span>Alcance<small>+2 m cada</small></span>' + U.passo(p + 'alcance', n(t.alcance), 0, 20) + '</div>' +
         '<div class="lim"><span>Duração<small>+2 turnos cada</small></span>' + U.passo(p + 'duracao', n(t.duracao), 0, 20) + '</div>' +
         '<div class="lim"><span>Melhorias<small>1 PT e +1 efeito cada</small></span>' + U.passo(p + 'melhorias', n(t.melhorias), 0, 20) + '</div></div>' +
-        '<h4 class="sub">Limitações <small>' + tc.limitacoes + '</small></h4><div class="grade2 passos">' + lims + '</div>' +
+        '<h4 class="sub">Limitações <small>' + tc.limitacoes + '</small>' + U.q('g:lim', 'cada limitação') + '</h4><div class="grade2 passos">' + lims + '</div>' +
         '<div class="linha">' + U.chk('Técnica Máxima', p + 'max', t.max) + U.chk('Reversão', p + 'reversao', t.reversao) + '</div>' +
         U.campo('Dado de dano', p + 'dado', t.dado, { ph: 'ex.: 2d10' }) +
         U.campo('PEA combinado com o mestre', p + 'peaFixo', t.peaFixo === undefined || t.peaFixo === null ? '' : t.peaFixo, { ph: 'vazio = conta da regra' }).replace('type="text"', 'type="text" inputmode="numeric"') +
+        U.campo('PV que perde ao usar', p + 'pvCusto', t.pvCusto || '', { ph: 'ex.: 1d6 ou 3 (vazio = nada)' }) +
+        '<div class="grade2">' + U.campo('Troca: PV por 1 PEA', p + 'trocaPV', n(t.trocaPV), { num: true, min: 0, max: 20 }) +
+        U.campo('Máx. de PEA por uso', p + 'trocaMax', n(t.trocaMax), { num: true, min: 0, max: 999 }) + '</div>' +
+        '<p class="nota mini">Troca em 0 = não troca. Com troca, o botão Usar pergunta quanto PEA recuperar e tira o PV sozinho, sempre deixando 1 PV.</p>' +
         U.area('Descrição', p + 'texto', t.texto) +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="tecnicas.' + h(t.id) + '" data-n="' + h(t.nome) + '">Apagar técnica</button></div></details>';
     }).join('');
-    html += U.cartao('術', 'Técnicas', '<p class="nota">Base: 10 PEA, 1 PE, 2 m, 2 turnos e 2 efeitos. Cada limitação libera +1 efeito.</p>' +
+    html += U.cartao('術', 'Técnicas', '<p class="nota">Base: 10 PEA, 1 PE, 2 m, 2 turnos e 2 efeitos. Cada limitação libera +1 efeito. ' + U.q('g:tec', 'as regras de técnica') + '</p>' +
       '<div class="tecs">' + lista + '</div><button class="bt pri" data-a="item-novo" data-v="tecnicas">+ Nova técnica</button>', '', U.conta('PT', c.pt.gasto, c.pt.total));
     var av = c.avisos.filter(function (a) { return /técnica|Técnica|PT|efeitos|reversão/.test(a); });
     if (av.length) html += U.cartao('注', 'Conferir', U.avisos(av), 'aviso');
@@ -393,7 +462,7 @@
       var nivs = '<ol class="niveis">' + tr.niveis.map(function (lv, i) {
         var req = lv.grau ? D.GRAUS[lv.grau].nome : '';
         if (lv.jujutsu) req += (req ? ', ' : '') + 'Jujutsu ' + lv.jujutsu;
-        return '<li class="' + (i < nv ? 'on' : '') + '"><span>' + h(lv.t) + '</span>' + (req ? '<small>' + h(req) + '</small>' : '') + '</li>';
+        return '<li class="' + (i < nv ? 'on' : '') + '" data-a="ajuda" data-v="m-' + tr.id + '-' + (i + 1) + '" role="button" tabindex="0"><span>' + h(lv.t) + '</span>' + (req ? '<small>' + h(req) + '</small>' : '') + '<i class="q-i" aria-hidden="true">?</i></li>';
       }).join('') + '</ol>';
       html += U.cartao(tr.kanji, tr.nome, nivs, 'arvore', U.passo('maestria.' + tr.id, nv, min, tr.niveis.length, tr.nome));
     });
