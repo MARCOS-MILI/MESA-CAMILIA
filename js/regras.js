@@ -91,6 +91,8 @@
       pt: (t.max ? 2 : 1) + mel + (t.reversao ? 1 : 0)
     };
     if (t.max) { r0.pea += 8; r0.pe += 3; r0.recarga += 6; r0.efeitos += 4; }
+    /* custo de PEA combinado com o mestre (ex.: técnica paga em PV); vazio segue a conta */
+    if (t.peaFixo !== undefined && t.peaFixo !== null && String(t.peaFixo).trim() !== '' && isFinite(Number(t.peaFixo))) r0.pea = Math.max(0, Number(t.peaFixo));
     if (opt.seisolhos) { r0.pea = Math.ceil(r0.pea / 2); r0.drenagem = Math.ceil(r0.drenagem / 2); }
     if (opt.limax) { r0.pea *= 2; r0.pe *= 2; r0.drenagem *= 2; }
     return r0;

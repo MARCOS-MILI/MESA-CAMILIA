@@ -371,7 +371,9 @@
         '<div class="lim"><span>Melhorias<small>1 PT e +1 efeito cada</small></span>' + U.passo(p + 'melhorias', n(t.melhorias), 0, 20) + '</div></div>' +
         '<h4 class="sub">Limitações <small>' + tc.limitacoes + '</small></h4><div class="grade2 passos">' + lims + '</div>' +
         '<div class="linha">' + U.chk('Técnica Máxima', p + 'max', t.max) + U.chk('Reversão', p + 'reversao', t.reversao) + '</div>' +
-        U.campo('Dado de dano', p + 'dado', t.dado, { ph: 'ex.: 2d10' }) + U.area('Descrição', p + 'texto', t.texto) +
+        U.campo('Dado de dano', p + 'dado', t.dado, { ph: 'ex.: 2d10' }) +
+        U.campo('PEA combinado com o mestre', p + 'peaFixo', t.peaFixo === undefined || t.peaFixo === null ? '' : t.peaFixo, { ph: 'vazio = conta da regra' }).replace('type="text"', 'type="text" inputmode="numeric"') +
+        U.area('Descrição', p + 'texto', t.texto) +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="tecnicas.' + h(t.id) + '" data-n="' + h(t.nome) + '">Apagar técnica</button></div></details>';
     }).join('');
     html += U.cartao('術', 'Técnicas', '<p class="nota">Base: 10 PEA, 1 PE, 2 m, 2 turnos e 2 efeitos. Cada limitação libera +1 efeito.</p>' +

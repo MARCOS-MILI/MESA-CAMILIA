@@ -67,6 +67,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 - Quem vira ou deixa de ser mestre recarrega sozinho: cada um escuta o próprio `mestres/{uid}`. O `sessionStorage` `cam:virou` impede recarregar em laço se as regras do console estiverem velhas.
 - `mesa/combate`: `{rodada, turno, ordem: [{id, nome, vel}]}`. `mestre/notas`: `{texto, nomes: {id: nomeReal}}`. Quem consegue ler `mestre/notas` é tratado como mestre.
 - NPC com nome escondido: `d.nome = 'Desconhecido'` e o nome real em `mestre/notas.nomes`.
+- Técnica pode ter `peaFixo`: custo de PEA combinado com o mestre (campo "PEA combinado com o mestre"). Vazio segue a conta da regra. Ex.: a Sangria do Gal, paga em PV, tem 0.
 - Listas editáveis são mapas com id (campo `o` pra ordem), nunca arrays. PV, PEA e PE atuais são guardados como o quanto falta (`d.dano`).
 - No modo local, `APP.gm` é `true` (a pessoa é mestre de si mesma).
 - Arquivo exportado: `{camellia: 1, tipo, d}`. `REGRAS.importar` aceita também `d` puro e listas, e desmarca Energia Reversa onde não pode.
@@ -78,7 +79,7 @@ Escuro quase preto, energia em azul e violeta, selos vermelhos com kanji (呪, �
 ## Testes
 
 ```
-node testes/regras.test.js     # contas (26 testes)
+node testes/regras.test.js     # contas (27 testes)
 node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa e celular (150 checagens)
 node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular, áudio e mestre escolhido no site (75)
 ```
@@ -89,7 +90,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 - Não guardar senha, código nem e-mail de mestre no repositório. E-mail real só no Console do Firebase.
 - Nunca escrever chave secreta em arquivo nenhum. O `firebaseConfig` é público por natureza.
 - Nada de spoiler de história em texto aberto.
-- `referencia/` e `pessoal/` não vão pro Git (`.gitignore`). A ficha do Gal pra testar a importação fica em `pessoal/Gal Enoque ficha.json` (PV 28, PEA 44, PE 11, velocidade 12). O livro tem autor: resumir com palavras próprias.
+- `referencia/` e `pessoal/` não vão pro Git (`.gitignore`). A ficha do Gal fica em `pessoal/Gal Enoque ficha.json` (12/12/2026: Grau 3, Liberação 4, PV 40, PEA 60, PE 15, velocidade 12, 4 estalos, PT 4 de 4). Ela é refeita com um script node que chama `REGRAS.importar` e `REGRAS.exportar`. O teste de regras ainda usa a versão antiga dela (Grau 4). O livro tem autor: resumir com palavras próprias.
 
 ## Pendências
 

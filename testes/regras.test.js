@@ -99,6 +99,13 @@ t('Prisão do Gal: 14 PEA, 1 PE, 4 m, 4 turnos, 5 efeitos de 5', function () {
   assert.deepStrictEqual([p.pea, p.pe, p.alcance, p.duracao, p.usados, p.efeitos], [14, 1, 4, 4, 5, 5]);
 });
 
+t('PEA combinado com o mestre troca a conta; vazio segue a regra', function () {
+  assert.strictEqual(R.tecnica({ nEfeitos: 1, lim: { outras: 1 }, peaFixo: 0 }).pea, 0);
+  assert.strictEqual(R.tecnica({ peaFixo: '' }).pea, 10);
+  assert.strictEqual(R.tecnica({ peaFixo: '6' }).pea, 6);
+  assert.strictEqual(R.tecnica({ peaFixo: 'abc' }).pea, 10);
+});
+
 t('Técnica Máxima: +8 PEA, +3 PE, recarga 6, +4 efeitos, 2 PT; Liberação Máxima dobra', function () {
   var m = R.tecnica({ max: true });
   assert.deepStrictEqual([m.pea, m.pe, m.recarga, m.efeitos, m.pt], [18, 4, 6, 6, 2]);
