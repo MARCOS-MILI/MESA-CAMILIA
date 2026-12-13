@@ -852,3 +852,12 @@ body[data-tela="cel"] .vez-l { display: none; }
 }
 .passos b { color: var(--texto); font-weight: 600; }
 .convite { width: 100%; font-size: .88rem; line-height: 1.4; resize: vertical; }
+
+/* ---------- aviso de versão nova ---------- */
+.nova {
+  position: fixed; left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 58; max-width: 520px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 6px;
+  background: #1b1b2c; border: 1px solid var(--violeta); box-shadow: 0 12px 30px -10px #000, 0 0 24px -10px var(--violeta);
+}
+.nova span { font-size: .92rem; }
+.nova .bt { flex: none; min-height: 40px; }

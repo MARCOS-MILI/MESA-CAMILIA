@@ -46,6 +46,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 | `css/estilo.css` | Visual todo. |
 | `firestore.rules` | Regras pra colar no console (e-mail do mestre de exemplo). |
 | `manifest.webmanifest`, `icone*.{svg,png}` | Instalar na tela inicial. |
+| `versao.json`, `ferramentas/versao.js` | Versão do site. **Antes de todo commit que muda o site, rode `node ferramentas/versao.js`**: ele carimba data e hora no `versao.json`, na meta `versao` e no `?v=` de cada script e do CSS. O app lê o `versao.json` sem cache ao abrir, a cada 3 minutos e ao voltar pra aba: se for outra, recarrega sozinho uma vez (`?v=` na URL fura o cache) ou mostra o aviso "Atualizar" (`#nova`). O `app.test.js` confere que está tudo com a mesma versão. |
 
 ## Como o código se liga
 
@@ -87,10 +88,10 @@ Escuro quase preto, energia em azul e violeta, selos vermelhos com kanji (呪, �
 
 ```
 node testes/regras.test.js     # contas (27 testes, com a falha crítica no 2 natural)
-node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa, celular, PV automático, explicações, vez, alvo, DT, reação e como usar (230 checagens)
+node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa, celular, PV automático, explicações, vez, alvo, DT, reação, como usar e versão nova (234 checagens)
 node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular, áudio, mestre escolhido no site, aviso de rolagem e reação entre aparelhos (89)
 ```
-Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`) e trocam o `firebase-config.js` (o `app.test.js` por uma config vazia, pra ficar no modo local; o `firebase.test.js` por uma falsa). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
+Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`) e trocam o `firebase-config.js` (rota por regex, por causa do `?v=`) (o `app.test.js` por uma config vazia, pra ficar no modo local; o `firebase.test.js` por uma falsa). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
 
 ## Segurança
 
@@ -100,6 +101,8 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 - `referencia/` e `pessoal/` não vão pro Git (`.gitignore`). A ficha do Gal fica em `pessoal/Gal Enoque ficha.json` (12/12/2026: Grau 3, Liberação 4, PV 40, PEA 60, PE 15, velocidade 12, 4 estalos, PT 4 de 4; Prisão tira 1d6 PV, Sangria troca 3 PV por 1 PEA até 20). Ela é refeita com um script node que chama `REGRAS.importar` e `REGRAS.exportar`. O teste de regras ainda usa a versão antiga dela (Grau 4). O livro tem autor: resumir com palavras próprias.
 
 ## Pendências
+
+0. 13/12/2026: o site atualizou, mas o celular de quem estava com ele aberto guardava a cópia velha. A partir da versão com `versao.json` ele se atualiza sozinho; antes dela, cada um precisa fechar e abrir o site uma vez.
 
 1. O Marcos colar as regras novas no console (com `pessoas`, `mestres` e os campos novos de `rolagens` de 13/12; os e-mails dele estão só no console) e testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
 2. Conferir com o livro os números base de Corpo Amaldiçoado e Maldição (hoje zero, com aviso) e as suposições 9 a 16 de `docs/REGRAS-DO-SISTEMA.md`. O livro está no Drive dele, mas o PDF passa do limite de leitura: peça o texto das páginas 19 a 23 e 126 a 135.

@@ -581,7 +581,32 @@
       });
     });
   }
+  /* ---------- versão nova do site ----------
+     O celular guarda a cópia velha do site. O versao.json (lido sem cache) diz qual é a última:
+     se ao abrir já tem outra, recarrega sozinho uma vez; com o site aberto, mostra o aviso "Atualizar". */
+  var meta = document.querySelector('meta[name="versao"]'), novaV = '';
+  APP.versao = meta ? meta.content : '';
+  function irPara(v) {
+    try { sessionStorage.setItem('cam:foi', v); } catch (e) { }
+    APP.enviarTudo();
+    setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash); }, 500);
+  }
+  APP.conferirVersao = function (abrindo) {
+    if (!APP.versao || !g.fetch) return;
+    fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.v || String(j.v) === APP.versao) return;
+      novaV = String(j.v);
+      var foi = ''; try { foi = sessionStorage.getItem('cam:foi'); } catch (e) { }
+      if (abrindo && foi !== novaV) { irPara(novaV); return; }
+      var el = $('#nova'); if (el) el.hidden = false;
+    }).catch(function () { });
+  };
+  A.atualizar = function () { if (novaV) irPara(novaV); else location.reload(); };
+
   APP.iniciar = function () {
+    APP.conferirVersao(true);
+    setInterval(function () { APP.conferirVersao(); }, 180000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) APP.conferirVersao(); });
     var querLocal = localStorage.getItem('cam:modo') === 'local';
     if (B.configurado() && !querLocal) { fire = new B.Fire(); comecar(fire); }
     else comecar(new B.Local());

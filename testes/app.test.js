@@ -34,7 +34,7 @@ async function rodar(largura) {
   const ctx = await br.newContext({ viewport: { width: largura, height: 800 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ body: '', contentType: 'text/css' }));
   // este teste é do modo local: troca a config de verdade por uma vazia
-  await ctx.route('**/firebase-config.js', (r) => r.fulfill({ body: 'window.CAM_FIREBASE = null;', contentType: 'application/javascript' }));
+  await ctx.route(/firebase-config\.js/, (r) => r.fulfill({ body: 'window.CAM_FIREBASE = null;', contentType: 'application/javascript' }));
   const erros = [];
   const abrir = async (h) => {
     const p = await ctx.newPage();
@@ -388,6 +388,17 @@ async function rodar(largura) {
   await clicar(p, '[data-a="cel-sinal"]');
   await clicar(p, '[data-a="cel-ruido"][data-v="0"]');
   ok(await p.evaluate(() => APP.cel.embaralhar('abc', 0) === 'abc' && APP.cel.embaralhar('', 3) === ''), 'sem interferência o texto não muda');
+
+  // versão nova do site: quem está com a cópia velha recarrega sozinho uma vez e depois vê o aviso
+  const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8'), vj = JSON.parse(fs.readFileSync(path.join(raiz, 'versao.json'), 'utf8')).v;
+  const refs = [...html.matchAll(/(?:src|href)="((?:js\/|css\/|firebase-config)[^"]*)"/g)].map((x) => x[1]);
+  ok(refs.length >= 15 && refs.every((r) => r.endsWith('?v=' + vj)) && html.includes('<meta name="versao" content="' + vj + '">'), 'index.html e versao.json com a mesma versão (rode node ferramentas/versao.js)');
+  const p3 = await ctx.newPage();
+  await p3.route(/versao\.json/, (r) => r.fulfill({ body: '{"v":"nova-teste"}', contentType: 'application/json' }));
+  await p3.goto(srv.url + '#/');
+  ok(await p3.waitForSelector('#nova:not([hidden])', { timeout: 6000 }).then(() => true, () => false) && /\?v=nova-teste/.test(p3.url()), 'versão nova: recarrega uma vez e mostra o aviso de atualização');
+  await p3.close();
 
   ok(!erros.length, 'sem erro no console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   await br.close(); srv.fechar();

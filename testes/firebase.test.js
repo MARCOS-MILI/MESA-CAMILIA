@@ -216,7 +216,7 @@ function falso(R) {
   const br = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await br.newContext({ viewport: { width: 400, height: 820 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ body: '', contentType: 'text/css' }));
-  await ctx.route('**/firebase-config.js', (r) => r.fulfill({ body: 'window.CAM_FIREBASE = { apiKey: "teste", projectId: "teste" };', contentType: 'application/javascript' }));
+  await ctx.route(/firebase-config\.js/, (r) => r.fulfill({ body: 'window.CAM_FIREBASE = { apiKey: "teste", projectId: "teste" };', contentType: 'application/javascript' }));
   await ctx.route('**/gstatic.com/firebasejs/**', (r) => r.fulfill({ body: '', contentType: 'application/javascript' }));
   const erros = [];
   const abrir = async (h) => {
