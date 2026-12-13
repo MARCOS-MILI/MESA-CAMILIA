@@ -79,7 +79,7 @@
     var bts = '<div class="linha bts">' +
       '<button class="bt pri" data-a="nova" data-v="pj">+ Nova ficha</button>' +
       '<label class="bt fan arq">Importar<input type="file" accept=".json,application/json" data-arquivo="importar" hidden></label></div>';
-    var html = '<div class="inicio">';
+    var html = '<div class="inicio"><a class="guia-l" href="#/guia"><i aria-hidden="true">?</i>Como usar o site, pra jogador e mestre</a>';
     html += U.cartao('呪', APP.gm && !local ? 'Fichas da mesa' : 'Suas fichas', bts + lista(minhas, 'Nenhuma ficha ainda. Crie a sua ou importe um arquivo.'), 'principal',
       local ? '<span class="tag">local</span>' : '');
     if (outras.length) html += U.cartao('人', APP.gm ? 'Jogadores' : 'Outros personagens', lista(outras, ''));

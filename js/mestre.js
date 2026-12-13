@@ -65,7 +65,8 @@
       var fa = E.fichas[a], fb = E.fichas[b];
       return (fa.tipo === 'npc') - (fb.tipo === 'npc') || String(APP.nome(fa, a)).localeCompare(String(APP.nome(fb, b)));
     });
-    var html = '<div class="mesa"><div class="mesa-k" aria-hidden="true"><i>領</i><i>域</i><i>展</i><i>開</i></div>';
+    var html = '<div class="mesa"><div class="mesa-k" aria-hidden="true"><i>領</i><i>域</i><i>展</i><i>開</i></div>' +
+      '<a class="guia-l" href="#/guia/mestre"><i aria-hidden="true">?</i>Como usar, parte do mestre (e convite pros jogadores)</a>';
     html += iniciativa(true);
     html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
       '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');

@@ -1,0 +1,138 @@
+/* Como usar o site: guia do jogador e do mestre (#/guia/jogador e #/guia/mestre) e o convite pronto pro grupo.
+   Abre até antes de entrar. Nos textos, **assim** vira negrito. */
+(function (g) {
+  'use strict';
+  var APP = g.APP, A = APP.acoes, U = APP.ui, h = APP.h;
+
+  var JOGADOR = [
+    ['開', 'Entrar', [
+      'Abra o site no **Chrome** ou no **Safari**. Dentro do WhatsApp, Instagram ou Discord o login do Google não funciona: toque nos três pontinhos e em "Abrir no navegador".',
+      'Entre com o **Google**, ou com **usuário e senha** (bom pra quem tem controle dos pais no Google). Na primeira vez, escolha criar a conta. Guarde a senha: conta sem e-mail não tem como recuperar.',
+      '**Usar sem login** salva só no seu aparelho e o mestre não vê nada. Serve só pra testar.',
+      'Pra virar aplicativo: no Chrome, três pontinhos e "Adicionar à tela inicial". No iPhone, Compartilhar e "Adicionar à Tela de Início".'
+    ]],
+    ['体', 'Sua ficha', [
+      'Em **Fichas**, toque em **+ Nova ficha**. Se o mestre te mandou o arquivo da sua ficha, toque em **Importar** e escolha o arquivo.',
+      'Tudo salva sozinho, e o mestre vê a sua ficha ao vivo.',
+      'Pra mudar nome, espécie, grau ou atributos, use o botão **Editar ficha** no topo. **Pronto** volta pro combate.',
+      'As abas: **Combate** (o que se usa no jogo), **Ficha** (quem é, atributos, repertório), **Técnicas**, **Maestria**, **Extras** (shikigami e mecha) e **Bolsa** (equipamento).',
+      'Todo **?** explica a regra. Na Maestria, toque no nível pra ver o que ele faz.',
+      'No fim da aba Ficha, **Baixar arquivo da ficha** guarda uma cópia no celular.'
+    ]],
+    ['戦', 'No combate', [
+      '**PV, PEA e PE**: use os botões −5, −1, +1 e +5, ou toque no número pra digitar quanto.',
+      '**Usar** na técnica já tira o PEA, o PE e o PV que ela custa, e rola o dano se tiver. Se não tiver PEA, ele avisa (sempre sobra 1).',
+      '**Golpe**: escolha quanto PEA usar pra fortificar e toque no Soco ou na arma. O Flash Negro fica logo embaixo.',
+      '**Condições**: toque pra marcar e desmarcar.'
+    ]],
+    ['的', 'Atacar alguém', [
+      'No cartão **Alvo**, escolha quem você vai atacar. Aparece a **DT pra acertar**, que é a Velocidade dele.',
+      'Toque no atributo do ataque (o cartão vira "Atacar ..."). O site rola 2d10 + atributo e diz se **acertou** ou **errou**.',
+      'Golpe e técnica também saem marcados em quem você escolheu. **Ninguém** tira o alvo.',
+      'Se te acertarem, aparece no topo **Desviar** (2d10 + Agilidade) ou **Bloquear** (2d10 + Físico). Precisa tirar igual ou mais que o ataque.'
+    ]],
+    ['巡', 'Vez e rolagens', [
+      'Durante o combate, o botão do canto de baixo, à esquerda, mostra a rodada e de quem é a vez. Na sua vez ele acende e o celular vibra.',
+      'Toque nele pra ver a ordem inteira e as últimas rolagens.',
+      'Quando alguém rola, aparece um aviso no topo. Toque pra ver tudo, com o efeito da técnica.',
+      'O botão redondo de dado, à direita, rola qualquer coisa: 1d20, 3d6+2...'
+    ]],
+    ['域', 'Mapa', [
+      'Em **Mapa**, toque em **+ Peça** e coloque o seu personagem. A peça usa a foto da ficha.',
+      'Arraste a peça: ela encaixa no quadrado e mostra a distância em metros.',
+      'Arraste fora das peças pra andar pelo mapa. Pinça ou os botões + e − dão zoom.',
+      'Toque na peça pra trocar a foto, o tamanho ou tirar do mapa. Você só mexe nas suas.'
+    ]],
+    ['話', 'Celular do personagem', [
+      'O ícone de celular no topo abre o celular: o **grupo da mesa** e conversa com cada um.',
+      'Toque no microfone pra gravar um áudio e toque de novo pra mandar, se o mestre deixar.',
+      'O mestre pode cortar o sinal ou pôr interferência. A mensagem chega embaralhada e o áudio chiando: faz parte do jogo.'
+    ]]
+  ];
+
+  var MESTRE = [
+    ['師', 'Quem é mestre', [
+      'É mestre quem tem o e-mail do Google na lista das **regras do Firebase** (no console), ou quem outro mestre escolheu aqui no site.',
+      'Pra tornar mestre alguém que entra com usuário e senha: a pessoa entra no site uma vez, e você vai em **Mesa**, cartão **Quem é mestre**, **Tornar mestre**. O site dela recarrega sozinho.',
+      'O mestre ganha a aba **Mesa** e vê todas as fichas. O resto é jogador e vê só a própria ficha.'
+    ]],
+    ['帳', 'Antes da sessão', [
+      'Mande o convite lá de baixo pros jogadores.',
+      'Ficha pronta: mande o arquivo e o próprio jogador importa em **Fichas**, **Importar**. Assim a ficha fica no nome dele e ele consegue mexer.',
+      'Em **Mesa**, crie NPCs e maldições (**+ NPC**, **+ Maldição**). O NPC começa escondido dos jogadores.',
+      'Na ficha do NPC: **Visível pros jogadores** mostra a ficha, e **Esconder o nome** faz ele aparecer como "Desconhecido" (o nome real fica só com você).',
+      'Em **Mapa**, o botão **Mapa** troca o cenário (Shibuya, Shinjuku, metrô, Kyoto...) ou usa uma foto sua em **Fundo próprio**.'
+    ]],
+    ['戦', 'Combate', [
+      'Em **Mesa**, na **Iniciativa**: **Todos os jogadores** põe todo mundo, e **+ Iniciativa** no cartão de cada NPC põe ele. **Ordenar** arruma pela Velocidade.',
+      '**Próximo turno** passa a vez. Também dá pra passar pelo botão da vez, em qualquer tela, até no mapa. **Encerrar** quando a luta acabar.',
+      'Em **Fichas ao vivo** você vê e mexe no PV, PEA e PE de todo mundo.',
+      'Quando um jogador acerta um NPC seu, aparece pra você **Desviar** ou **Bloquear** no topo.',
+      'No cartão Alvo, **Outra DT** serve pra uma DT combinada, por exemplo DT 12 pra técnica.',
+      '**Rolagem secreta**: no botão de dado, marque a opção e só você vê o resultado.',
+      '**Limpar rolagens**, na Mesa, apaga a lista pra todo mundo.'
+    ]],
+    ['域', 'Mapa', [
+      'Você mexe em qualquer peça. Jogador só mexe nas dele.',
+      'Toque na peça e em **Esconder**: só você vê. Bom pra emboscada. **Mostrar** revela.',
+      '**+ Peça** também põe peça avulsa com foto: carro, porta, maldição sem ficha.'
+    ]],
+    ['話', 'Celular', [
+      'Crie contatos (Diretor, Número desconhecido, Mãe) e fale como eles.',
+      'No controle da linha: **cortar a linha de todo mundo**, cortar só um jogador, **interferência** de 0 a 3 e deixar ou não mandar áudio.',
+      '**Grampo**: você lê as conversas dos jogadores entre eles.'
+    ]],
+    ['解', 'Regras da mesa', [
+      'Toque em qualquer **?** e em **Completar** pra escrever a regra do jeito da mesa. O texto aparece pra todos no lugar do resumo.',
+      'Técnica com custo combinado: na aba Técnicas tem **PEA combinado com o mestre**, **PV que perde ao usar** e a troca de PV por PEA.',
+      '**Anotações do mestre**, no fim da Mesa, só você vê.'
+    ]]
+  ];
+
+  function endereco() { return location.origin + location.pathname; }
+  APP.convite = function () {
+    return 'Mesa Camellia: ficha, mapa e celular da nossa mesa de Jujutsu.\n' +
+      '1. Abra no Chrome ou no Safari: ' + endereco() + '\n' +
+      '2. Entre com o Google, ou com usuário e senha (crie a conta na primeira vez e guarde a senha).\n' +
+      '3. Em Fichas, crie a sua ficha, ou toque em Importar e escolha o arquivo que eu te mandar.\n' +
+      '4. Tudo salva sozinho. Lá dentro, "Como usar o site" explica o resto.';
+  };
+
+  function forte(s) { return h(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+  function secao(s, i) {
+    return U.cartao(s[0], h(s[1]), '<ol class="passos">' + s[2].map(function (p, j) { return '<li data-key="p' + i + '-' + j + '">' + forte(p) + '</li>'; }).join('') + '</ol>', 'guia-s');
+  }
+
+  APP.telas.guia = function (r) {
+    var quem = r.aba === 'mestre' || r.aba === 'jogador' ? r.aba : (APP.gm && APP.banco && APP.banco.tipo !== 'local' ? 'mestre' : 'jogador');
+    var lista = quem === 'mestre' ? MESTRE : JOGADOR, logado = APP.estado.modo === 'ok';
+    var html = '<div class="guia">' +
+      '<h1 class="guia-t">Como usar o site</h1>' +
+      '<p class="guia-i">A Mesa Camellia junta a ficha automática do Camellia RPG, o mapa da mesa e o celular dos personagens. Tudo salva sozinho e o mestre acompanha ao vivo.</p>' +
+      '<div class="seg guia-seg" role="tablist">' +
+      '<a class="' + (quem === 'jogador' ? 'on' : '') + '" role="tab" href="#/guia/jogador">Jogador</a>' +
+      '<a class="' + (quem === 'mestre' ? 'on' : '') + '" role="tab" href="#/guia/mestre">Mestre</a></div>' +
+      lista.map(secao).join('');
+    if (quem === 'mestre') {
+      html += U.cartao('誓', 'Convite pros jogadores', '<p class="nota">Mensagem pronta pra mandar no grupo.</p>' +
+        '<textarea class="in convite" id="convite" rows="9" readonly>' + h(APP.convite()) + '</textarea>' +
+        '<div class="linha bts"><button class="bt pri" data-a="convite-copiar">Copiar</button>' +
+        '<a class="bt fan" href="https://wa.me/?text=' + encodeURIComponent(APP.convite()) + '" target="_blank" rel="noopener">Mandar no WhatsApp</a></div>');
+    } else html += '<p class="nota centro"><a class="bt link" href="#/guia/mestre">É o mestre? Veja a parte do mestre</a></p>';
+    html += '<p class="centro"><a class="bt fan" href="#/">' + (logado ? 'Voltar pras fichas' : 'Voltar pra entrada') + '</a></p>';
+    return html + '</div>';
+  };
+
+  A['convite-copiar'] = function () {
+    var t = APP.convite();
+    var feito = function () { APP.toast('Convite copiado. É só colar no grupo.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(feito, copiarVelho);
+    else copiarVelho();
+    function copiarVelho() {
+      var el = APP.$('#convite'); if (!el) return;
+      el.removeAttribute('readonly'); el.select(); el.setSelectionRange(0, t.length);
+      try { document.execCommand('copy'); feito(); } catch (e) { APP.toast('Segure no texto e escolha Copiar.'); }
+      el.setAttribute('readonly', '');
+    }
+  };
+})(window);

@@ -56,6 +56,17 @@ async function rodar(largura) {
   ok(/Suas fichas/.test(await txt('#tela')), 'abre direto no modo local quando o Firebase não está configurado');
   await larguraOk('início');
 
+  // como usar
+  await clicar(p, '.inicio .guia-l'); await p.waitForSelector('.guia');
+  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 7, 'como usar abre na parte do jogador');
+  await larguraOk('como usar (jogador)');
+  await clicar(p, '.guia-seg a[href$="/mestre"]');
+  ok(/Quem é mestre/.test(await txt('#tela')) && (await p.inputValue('#convite')).includes(srv.url), 'parte do mestre tem o convite com o endereço do site');
+  await clicar(p, '[data-a="convite-copiar"]');
+  ok(/copiado|Copiar/.test(await txt('#toast')), 'botão copia o convite');
+  await larguraOk('como usar (mestre)');
+  await clicar(p, '.guia a[href="#/"]'); await p.waitForSelector('.inicio');
+
   // importar
   await p.setInputFiles('input[data-arquivo="importar"]', { name: 'ficha.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(FICHA)) });
   await p.waitForSelector('.folha.aberta .avisos');

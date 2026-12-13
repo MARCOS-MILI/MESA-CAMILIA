@@ -829,3 +829,26 @@ body[data-tela="cel"] .tela { padding-bottom: 14px; }
 .ini-t small { margin-left: 6px; color: var(--violeta); font-size: .75rem; }
 body[data-tela="cel"] .vez-l { display: none; }
 @media (prefers-reduced-motion: reduce) { .pop { transition: none; } }
+
+/* ---------- como usar ---------- */
+.guia-l {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 4px 0 10px; padding: 6px 12px; border-radius: 6px;
+  border: 1px dashed var(--linha2); color: var(--texto2); text-decoration: none; font-size: .92rem;
+}
+.guia-l i { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font: 700 .9rem/1 var(--f-tit); font-style: normal; color: #fff; background: var(--energia); }
+.entrada .guia-l { justify-content: center; margin-top: 14px; }
+.guia { padding-top: 6px; }
+.guia-t { margin: 8px 0 6px; font: 700 1.7rem/1.1 var(--f-tit); text-transform: uppercase; letter-spacing: .04em; }
+.guia-i { color: var(--texto2); margin: 0 0 12px; }
+.guia-seg { grid-template-columns: 1fr 1fr; margin-bottom: 12px; position: sticky; top: calc(var(--topo) + 6px); z-index: 5; }
+.guia-seg a { min-height: 46px; display: grid; place-items: center; background: #0d0d16; color: var(--texto2); text-decoration: none; font: 700 .9rem/1 var(--f-tit); text-transform: uppercase; letter-spacing: .08em; }
+.guia-seg a:first-child { border-right: 1px solid var(--linha2); }
+.guia-seg a.on { background: var(--energia); color: #fff; }
+.passos { margin: 0; padding: 0 0 0 4px; list-style: none; counter-reset: ps; display: grid; gap: 10px; }
+.passos li { counter-increment: ps; position: relative; padding-left: 34px; line-height: 1.45; color: var(--texto2); }
+.passos li::before {
+  content: counter(ps); position: absolute; left: 0; top: 0; width: 24px; height: 24px; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--linha2); font: 700 .78rem/1 var(--f-tit); color: var(--texto);
+}
+.passos b { color: var(--texto); font-weight: 600; }
+.convite { width: 100%; font-size: .88rem; line-height: 1.4; resize: vertical; }

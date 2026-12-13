@@ -67,6 +67,7 @@
     if (p[0] === 'f' && p[1]) return { tela: 'ficha', id: p[1], aba: p[2] || 'combate' };
     if (p[0] === 'mesa') return { tela: 'mesa' };
     if (p[0] === 'mapa') return { tela: 'mapa' };
+    if (p[0] === 'guia') return { tela: 'guia', aba: p[1] || '' };
     if (p[0] === 'cel') return { tela: 'cel', c: p.slice(1).map(decodeURIComponent).join('/') };
     return { tela: 'inicio' };
   };
@@ -142,6 +143,7 @@
   APP.desenhar = function () {
     var E = APP.estado, r = APP.rota(), tela;
     if (E.modo === 'carregando') tela = APP.telas.carregando();
+    else if (r.tela === 'guia' && APP.telas.guia) tela = APP.telas.guia(r);
     else if (E.modo === 'entrada' || E.modo === 'erro') tela = APP.telas.entrada();
     else if (r.tela === 'ficha') tela = E.fichas[r.id] ? APP.telas.ficha(r.id, r.aba) : (E.carregou ? APP.telas.sumiu() : APP.telas.carregando());
     else if (r.tela === 'mesa' && APP.gm && APP.telas.mesa) tela = APP.telas.mesa();
@@ -202,6 +204,7 @@
         : '<p class="nota">O login online ainda não foi ligado neste site. Dá pra usar sem login enquanto isso.</p>') +
       '<button class="bt fan grande" data-a="entrar-local">Usar sem login (só neste aparelho)</button>' +
       '<p class="nota mini">Dentro do Discord ou do Instagram o login do Google não funciona. Abra no Chrome ou no Safari, ou use usuário e senha.</p>' +
+      '<a class="guia-l" href="#/guia"><i aria-hidden="true">?</i>Como funciona o site</a>' +
       '</section>';
   };
 

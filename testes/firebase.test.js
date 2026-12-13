@@ -239,6 +239,9 @@ function falso(R) {
   // entrada
   const m = await abrir();
   ok(await m.isVisible('[data-a="entrar-google"]'), 'com Firebase configurado, mostra o botão do Google');
+  await m.click('.entrada .guia-l'); await m.waitForSelector('.guia');
+  ok(/Entrar/.test(await m.textContent('.guia')), 'como usar abre antes de entrar');
+  await m.click('.guia a[href="#/"]'); await m.waitForSelector('.entrada');
   await entrar(m, MESTRE, 'Mestre Lucas');
   ok(await m.isVisible('.nav a[href="#/mesa"]'), 'mestre ganha a aba Mesa');
 
