@@ -43,6 +43,7 @@
       'Arraste a peça: ela encaixa no quadrado e mostra a distância em metros. Os outros já veem ela andando.',
       'Não dá pra pôr duas peças no mesmo quadrado: soltou em cima de alguém, ela cai no lugar livre do lado. Se duas ficarem juntas, aparecem lado a lado, e tocando no meio você pega a sua.',
       'Arraste fora das peças pra andar pelo mapa. Pinça ou os botões + e − dão zoom.',
+      'No computador: arraste com o mouse, a rodinha dá zoom, as teclas **+**, **−** e **0** aproximam, afastam e centralizam, as setas andam e **Esc** fecha o painel.',
       'Toque na sua peça pra trocar a foto, o tamanho ou tirar do mapa. Você só mexe nas suas.',
       'Toque na peça de outro pra agir nele: atacar, dar dano ou usar técnica. Sai um rastro de você até ele.',
       'Em combate, a iniciativa aparece no canto de cima do mapa. Toque pra ver a ordem; tocar num nome leva até a peça.',

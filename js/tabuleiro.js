@@ -316,9 +316,9 @@
       '<button class="bt mini pri" data-a="tab-pecas">+ Peça</button>' +
       (APP.gm ? '<button class="bt mini" data-a="tab-moldes">Mapas</button><button class="bt mini' + (APP.nevoaModo ? ' on' : '') + '" data-a="nevoa-modo" aria-pressed="' + !!APP.nevoaModo + '">Névoa</button>' : '') +
       '<span class="tab-nome">' + h(m.nome) + '</span>' +
-      '<button class="bt mini tab-z" data-a="tab-zoom" data-v="-1" aria-label="Afastar">−</button>' +
-      '<button class="bt mini tab-z" data-a="tab-zoom" data-v="1" aria-label="Aproximar">+</button>' +
-      '<button class="bt mini tab-z" data-a="tab-centro" aria-label="Centralizar"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg></button></div>';
+      '<button class="bt mini tab-z" data-a="tab-zoom" data-v="-1" aria-label="Afastar" title="Afastar (tecla −)">−</button>' +
+      '<button class="bt mini tab-z" data-a="tab-zoom" data-v="1" aria-label="Aproximar" title="Aproximar (tecla +)">+</button>' +
+      '<button class="bt mini tab-z" data-a="tab-centro" aria-label="Centralizar" title="Centralizar (tecla 0)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg></button></div>';
   }
   function painel(t) {
     if (!t) return '';
@@ -796,4 +796,23 @@
   APP.aoFichas = sincronizar;
   APP.aoTokens = sincronizar;
   window.addEventListener('resize', function () { if (APP.rota().tela === 'mapa') APP.render(); });
+  /* no computador: + e − dão zoom, 0 centraliza, setas andam pelo mapa, Esc fecha o painel ou a névoa */
+  document.addEventListener('keydown', function (e) {
+    if (APP.rota().tela !== 'mapa' || !APP.vista || APP.estado.folha || e.ctrlKey || e.metaKey || e.altKey) return;
+    var el = document.activeElement, k = e.key, v = APP.vista, d = 90;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (k === '+' || k === '=') A['tab-zoom'](1);
+    else if (k === '-' || k === '_') A['tab-zoom'](-1);
+    else if (k === '0') A['tab-centro']();
+    else if (/^Arrow/.test(k)) {
+      APP.vista = { x: v.x + (k === 'ArrowLeft' ? d : k === 'ArrowRight' ? -d : 0), y: v.y + (k === 'ArrowUp' ? d : k === 'ArrowDown' ? -d : 0), z: v.z };
+      aplicarVista(true);
+    } else if (k === 'Escape') {
+      if (APP.estado.palco && !APP.estado.palco.meu) A['palco-fechar']();
+      else if (APP.nevoaModo) A['nevoa-modo']();
+      else if (APP.sel) A['tab-sel-x']();
+      else return;
+    } else return;
+    e.preventDefault();
+  });
 })(window);

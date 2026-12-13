@@ -17,6 +17,7 @@ Repositório: `MARCOS-MILI/MESA-CAMILIA` (o Marcos criou em 09/12/2026; o app do
 9. 13/12/2026: só pode atacar quem está no mapa; no mapa, os dados aparecem grandes no meio da tela ("tal pessoa atacou tal pessoa e deu tal resultado") com efeito pelo tipo da habilidade; e tocar na peça do NPC abre as opções do que fazer nele (feito: `js/combate.js` e painel da peça em `js/tabuleiro.js`).
 10. 13/12/2026: iniciativa no canto do próprio mapa; vários mapas guardados que o mestre prepara antes (cada um com fundo, peças, objetos e névoa, sem reiniciar ao trocar); mapa grande da Escola Jujutsu de Tóquio; névoa pintada pelo mestre (jogador vê preto); objetos do mestre por cima do mapa (corpo, sangue, itens). Feito: `js/tabuleiro.js`, `js/objetos.js`, `js/moldes.js` e `APP.iniMapaHtml` no `combate.js`.
 11. 13/12/2026: uma peça não pode ficar em cima da outra (o jogador não conseguia pegar a de baixo); se ficarem juntas, mostrar as duas; e o mapa mais leve e rápido de atualizar. Feito: soltar cai no quadrado livre mais perto, peças juntas aparecem lado a lado, o toque pega a peça da pessoa, o molde vira bitmap, a vista anda no `requestAnimationFrame` e os outros veem a peça andando durante o arrasto.
+12. 13/12/2026: jogador que entra pelo computador: o site tem que se adaptar ao celular e ao computador. Feito (só CSS, mais atalhos no mapa): de 1100 px pra cima as abas da ficha e o Como usar ficam em duas colunas, Fichas e Mesa ganham as rolagens paradas do lado direito (`.rol-c`), a folha de baixo vira janela flutuante (900 px pra cima), o painel da peça e o da névoa ficam à direita do mapa (1000 px pra cima), efeito ao passar o mouse e contorno de foco no teclado. No mapa: + e − zoom, 0 centraliza, setas andam, Esc fecha.
 
 ## Como falar com ele
 
@@ -88,13 +89,15 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 
 ## Visual
 
+Celular primeiro: abaixo de 760 px é o layout do celular (testado em 360 e 400). No computador, ver o item 12 acima; o fim do `estilo.css` tem o bloco "Computador".
+
 Escuro quase preto, energia em azul e violeta, selos vermelhos com kanji (呪, 術, 領域展開), títulos com pincelada em SVG, Flash Negro em preto com faíscas vermelhas. Só arte própria em CSS e SVG, nada oficial do anime. Fontes: Oswald e Yuji Boku (só os kanji usados, pelo parâmetro `text=` no `index.html`; se usar kanji novo, atualize a lista). Animação só em `transform` e `opacity`, desligada com `prefers-reduced-motion`. Botões de combate com 44 px ou mais.
 
 ## Testes
 
 ```
 node testes/regras.test.js     # contas (27 testes, com a falha crítica no 2 natural)
-node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa, celular, PV automático, explicações, vez, alvo, DT, reação, como usar, versão nova, peças lado a lado, iniciativa no mapa, mapas salvos, objetos e névoa (308 checagens)
+node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa, celular, PV automático, explicações, vez, alvo, DT, reação, como usar, versão nova, peças lado a lado, iniciativa no mapa, mapas salvos, objetos e névoa, e uma rodada no computador a 1366 px (320 checagens)
 node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular, áudio, mestre escolhido no site, aviso de rolagem e reação entre aparelhos, névoa, mapa guardado que só o mestre lê e peça andando ao vivo (112)
 ```
 Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`) e trocam o `firebase-config.js` (rota por regex, por causa do `?v=`) (o `app.test.js` por uma config vazia, pra ficar no modo local; o `firebase.test.js` por uma falsa). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.

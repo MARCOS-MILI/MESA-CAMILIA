@@ -517,8 +517,53 @@ async function rodar(largura) {
   await br.close(); srv.fechar();
 }
 
+/* computador: duas colunas, rolagens paradas do lado, painel do mapa à direita, teclado e folha flutuante */
+async function computador() {
+  console.log('\n--- computador 1366 px ---');
+  const srv = await subir();
+  const br = await chromium.launch();
+  const ctx = await br.newContext({ viewport: { width: 1366, height: 768 } });
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+  await ctx.route(/firebase-config\.js/, (r) => r.fulfill({ body: 'window.CAM_FIREBASE = null;', contentType: 'application/javascript' }));
+  const erros = [];
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => erros.push(e.message));
+  await p.goto(srv.url); await p.waitForSelector('.inicio');
+  const semLado = async (nome) => ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), nome + ': sem rolagem pro lado');
+  ok(await p.evaluate(() => { const r = document.querySelector('.rol-c'), b = r.getBoundingClientRect(); return getComputedStyle(r).position === 'fixed' && b.left > innerWidth / 2 && b.left > document.querySelector('.inicio > .cartao').getBoundingClientRect().right; }), 'rolagens ficam paradas do lado direito');
+  await semLado('Fichas');
+  await p.setInputFiles('input[data-arquivo="importar"]', { name: 'f.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(FICHA)) });
+  await p.waitForSelector('.folha.aberta .bt.pri'); await clicar(p, '.folha .bt.pri');
+  await p.waitForSelector('.ficha');
+  const fid = await p.evaluate(() => Object.keys(APP.estado.fichas)[0]);
+  await p.goto(srv.url + '#/f/' + fid + '/combate'); await p.waitForSelector('.aba-corpo .status'); await quadro(p);
+  ok(await p.evaluate(() => { const c = [...document.querySelectorAll('.aba-corpo > .cartao')].map((e) => e.getBoundingClientRect()); return getComputedStyle(document.querySelector('.aba-corpo')).columnCount === '2' && c.some((r) => r.left > c[0].right); }), 'ficha em duas colunas');
+  await semLado('Ficha');
+  await p.goto(srv.url + '#/mesa'); await p.waitForSelector('.mesa'); await quadro(p);
+  await semLado('Mesa');
+  await p.evaluate((f) => APP.banco.criarToken({ dono: APP.estado.user.uid, ficha: f, nome: 'X', foto: '', tipo: 'pj', x: 10, y: 8, tam: 1, oculto: false, em: 1 }), fid);
+  await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tk'); await quadro(p);
+  await clicar(p, '.tk');
+  ok(await p.evaluate(() => document.querySelector('.tab-sel').getBoundingClientRect().left > innerWidth / 2), 'painel da peça fica do lado direito');
+  const z0 = await p.evaluate(() => APP.vista.z);
+  await p.keyboard.press('+'); await quadro(p);
+  ok(await p.evaluate(() => APP.vista.z) > z0, 'tecla + aproxima o mapa');
+  const x0 = await p.evaluate(() => APP.vista.x);
+  await p.keyboard.press('ArrowLeft'); await quadro(p);
+  ok(await p.evaluate(() => APP.vista.x) > x0, 'setas andam pelo mapa');
+  await p.keyboard.press('Escape'); await quadro(p);
+  ok(!(await p.isVisible('.tab-sel')), 'Esc fecha o painel da peça');
+  await clicar(p, '#flutua'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => { const b = document.querySelector('.folha-corpo').getBoundingClientRect(); return b.bottom < innerHeight - 10 && b.width <= 560; }), 'folha vira janela flutuante');
+  await p.keyboard.press('Escape'); await quadro(p);
+  ok(!(await p.isVisible('.folha-corpo')), 'Esc fecha a folha');
+  ok(!erros.length, 'computador sem erro no console' + (erros.length ? ': ' + erros.join(' | ') : ''));
+  await br.close(); srv.fechar();
+}
+
 (async () => {
   for (const w of [360, 400]) await rodar(w);
+  await computador();
   console.log('\n' + certos + ' certos, ' + errados + ' errados');
   process.exit(errados ? 1 : 0);
 })().catch((e) => { console.log('EXCEÇÃO', e); process.exit(2); });

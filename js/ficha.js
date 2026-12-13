@@ -88,7 +88,7 @@
     if (outras.length) html += U.cartao('人', APP.gm ? 'Jogadores' : 'Outros personagens', lista(outras, ''));
     if (npcs.length || APP.gm) html += U.cartao('鬼', 'NPCs e maldições', (APP.gm ? '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>' : '') + lista(npcs, 'Nenhum NPC.'));
     if (E.combate && E.combate.ordem && E.combate.ordem.length && APP.telas.iniciativaLeitura) html += APP.telas.iniciativaLeitura();
-    html += U.cartao('賽', 'Rolagens da mesa', APP.feed(E.rolagens, 15));
+    html += U.cartao('賽', 'Rolagens da mesa', APP.feed(E.rolagens, 15), 'rol-c');
     if (local && g.BANCO.configurado()) html += '<p class="nota centro"><button class="bt link" data-a="usar-google">Entrar com o Google pra jogar com a mesa</button></p>';
     return html + '</div>';
   };

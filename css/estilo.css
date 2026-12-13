@@ -1055,3 +1055,58 @@ body[data-tela="mapa"] .vez-l { display: none; }
 .tk.junto.sel .tk-n { display: block; }
 .tk.junto .tk-f { box-shadow: 0 0 0 4px var(--anel), 0 6px 14px rgba(0, 0, 0, .75); }
 .tk.junto.sel .tk-f { box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--anel), 0 0 26px var(--anel); }
+
+/* =====================================================================
+   Computador: mouse (efeito ao passar), teclado (foco) e tela larga
+   ===================================================================== */
+@media (hover: hover) and (pointer: fine) {
+  .bt { transition: transform .1s ease, opacity .15s, border-color .15s, background-color .15s, filter .15s; }
+  .bt:not(.pri):not(.flash):not(.link):not(:disabled):hover { border-color: var(--violeta); background-color: #211f36; }
+  .bt.pri:not(:disabled):hover, .bt.flash:hover { filter: brightness(1.15); }
+  .bt.perigo:not(:disabled):hover { border-color: var(--vermelho); background-color: rgba(255, 42, 69, .12); }
+  .bt.link:hover { color: #c8d6ff; }
+  .nav-i:hover { color: var(--texto); background: rgba(148, 97, 255, .08); }
+  .aba:hover { color: var(--texto); }
+  .fc:hover, .pc:hover, .cena-v:hover, .molde:hover, .obj-b:hover { border-color: var(--linha2); filter: brightness(1.12); }
+  .flutua:hover, .vez-b:hover, .tab-ini-b:hover { filter: brightness(1.15); }
+  .tab { cursor: grab; }
+  .tab:active { cursor: grabbing; }
+  .tk:not(.meu) { cursor: pointer; }
+  .tab.pintando { cursor: crosshair; }
+}
+.bt:focus-visible, .nav-i:focus-visible, .aba:focus-visible, .fc:focus-visible, .flutua:focus-visible, .vez-b:focus-visible, a:focus-visible, summary:focus-visible {
+  outline: 2px solid #9fb8ff; outline-offset: 2px;
+}
+
+/* folha de baixo vira janela flutuante quando a tela é grande */
+@media (min-width: 900px) and (min-height: 560px) {
+  .folha-corpo { bottom: 24px; max-height: calc(100vh - 110px); border: 1px solid var(--linha2); border-top: 2px solid var(--violeta); border-radius: 14px; padding-bottom: 20px; }
+}
+
+/* mapa: painel da peça e da névoa do lado direito, longe da iniciativa */
+@media (min-width: 1000px) {
+  .tab-sel, .tab-nv { left: auto; right: 12px; top: 64px; bottom: auto; width: 390px; max-width: none; max-height: calc(100% - 160px); overflow: auto; }
+  .tab-ini { max-width: 300px; }
+}
+
+/* tela larga: cartões em duas colunas (fichas, ficha, mesa, como usar) */
+@media (min-width: 1100px) {
+  .tela { max-width: 1240px; padding: 18px 28px 110px; }
+  .guia, .aba-corpo { column-count: 2; column-gap: 18px; }
+  .guia > *, .aba-corpo > * { break-inside: avoid; }
+  .guia > .cartao, .aba-corpo > .cartao { margin: 0 0 16px; }
+  .guia > :not(.cartao), .aba-corpo > :not(.cartao) { column-span: all; }
+  /* Fichas e Mesa: as rolagens ficam paradas do lado direito */
+  .inicio, .mesa { padding-right: 400px; }
+  .inicio > .rol-c, .mesa > .rol-c {
+    position: fixed; z-index: 5; top: calc(var(--topo) + 18px); right: max(28px, calc(50% - 592px)); width: 380px; margin: 0;
+    max-height: calc(100vh - var(--topo) - 130px); overflow: auto; overscroll-behavior: contain;
+  }
+  .inicio > .cartao:first-of-type, .mesa > .ini-c { margin-top: 0; }
+  .mesa-k { display: none; }
+  .abas { margin-bottom: 16px; }
+  .ficha-topo { padding-left: 4px; }
+  .mcs { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .vez-b { left: 20px; bottom: 24px; }
+  .flutua { right: 24px; bottom: 24px; }
+}
