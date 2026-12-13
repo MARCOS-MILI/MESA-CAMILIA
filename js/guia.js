@@ -26,22 +26,24 @@
       '**Condições**: toque pra marcar e desmarcar.'
     ]],
     ['的', 'Atacar alguém', [
-      'No cartão **Alvo**, escolha quem você vai atacar. Aparece a **DT pra acertar**, que é a Velocidade dele.',
-      'Toque no atributo do ataque (o cartão vira "Atacar ..."). O site rola 2d10 + atributo e diz se **acertou** ou **errou**.',
-      'Golpe e técnica também saem marcados em quem você escolheu. **Ninguém** tira o alvo.',
-      'Se te acertarem, aparece no topo **Desviar** (2d10 + Agilidade) ou **Bloquear** (2d10 + Físico). Precisa tirar igual ou mais que o ataque.'
+      'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na peça** de quem você quer atacar.',
+      'Aparece a **DT pra acertar** (a Velocidade dele) e três abas: **Ataque** (2d10 + atributo, diz se **acertou** ou **errou**), **Dano** (soco, arma, Flash Negro) e **Técnica**.',
+      'Acertou? O painel já pula pro Dano. A rolagem aparece **grande no meio do mapa** pra todo mundo, com efeito pelo tipo da habilidade.',
+      'Na ficha também dá: no cartão **Alvo**, escolha quem (só aparece quem está no mapa). **Ninguém** tira o alvo.',
+      'Se te acertarem, aparece **Desviar** (2d10 + Agilidade) ou **Bloquear** (2d10 + Físico). Precisa tirar igual ou mais que o ataque.'
     ]],
     ['巡', 'Vez e rolagens', [
       'Durante o combate, o botão do canto de baixo, à esquerda, mostra a rodada e de quem é a vez. Na sua vez ele acende e o celular vibra.',
       'Toque nele pra ver a ordem inteira e as últimas rolagens.',
-      'Quando alguém rola, aparece um aviso no topo. Toque pra ver tudo, com o efeito da técnica.',
+      'Quando alguém rola, aparece um aviso no topo. Toque pra ver tudo, com o efeito da técnica. No mapa, a rolagem aparece grande no meio da tela.',
       'O botão redondo de dado, à direita, rola qualquer coisa: 1d20, 3d6+2...'
     ]],
     ['域', 'Mapa', [
       'Em **Mapa**, toque em **+ Peça** e coloque o seu personagem. A peça usa a foto da ficha.',
       'Arraste a peça: ela encaixa no quadrado e mostra a distância em metros.',
       'Arraste fora das peças pra andar pelo mapa. Pinça ou os botões + e − dão zoom.',
-      'Toque na peça pra trocar a foto, o tamanho ou tirar do mapa. Você só mexe nas suas.'
+      'Toque na sua peça pra trocar a foto, o tamanho ou tirar do mapa. Você só mexe nas suas.',
+      'Toque na peça de outro pra agir nele: atacar, dar dano ou usar técnica. Sai um rastro de você até ele.'
     ]],
     ['話', 'Celular do personagem', [
       'O ícone de celular no topo abre o celular: o **grupo da mesa** e conversa com cada um.',
@@ -67,7 +69,8 @@
       'Em **Mesa**, na **Iniciativa**: **Todos os jogadores** põe todo mundo, e **+ Iniciativa** no cartão de cada NPC põe ele. **Ordenar** arruma pela Velocidade.',
       '**Próximo turno** passa a vez. Também dá pra passar pelo botão da vez, em qualquer tela, até no mapa. **Encerrar** quando a luta acabar.',
       'Em **Fichas ao vivo** você vê e mexe no PV, PEA e PE de todo mundo.',
-      'Quando um jogador acerta um NPC seu, aparece pra você **Desviar** ou **Bloquear** no topo.',
+      'Quando um jogador acerta um NPC seu, aparece pra você **Desviar** ou **Bloquear** (no topo, ou grande no meio se estiver no mapa).',
+      'Pra atacar com um NPC, toque no alvo no **mapa**: em **Quem age** escolha o NPC. Na vez de um NPC ele já vem escolhido.',
       'No cartão Alvo, **Outra DT** serve pra uma DT combinada, por exemplo DT 12 pra técnica.',
       '**Rolagem secreta**: no botão de dado, marque a opção e só você vê o resultado.',
       '**Limpar rolagens**, na Mesa, apaga a lista pra todo mundo.'
@@ -75,7 +78,9 @@
     ['域', 'Mapa', [
       'Você mexe em qualquer peça. Jogador só mexe nas dele.',
       'Toque na peça e em **Esconder**: só você vê. Bom pra emboscada. **Mostrar** revela.',
-      '**+ Peça** também põe peça avulsa com foto: carro, porta, maldição sem ficha.'
+      '**+ Peça** também põe peça avulsa com foto: carro, porta, maldição sem ficha.',
+      'Só quem tem peça no mapa pode ser alvo. Peça escondida não aparece pros jogadores, então eles não conseguem atacar ela.',
+      'O efeito da rolagem sai do nome e da descrição da técnica (correntes, espinhos, sangue, fogo...). Dá pra escolher na técnica, em **Efeito no mapa**.'
     ]],
     ['話', 'Celular', [
       'Crie contatos (Diretor, Número desconhecido, Mãe) e fale como eles.',

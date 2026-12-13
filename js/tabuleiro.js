@@ -79,10 +79,28 @@
     var nome = nomeDe(t), foto = APP.img(t.foto), p = lugar(id, t, m), barra = '';
     if (c && !c.semPV) barra = '<i class="tk-pv"><i style="transform:scaleX(' + (c.pv > 0 ? clamp(c.atual.pv / c.pv, 0, 1) : 0).toFixed(3) + ')"></i></i>';
     var cls = 'tk tk-' + (t.tipo === 'npc' || t.tipo === 'pj' ? t.tipo : 'peca') + (APP.sel === id ? ' sel' : '') + (t.oculto ? ' oculto' : '') +
-      (podeMover(t) ? ' meu' : '') + (APP.arrasto && APP.arrasto.id === id ? ' arr' : '') + (c && !c.semPV && c.atual.pv <= 0 ? ' caido' : '');
+      (podeMover(t) ? ' meu' : '') + (APP.arrasto && APP.arrasto.id === id ? ' arr' : '') + (c && !c.semPV && c.atual.pv <= 0 ? ' caido' : '') + (levou(id) ? ' levou' : '');
     return '<div class="' + cls + '" data-tk="' + h(id) + '" data-key="tk' + h(id) + '" style="width:' + lado + 'px;height:' + lado + 'px;transform:translate3d(' + p.x + 'px,' + p.y + 'px,0)">' +
       '<div class="tk-f">' + (foto ? '<img src="' + foto + '" alt="" draggable="false">' : '<span>' + h(nome.trim().charAt(0).toUpperCase() || '?') + '</span>') + '</div>' +
       barra + '<b class="tk-n">' + h(nome) + '</b></div>';
+  }
+  /* efeito de uma rolagem no mapa (combate.js põe em APP.estado.fxMapa): rastro de quem fez até quem levou e a explosão no alvo */
+  function levou(id) { return (APP.estado.fxMapa || []).some(function (x) { return x.para === id && x.ok && x.de !== id; }); }
+  function centro(id, m) {
+    var t = APP.estado.tokens[id]; if (!t) return null;
+    var p = lugar(id, t, m), r = tam(t) * C / 2;
+    return { x: p.x + r, y: p.y + r };
+  }
+  function fxMapa(m) {
+    return (APP.estado.fxMapa || []).map(function (x) {
+      var a = x.de && centro(x.de, m), b = x.para && centro(x.para, m), s = '', c = b || a;
+      if (a && b && x.de !== x.para) {
+        var dx = b.x - a.x, dy = b.y - a.y;
+        s += '<i class="fxm-rastro" style="width:' + Math.round(Math.sqrt(dx * dx + dy * dy)) + 'px;transform:translate3d(' + a.x + 'px,' + a.y + 'px,0) rotate(' + (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1) + 'deg)"></i>';
+      }
+      if (c) s += '<div class="fxm-alvo' + (x.ok ? '' : ' errou') + '" style="transform:translate3d(' + c.x + 'px,' + c.y + 'px,0)"><i class="fxm-anel"></i><div class="pl-fx">' + APP.fxPart(10) + '</div></div>';
+      return '<div class="fxm t-' + h(x.tema) + '" data-key="fx' + h(x.k) + '">' + s + '</div>';
+    }).join('');
   }
   function encaixe(a, m) {
     var t = APP.estado.tokens[a.id], n = t ? tam(t) : 1;
@@ -116,7 +134,8 @@
       '<img class="tab-fundo" src="' + m.url + '" alt="" draggable="false" width="' + W + '" height="' + H + '">' +
       (m.grade ? '<div class="tab-grade"></div>' : '') +
       '<div class="tab-r">' + regua(m) + '</div>' +
-      lista().map(function (o) { return peca(o.id, o.t, m); }).join('') + '</div>' +
+      lista().map(function (o) { return peca(o.id, o.t, m); }).join('') +
+      '<div class="tab-fx">' + fxMapa(m) + '</div></div>' +
       barra(m) + painel(APP.sel && APP.estado.tokens[APP.sel]) + '</div>';
   };
   function barra(m) {
@@ -140,19 +159,19 @@
         '<button class="bt mini" data-a="st" data-v="' + r0 + '" data-n="1" aria-label="' + r0.toUpperCase() + ' mais 1">+</button></div>' +
         '<p class="tp-resto">' + resto.map(function (r) { return '<span class="mc-r ' + r + '">' + r.toUpperCase() + '</span> ' + c.atual[r] + '/' + c[r]; }).join(' · ') + '</p>';
     }
-    var foto = APP.img(t.foto);
-    return '<div class="tab-sel tab-ui" data-key="tsel' + h(id) + '" role="region" aria-label="Peça selecionada">' +
+    var foto = APP.img(t.foto), agir = APP.agirHtml ? APP.agirHtml(id, t) : '';
+    return '<div class="tab-sel tab-ui' + (agir ? ' com-agir' : '') + '" data-key="tsel' + h(id) + '" role="region" aria-label="Peça selecionada">' +
       '<div class="tp-cab"><div class="tp-f">' + (foto ? '<img src="' + foto + '" alt="">' : '<span>' + h(nomeDe(t).charAt(0).toUpperCase()) + '</span>') + '</div>' +
       '<b>' + h(nomeDe(t)) + '</b>' + (t.oculto ? '<span class="tag">escondida</span>' : '') +
       '<button class="tp-x" data-a="tab-sel-x" aria-label="Fechar">×</button></div>' +
-      (st ? '<div class="tp-sts" data-f="' + h(t.ficha) + '">' + st + '</div>' : '') +
+      (st ? '<div class="tp-sts" data-f="' + h(t.ficha) + '">' + st + '</div>' : '') + agir +
       '<div class="tp-bts">' +
       (pode ? '<button class="bt mini" data-a="tk-tam">Tamanho ' + tam(t) + '</button>' : '') +
       (pode ? '<label class="bt mini arq">Foto<input type="file" accept="image/*" data-arquivo="tk-foto" hidden></label>' : '') +
       (APP.gm ? '<button class="bt mini" data-a="tk-oculto">' + (t.oculto ? 'Mostrar' : 'Esconder') + '</button>' : '') +
       (f ? '<a class="bt mini" href="#/f/' + h(t.ficha) + '">Ficha</a>' : '') +
       (pode ? '<button class="bt mini perigo" data-a="tk-tirar">Tirar</button>' : '') +
-      (!pode ? '<span class="nota mini">Só o dono ou o mestre mexe nesta peça.</span>' : '') +
+      (!pode && !agir ? '<span class="nota mini">Só o dono ou o mestre mexe nesta peça.</span>' : '') +
       '</div></div>';
   }
 
@@ -211,7 +230,7 @@
     }
     if (restam.length) return;
     var g0 = G; G = null;
-    if (!g0.moveu) { APP.sel = g0.toque && APP.sel !== g0.toque ? g0.toque : null; APP.render(); return; }
+    if (!g0.moveu) { APP.sel = g0.toque && APP.sel !== g0.toque ? g0.toque : null; APP.estado.agirAba = null; APP.render(); return; }
     if (g0.tipo !== 'peca' || !APP.arrasto) return;
     var a = APP.arrasto, alvo = encaixe(a, APP.mapaAtual()), t = APP.estado.tokens[a.id];
     APP.arrasto = null;
@@ -296,6 +315,7 @@
       dono: f.tipo === 'pj' && f.dono ? f.dono : uid(), ficha: fid, nome: String(f.d.nome || 'Sem nome').slice(0, 40),
       foto: '', fotoDe: assinatura(f.d.foto), tipo: f.tipo === 'npc' ? 'npc' : 'pj'
     };
+    Object.assign(doc, dtDe(f, fid));
     if (!APP.gm) doc.dono = uid();
     (APP.img(f.d.foto) ? APP.reduzirImg(f.d.foto, 160, true, .8).then(function (r) { return r.url; }, function () { return ''; }) : Promise.resolve(''))
       .then(function (foto) { doc.foto = foto; return criar(doc); });
@@ -388,6 +408,8 @@
   /* ---------- peça acompanha a ficha (nome e foto) ---------- */
   var tSync, fazendo = {};
   function sincronizar() { clearTimeout(tSync); tSync = setTimeout(sincronizarJa, 300); }
+  /* a peça leva a DT pra acertar (Velocidade, 0 se Imobilizado): quem não lê a ficha vê a DT por ela */
+  function dtDe(f, fid) { var pr = !!(f.d.cond && f.d.cond.imobilizado); return { dt: pr ? 0 : APP.c(fid).vel, preso: pr }; }
   function sincronizarJa() {
     if (!APP.banco || APP.estado.modo !== 'ok') return;
     var T = APP.estado.tokens || {};
@@ -396,6 +418,9 @@
       if (!f || !APP.pode(f) || !podeMover(t)) return;
       var o = {}, nome = String(f.d.nome || 'Sem nome').slice(0, 40), sig = assinatura(f.d.foto);
       if (t.nome !== nome) o.nome = nome;
+      var dt = dtDe(f, t.ficha);
+      if (t.dt !== dt.dt) o.dt = dt.dt;
+      if ((t.preso === true) !== dt.preso) o.preso = dt.preso;
       if ((t.fotoDe || '') !== sig && !fazendo[id]) {
         if (!APP.img(f.d.foto)) { o.foto = ''; o.fotoDe = sig; }
         else {

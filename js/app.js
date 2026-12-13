@@ -315,6 +315,7 @@
     if (res.falha) r.texto = (r.texto + ' · falha crítica').slice(0, 300);
     if (opt.acao) r.acao = String(opt.acao).slice(0, 12);
     if (opt.efeito) r.efeito = String(opt.efeito).slice(0, 300);
+    if (opt.fx) r.fx = String(opt.fx).slice(0, 12);
     if (opt.alvo && opt.alvo.nome) {
       r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
       /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
@@ -323,6 +324,9 @@
     var secreta = APP.gm && E.secreta;
     if (secreta) { E.secretas = [Object.assign({ secreta: true }, r)].concat(E.secretas).slice(0, 20); }
     else if (APP.banco) mandar(r);
+    E.ultima = r;
+    /* no mapa a rolagem aparece grande no meio (combate.js), sem abrir a folha */
+    if (APP.palco && APP.palco(Object.assign({ secreta: secreta }, r), { falha: !!res.falha, flash: !!opt.flash, extra: opt.extra || '' })) return r;
     if (opt.quieto) { APP.render(); return r; }
     APP.estado.folha = { tipo: 'rolagem', r: Object.assign({ secreta: secreta }, r), flash: !!opt.flash, critico: r.critico, falha: !!res.falha, extra: opt.extra || '', de: opt.de };
     APP.efeito(r.critico ? 'flash' : 'rolar');

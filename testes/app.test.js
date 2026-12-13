@@ -267,6 +267,11 @@ async function rodar(largura) {
   const ids = await p.evaluate(() => { const f = APP.estado.fichas, k = Object.keys(f); return { pj: k.find((i) => f[i].tipo === 'pj'), npc: k.find((i) => f[i].tipo === 'npc') }; });
   await p.goto(srv.url + '#/f/' + ids.pj + '/combate');
   await p.waitForSelector('.alvo-cartao');
+  ok(!(await p.locator('.alvo-c').count()) && /no mapa/.test(await txt('.alvo-cartao')), 'sem peça no mapa não tem alvo');
+  const tksAlvo = await p.evaluate((i) => Promise.all([APP.banco.criarToken({ dono: 'local', ficha: i.pj, nome: 'PJ', foto: '', tipo: 'pj', x: 1, y: 1, tam: 1, oculto: false, em: 1 }),
+    APP.banco.criarToken({ dono: 'local', ficha: i.npc, nome: 'NPC', foto: '', tipo: 'npc', x: 5, y: 1, tam: 1, oculto: false, em: 2 })]), ids);
+  await p.waitForSelector('.alvo-c[data-v="' + ids.npc + '"]');
+  ok(await p.locator('.alvo-c').count() === 1, 'alvo só de quem está no mapa, sem a própria ficha');
   await larguraOk('cartão do alvo');
   await clicar(p, '.alvo-c[data-v="' + ids.npc + '"]');
   const velNpc = await p.evaluate((i) => APP.c(i).vel, ids.npc);
@@ -296,6 +301,7 @@ async function rodar(largura) {
   await clicar(p, '.alvo-cartao [data-a="alvo"][data-v=""]');
   ok(!(await p.isVisible('.dt-l')) && /Testes/.test(await txt('.cartao:has(.at-bts) .tit')), 'Ninguém tira o alvo');
   await p.evaluate((i) => APP.set(i, 'cond.imobilizado', null), ids.npc);
+  await p.evaluate((l) => Promise.all(l.map((t) => APP.banco.apagarToken(t))), tksAlvo);
   await p.goto(srv.url + '#/mesa');
   await p.waitForSelector('.mesa');
 
@@ -349,6 +355,37 @@ async function rodar(largura) {
   await clicar(p, '.pc-av button[type="submit"]');
   await p.waitForTimeout(150); await quadro(p);
   ok(await p.evaluate(() => Object.values(APP.estado.tokens).some((t) => t.tipo === 'peca' && t.nome === 'Carro')) && await p.locator('.tk').count() === 2, 'peça avulsa entra no mapa');
+
+  // agir pelo mapa: tocar no NPC, atacar, rolar dano e usar técnica, com a rolagem grande no meio
+  await clicar(p, '[data-a="tab-pecas"]');
+  await clicar(p, '.pc >> nth=0');
+  await p.waitForSelector('.tk-npc');
+  ok(await p.evaluate(() => { const t = Object.values(APP.estado.tokens).find((x) => x.tipo === 'npc'); return t && t.dt === APP.c(t.ficha).vel && t.preso === false; }), 'peça do NPC leva a DT pra acertar');
+  await clicar(p, '.tk-npc');
+  ok(await p.isVisible('.tab-sel .tp-agir') && /DT pra acertar/.test(await txt('.tp-dt')), 'tocar no NPC mostra o que dá pra fazer nele');
+  await larguraOk('Mapa com agir');
+  await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await clicar(p, '.tp-agir .at-bt[data-v="teste:fisico"]');
+  await p.waitForSelector('.palco-c');
+  ok(/Ataque com Físico/.test(await txt('.palco-c')) && /Acertou/.test(await txt('.pl-res')) && !(await p.isVisible('.folha-corpo')), 'ataque pelo mapa aparece grande no meio, sem abrir a folha');
+  ok(await p.locator('.tab-fx .fxm .fxm-rastro').count() === 1, 'rastro de quem atacou até o alvo no mapa');
+  await larguraOk('Palco no mapa');
+  const atM = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).sort((a, b) => b.em - a.em)[0]);
+  ok(atM.acao === 'ataque' && atM.alvoId === ids.npc && atM.ok === true, 'ataque pelo mapa vai pra mesa com o alvo');
+  ok(await p.isVisible('.tp-abas .seg-b.on[data-v="dano"]'), 'acertou: o painel já pula pro dano');
+  await clicar(p, '.tp-agir [data-v="golpe:punho"]');
+  await p.waitForFunction(() => /Soco/.test((document.querySelector('.palco-c:not(.sai)') || {}).textContent || ''));
+  ok(await p.isVisible('.palco-c.t-impacto'), 'soco tem efeito de impacto');
+  await clicar(p, '.tp-abas [data-v="tec"]');
+  await clicar(p, '.tp-agir .bt:has-text("Prisão")');
+  await p.waitForFunction(() => /Prisão/.test((document.querySelector('.palco-c:not(.sai)') || {}).textContent || ''));
+  ok(await p.isVisible('.palco-c.t-corrente') && /Correntes prendem/.test(await txt('.pl-ef')), 'Prisão aparece com efeito de correntes e o texto dela');
+  ok(await p.evaluate(() => APP.fxDe({ titulo: 'Espinhos' }) === 'espinho' && APP.fxDe({ titulo: 'Sangria' }) === 'sangue' && APP.fxDe({ titulo: 'Esmagamento', acao: 'dano' }) === 'impacto' && APP.fxDe({ titulo: 'X', fx: 'gelo' }) === 'gelo'), 'tema do efeito sai do nome da habilidade');
+  await p.evaluate(() => { Math.random = window.__r; });
+  await clicar(p, '.palco-c');
+  await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { });
+  ok(!(await p.isVisible('.palco-c')), 'tocar no aviso grande fecha');
+  await clicar(p, '[data-a="tab-sel-x"]');
   await clicar(p, '[data-a="tab-moldes"]');
   ok(await p.locator('.molde').count() === 8, 'oito moldes de mapa');
   await larguraOk('Folha de moldes');

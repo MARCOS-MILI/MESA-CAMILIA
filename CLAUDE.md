@@ -14,6 +14,7 @@ Repositório: `MARCOS-MILI/MESA-CAMILIA` (o Marcos criou em 09/12/2026; o app do
 6. 10/12/2026: um mestre tem o Chrome bloqueado e precisa entrar com usuário e senha (feito: "Quem é mestre" na tela Mesa). E poder editar a ficha depois de criada (feito: botão "Editar ficha" no topo; os campos já ficavam na aba Ficha, mas ele não achou).
 7. 13/12/2026: jogadores verem a iniciativa e as rolagens (aviso quando alguém rola), escolher quem atacar vendo a DT, e os outros verem os testes com os efeitos (feito: `js/combate.js`).
 8. 13/12/2026: um texto e uma parte no site explicando como usar, pro mestre e pro jogador (feito: tela "Como usar", `js/guia.js`, com convite pronto pro grupo).
+9. 13/12/2026: só pode atacar quem está no mapa; no mapa, os dados aparecem grandes no meio da tela ("tal pessoa atacou tal pessoa e deu tal resultado") com efeito pelo tipo da habilidade; e tocar na peça do NPC abre as opções do que fazer nele (feito: `js/combate.js` e painel da peça em `js/tabuleiro.js`).
 
 ## Como falar com ele
 
@@ -37,11 +38,11 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 | `js/ficha.js` | Tela inicial e abas Combate, Ficha, Técnicas, Maestria, Bolsa. Peças de interface em `APP.ui`. |
 | `js/extras.js` | Aba Extras (shikigamis e mechas) e o bloco "Invocações" no Combate. |
 | `js/mestre.js` | Tela Mesa: iniciativa, fichas ao vivo, rolagens, NPCs, anotações. |
-| `js/combate.js` | Combate ao vivo pra todos: botão "vez de quem" no canto (`#vez`, folha `mesa-viva` com a ordem e as rolagens), cartão Alvo na aba Combate (DT = Velocidade do alvo, 0 se Imobilizado, ou "Outra DT"), teste vira ataque com alvo, reação Desviar/Bloquear de quem foi acertado, aviso no topo quando outra pessoa rola (`#pop`). |
+| `js/combate.js` | Combate ao vivo pra todos: botão "vez de quem" no canto (`#vez`, folha `mesa-viva` com a ordem e as rolagens), cartão Alvo na aba Combate (só quem tem peça no mapa; DT = Velocidade do alvo, 0 se Imobilizado, ou "Outra DT"), teste vira ataque com alvo, reação Desviar/Bloquear de quem foi acertado, aviso no topo quando outra pessoa rola (`#pop`). No mapa: `APP.agirHtml` (Ataque, Dano, Técnica no painel da peça, `A.agir` marca o alvo e chama a ação da ficha), palco (`#palco`, a rolagem grande no meio, no lugar da folha e do aviso do topo) e o efeito no mundo (`APP.estado.fxMapa`, desenhado pelo `tabuleiro.js`). Tema do efeito em `APP.fxDe`: `fx` da rolagem, ou pistas no nome e depois no texto da habilidade. |
 | `js/ajuda.js` | Explicações curtas: botão `?` (`APP.ui.q`) em condições, golpe, técnicas, limitações, e cada nível de maestria é tocável. Texto em `APP.AJUDA`; `geral: true` é resumo sem número do livro. O mestre completa ou troca (fica em `mesa/ajuda`). |
 | `js/guia.js` | Tela "Como usar" (`#/guia/jogador`, `#/guia/mestre`), abre até antes de entrar. Passos em listas no próprio arquivo (`**negrito**`). Convite pro grupo com o endereço do site, botão Copiar e Mandar no WhatsApp. Links na entrada, nas Fichas e na Mesa. Se mudar um botão do site, atualize o guia. |
 | `js/moldes.js` | Oito mapas prontos em SVG desenhado por código (Shibuya, Shinjuku, metrô, Kyoto, santuário, escola, hospital, em branco). Quadrado de 64 px. `MOLDES.url(id)` faz a imagem uma vez só. |
-| `js/tabuleiro.js` | Tela Mapa: arrastar peça (encaixa no quadrado, régua em metros), mover e dar zoom no mapa (dedo, pinça, roda), painel da peça, folhas "Colocar no mapa" e "Mapa da mesa". A peça acompanha nome e foto da ficha. |
+| `js/tabuleiro.js` | Tela Mapa: arrastar peça (encaixa no quadrado, régua em metros), mover e dar zoom no mapa (dedo, pinça, roda), painel da peça (com o agir do `combate.js`), rastro e explosão das rolagens (`.tab-fx`), folhas "Colocar no mapa" e "Mapa da mesa". A peça acompanha nome, foto e DT da ficha. |
 | `js/celular.js` | Tela Celular: grupo da mesa, conversa direta, áudio gravado já com chiado, controle da linha do mestre (cortar, interferência, áudio, cortar um jogador), contatos NPC e grampo. |
 | `css/estilo.css` | Visual todo. |
 | `firestore.rules` | Regras pra colar no console (e-mail do mestre de exemplo). |
@@ -62,9 +63,9 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 ## Modelo de dados
 
 - `fichas/{id}`: `{dono, donoNome, tipo: 'pj'|'npc', visivel, d, atualizadoEm}`. `d` segue `REGRAS.nova()`. Jogador lê as próprias e as `visivel` (duas consultas, por causa das regras); o mestre lê todas.
-- `rolagens/{id}`: `{uid, quem, ficha, titulo, texto, total, em, critico}` e, opcionais, `acao` (`teste`, `ataque`, `reacao`, `dano`, `uso`), `alvo` (nome público, nunca o escondido), `alvoId`, `dt`, `ok` (acertou ou a reação deu) e `efeito` (texto da técnica, só de ficha de jogador; até 300). Ataque e reação dão certo com total >= DT (empate é da reação), 20 natural sempre, 2 natural nunca. Só as 40 últimas aparecem. Rolagem secreta do mestre não é enviada. Se o console ainda tiver as regras velhas, o app manda de novo sem os campos novos.
+- `rolagens/{id}`: `{uid, quem, ficha, titulo, texto, total, em, critico}` e, opcionais, `acao` (`teste`, `ataque`, `reacao`, `dano`, `uso`), `alvo` (nome público, nunca o escondido), `alvoId`, `dt`, `ok` (acertou ou a reação deu) e `efeito` (texto da técnica, só de ficha de jogador; até 300). E `fx` (tema do efeito no mapa, até 12). Ataque e reação dão certo com total >= DT (empate é da reação), 20 natural sempre, 2 natural nunca. Só as 40 últimas aparecem. Rolagem secreta do mestre não é enviada. Se o console ainda tiver as regras velhas, o app manda de novo sem os campos novos.
 - `mesa/mapa`: `{molde, w, h, grade, quad}` (`quad` = metros por quadrado, padrão 2). `mesa/fundo`: `{img, w, h}`, foto do mestre reduzida (até 1600 px).
-- `tokens/{id}`: `{dono, ficha, nome, foto, fotoDe, tipo: 'pj'|'npc'|'peca', x, y, tam, oculto, em}`. Foto é JPEG quadrado de 160 px. O jogador lê as não escondidas (`where oculto == false`) e mexe só nas dele. O nome da peça é `d.nome` da ficha (nunca o nome real escondido).
+- `tokens/{id}`: `{dono, ficha, nome, foto, fotoDe, tipo: 'pj'|'npc'|'peca', x, y, tam, oculto, em, dt, preso}`. `dt` (Velocidade, 0 se Imobilizado) e `preso` são copiados da ficha por quem controla a peça, pra quem não lê a ficha ver a DT. Alvo de peça avulsa tem id `tk:ID`. Foto é JPEG quadrado de 160 px. O jogador lê as não escondidas (`where oculto == false`) e mexe só nas dele. O nome da peça é `d.nome` da ficha (nunca o nome real escondido).
 - `mesa/celular`: `{desligado, ruido: 0-3, audio, cortados: {uid: true}}`. `linhas/{id}`: contato do celular, `{dono, nome, npc, agenda}`; a do jogador tem id = uid, a do mestre `npc-...`.
 - `msgs/{id}`: `{de, deUid, deNome, para: 'todos'|idDaLinha, texto, em, ruido, aud?, dur?}`. A mensagem é embaralhada antes de sair (o banco só guarda o que chegou). Jogador ouve com três consultas (`para == todos`, `para == uid`, `deUid == uid`). `audios/{id}`: `{de, deUid, para, dado}` com o áudio em base64, baixado só quando tocam.
 - Usuário e senha: quem digita só um nome ganha o e-mail interno `nome@marcos-mili.github.io` (`BANCO.emailDe`).
@@ -75,6 +76,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 - NPC com nome escondido: `d.nome = 'Desconhecido'` e o nome real em `mestre/notas.nomes`.
 - Técnica pode ter `peaFixo`: custo de PEA combinado com o mestre (campo "PEA combinado com o mestre"). Vazio segue a conta da regra. Ex.: a Sangria do Gal, paga em PV, tem 0.
 - Técnica pode ter `pvCusto` ("1d6" ou número: o Usar tira esse PV sozinho e mostra a rolagem) e `trocaPV`/`trocaMax` (troca PV por PEA: o Usar abre a folha `troca`, que nunca deixa menos de 1 PV). Ex.: Prisão do Gal `pvCusto: '1d6'`, Sangria `trocaPV: 3, trocaMax: 20`.
+- Técnica pode ter `fx` ("Efeito no mapa": corrente, espinho, sangue, fogo, gelo, raio, veneno, corte, sombra, cura, impacto, energia). Vazio = automático.
 - `mesa/ajuda`: `{chave: texto}` com as explicações que o mestre completou (todo logado lê, só o mestre grava; as regras de `mesa/*` já cobrem).
 - Listas editáveis são mapas com id (campo `o` pra ordem), nunca arrays. PV, PEA e PE atuais são guardados como o quanto falta (`d.dano`).
 - No modo local, `APP.gm` é `true` (a pessoa é mestre de si mesma).
@@ -104,7 +106,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 
 0. 13/12/2026: o site atualizou, mas o celular de quem estava com ele aberto guardava a cópia velha. A partir da versão com `versao.json` ele se atualiza sozinho; antes dela, cada um precisa fechar e abrir o site uma vez.
 
-1. O Marcos colar as regras novas no console (com `pessoas`, `mestres` e os campos novos de `rolagens` de 13/12; os e-mails dele estão só no console) e testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
+1. O Marcos colar as regras novas no console (com `pessoas`, `mestres` e os campos novos de `rolagens` de 13/12, incluindo `fx`; os e-mails dele estão só no console) e testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
 2. Conferir com o livro os números base de Corpo Amaldiçoado e Maldição (hoje zero, com aviso) e as suposições 9 a 16 de `docs/REGRAS-DO-SISTEMA.md`. O livro está no Drive dele, mas o PDF passa do limite de leitura: peça o texto das páginas 19 a 23 e 126 a 135.
 3. Confirmar com o Lucas a lista "Confirmar com o mestre" do mesmo arquivo.
 

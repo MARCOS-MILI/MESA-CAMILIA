@@ -49,10 +49,10 @@ function falso(R) {
     if (c === 'rolagens') {
       if (depois === undefined) return mestre();
       if (antes !== undefined) return false;
-      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito'];
+      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx'];
       const txt = (k, max) => !(k in depois) || (typeof depois[k] === 'string' && depois[k].length <= max);
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
-        txt('efeito', 300) && txt('alvo', 40);
+        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12);
     }
     if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
     if (c === 'pessoas') {
@@ -305,32 +305,6 @@ function falso(R) {
   ok(await esperar(j, () => /Rodada 1/.test((document.querySelector('.vez-b') || {}).textContent || '')), 'jogador vê de quem é a vez em qualquer tela');
   for (let i = 0; i < 2 && !(await j.isVisible('.vez-b.minha')); i++) { await m.click('.mesa [data-a="ini-prox"]'); await j.waitForTimeout(250); }
   ok(await j.isVisible('.vez-b.minha') && /Sua vez/.test(await j.textContent('.vez-b')), 'na vez do jogador o botão avisa "Sua vez"');
-  await j.goto(srv.url + '#/f/' + idAna + '/combate'); await j.waitForSelector('.alvo-cartao');
-  ok(/Desconhecido/.test(await j.textContent('.alvo-cartao')) && !/Sukuna/.test(await j.textContent('.alvo-cartao')), 'jogador escolhe o alvo sem ver o nome escondido');
-  await j.click('.alvo-c[data-v="' + idNpc + '"]'); await quadro(j);
-  const dtNpc = await m.evaluate((i) => APP.c(i).vel, idNpc);
-  ok(Number((await j.textContent('.dt-l b')).trim()) === dtNpc, 'jogador vê a DT do alvo (' + dtNpc + ')');
-  await j.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
-  await j.click('.at-bt[data-v="fisico"]'); await quadro(j);
-  await j.evaluate(() => { Math.random = window.__r; });
-  ok(await esperar(m, () => document.querySelector('#pop.on .pop-c') && /Kaori/.test(document.querySelector('#pop').textContent) && /contra Desconhecido/.test(document.querySelector('#pop').textContent)), 'mestre recebe o aviso do ataque na hora');
-  ok(await m.isVisible('#pop [data-a="reagir"][data-v="bloquear"]'), 'o dono do alvo pode reagir pelo aviso');
-  base = await db(m);
-  const rAt = Object.values(base).find((r) => r && r.acao === 'ataque');
-  ok(rAt && rAt.alvo === 'Desconhecido' && rAt.alvoId === idNpc && rAt.ok === true && rAt.critico === true, 'ataque vai pro banco com alvo, DT e crítico');
-  ok(!JSON.stringify(Object.keys(base).filter((k) => k.startsWith('rolagens/')).map((k) => base[k])).includes('Sukuna'), 'nome real do NPC não vai pras rolagens');
-  await m.click('#pop [data-a="reagir"][data-v="bloquear"]'); await quadro(m);
-  ok(/Bloquear/.test(await m.textContent('.folha .res-tit')), 'mestre rola o bloqueio');
-  await m.click('.folha-x');
-  ok(await esperar(j, () => document.querySelector('#pop.on') && /Bloquear/.test(document.querySelector('#pop').textContent) && /contra o ataque de Kaori/.test(document.querySelector('#pop').textContent)), 'jogador vê a reação do alvo');
-  ok(await esperar(j, () => /Bloquear/.test(document.querySelector('.aba-corpo').textContent)), 'rolagens da mesa aparecem na aba Combate do jogador');
-  await j.click('#pop [data-a="pop-ver"]'); await quadro(j);
-  ok(await j.isVisible('.folha .res-alvo') && !(await j.isVisible('.folha .reage')), 'tocar no aviso abre a rolagem, sem reação pra quem não é o alvo');
-  await j.click('.folha-x');
-  const velhas = await j.evaluate(async () => {
-    try { await firebase.firestore().collection('rolagens').add({ uid: APP.estado.user.uid, quem: 'x', ficha: '', titulo: 't', texto: 'y', total: 1, em: Date.now(), critico: false, efeito: 'z'.repeat(301) }); return 'gravou'; } catch (e) { return e.code; }
-  });
-  ok(velhas === 'permission-denied', 'efeito grande demais é barrado');
 
   // permissões
   const negado = await j.evaluate(async () => {
@@ -349,6 +323,10 @@ function falso(R) {
   await m.click('[data-a="rolar-expr"][data-v="1d20"]'); await m.waitForTimeout(300);
   const depois = Object.keys(await db(m)).filter((k) => k.startsWith('rolagens/')).length;
   ok(antes === depois, 'rolagem secreta não vai pro banco');
+  await m.click('.folha-x'); await quadro(m);
+  await m.click('#flutua'); await quadro(m);
+  await m.uncheck('input[data-a-chk="secreta"]'); await quadro(m);
+  ok(await m.evaluate(() => !APP.estado.secreta), 'mestre desliga a rolagem secreta');
   await m.click('.folha-x');
 
   // ---------- mapa ----------
@@ -384,6 +362,56 @@ function falso(R) {
   ok(!(await j.$eval('.tk[data-tk="' + idTkNpc + '"]', (e) => e.classList.contains('meu'))), 'jogador não arrasta a peça do NPC');
   const negTk = await j.evaluate(async (id) => { try { await firebase.firestore().collection('tokens').doc(id).update({ x: 0 }); return 'mexeu'; } catch (e) { return e.code; } }, idTkNpc);
   ok(negTk === 'permission-denied', 'regras barram o jogador de mexer na peça dos outros');
+  const dtTk = await m.evaluate((i) => APP.c(i).vel, idNpc);
+  ok(base[tkNpc].dt === dtTk && base[tkNpc].preso === false, 'peça do NPC leva a DT pra acertar');
+
+  // alvo (só quem está no mapa), ataque e reação entre aparelhos
+  await m.goto(srv.url + '#/mesa'); await m.waitForSelector('.mesa');
+  await j.goto(srv.url + '#/f/' + idAna + '/combate'); await j.waitForSelector('.alvo-cartao');
+  ok(/Desconhecido/.test(await j.textContent('.alvo-cartao')) && !/Sukuna/.test(await j.textContent('.alvo-cartao')), 'jogador escolhe o alvo sem ver o nome escondido');
+  await j.click('.alvo-c[data-v="' + idNpc + '"]'); await quadro(j);
+  const dtNpc = await m.evaluate((i) => APP.c(i).vel, idNpc);
+  ok(Number((await j.textContent('.dt-l b')).trim()) === dtNpc, 'jogador vê a DT do alvo (' + dtNpc + ')');
+  await j.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await j.click('.at-bt[data-v="fisico"]'); await quadro(j);
+  await j.evaluate(() => { Math.random = window.__r; });
+  ok(await esperar(m, () => document.querySelector('#pop.on .pop-c') && /Kaori/.test(document.querySelector('#pop').textContent) && /contra Desconhecido/.test(document.querySelector('#pop').textContent)), 'mestre recebe o aviso do ataque na hora');
+  ok(await m.isVisible('#pop [data-a="reagir"][data-v="bloquear"]'), 'o dono do alvo pode reagir pelo aviso');
+  base = await db(m);
+  const rAt = Object.values(base).find((r) => r && r.acao === 'ataque');
+  ok(rAt && rAt.alvo === 'Desconhecido' && rAt.alvoId === idNpc && rAt.ok === true && rAt.critico === true, 'ataque vai pro banco com alvo, DT e crítico');
+  ok(!JSON.stringify(Object.keys(base).filter((k) => k.startsWith('rolagens/')).map((k) => base[k])).includes('Sukuna'), 'nome real do NPC não vai pras rolagens');
+  await m.click('#pop [data-a="reagir"][data-v="bloquear"]'); await quadro(m);
+  ok(/Bloquear/.test(await m.textContent('.folha .res-tit')), 'mestre rola o bloqueio');
+  await m.click('.folha-x');
+  ok(await esperar(j, () => document.querySelector('#pop.on') && /Bloquear/.test(document.querySelector('#pop').textContent) && /contra o ataque de Kaori/.test(document.querySelector('#pop').textContent)), 'jogador vê a reação do alvo');
+  ok(await esperar(j, () => /Bloquear/.test(document.querySelector('.aba-corpo').textContent)), 'rolagens da mesa aparecem na aba Combate do jogador');
+  await j.click('#pop [data-a="pop-ver"]'); await quadro(j);
+  ok(await j.isVisible('.folha .res-alvo') && !(await j.isVisible('.folha .reage')), 'tocar no aviso abre a rolagem, sem reação pra quem não é o alvo');
+  await j.click('.folha-x');
+  const velhas = await j.evaluate(async () => {
+    try { await firebase.firestore().collection('rolagens').add({ uid: APP.estado.user.uid, quem: 'x', ficha: '', titulo: 't', texto: 'y', total: 1, em: Date.now(), critico: false, efeito: 'z'.repeat(301) }); return 'gravou'; } catch (e) { return e.code; }
+  });
+  ok(velhas === 'permission-denied', 'efeito grande demais é barrado');
+
+  // agir pelo mapa: o jogador toca no NPC e ataca; o mestre vê grande no meio do mapa e reage por lá
+  await m.goto(srv.url + '#/mapa'); await m.waitForSelector('.tab');
+  await j.goto(srv.url + '#/mapa'); await j.waitForSelector('.tk[data-tk="' + idTkNpc + '"]'); await quadro(j);
+  await j.click('.tk[data-tk="' + idTkNpc + '"]'); await quadro(j);
+  ok(await j.isVisible('.tp-agir') && /Desconhecido/.test(await j.textContent('.tab-sel')) && !/Sukuna/.test(await j.textContent('.tab-sel')), 'jogador toca no NPC e vê o que pode fazer nele');
+  ok(!(await j.isVisible('[data-a="tk-tirar"]')), 'jogador age no NPC mas não mexe na peça dele');
+  await j.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await j.click('.tp-agir .at-bt[data-v="teste:agilidade"]'); await quadro(j);
+  await j.evaluate(() => { Math.random = window.__r; });
+  ok(await j.isVisible('.palco-c') && /Acertou/.test(await j.textContent('.palco-c')), 'jogador vê o próprio ataque grande no meio do mapa');
+  ok(await esperar(m, () => { const c = document.querySelector('.palco-c'); return !!c && /Kaori/.test(c.textContent) && /Agilidade/.test(c.textContent); }), 'mestre vê o ataque grande no meio do mapa');
+  ok(await m.isVisible('.palco-c [data-a="reagir"][data-v="desviar"]') && !(await m.isVisible('#pop.on')), 'mestre reage pelo aviso grande (sem o aviso do topo)');
+  ok(await esperar(m, () => document.querySelectorAll('.tab-fx .fxm').length > 0), 'efeito aparece no mapa do mestre');
+  await m.click('.palco-c [data-a="reagir"][data-v="desviar"]'); await quadro(m);
+  ok(/Desviar/.test(await m.textContent('.palco-c')), 'a reação também aparece grande');
+  ok(await esperar(j, () => /Desviar/.test((document.querySelector('.palco-c') || {}).textContent || '')), 'jogador vê a reação do NPC no mapa');
+  await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' });
+  await j.click('[data-a="tab-sel-x"]');
   await m.click('.tk[data-tk="' + idTkNpc + '"]'); await quadro(m);
   await m.click('[data-a="tk-oculto"]');
   ok(await esperar(j, (id) => !document.querySelector('.tk[data-tk="' + id + '"]'), idTkNpc), 'peça escondida some pro jogador');

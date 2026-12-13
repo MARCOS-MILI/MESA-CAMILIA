@@ -2,6 +2,9 @@
 (function (g) {
   'use strict';
   var APP = g.APP, R = g.REGRAS, D = g.DADOS, A = APP.acoes, h = APP.h, n = R.n;
+  /* efeito no mapa da técnica (temas em combate.js) */
+  var FX_OPS = [['', 'Automático'], ['corrente', 'Correntes'], ['espinho', 'Espinhos'], ['sangue', 'Sangue'], ['fogo', 'Fogo'], ['gelo', 'Gelo'], ['raio', 'Raio'],
+    ['veneno', 'Veneno'], ['corte', 'Corte'], ['sombra', 'Sombra'], ['cura', 'Cura'], ['impacto', 'Impacto'], ['energia', 'Energia']];
 
   /* ---------- peças reaproveitadas (extras.js e mestre.js usam) ---------- */
   var U = APP.ui = {};
@@ -281,9 +284,9 @@
     }
     APP.mexer(id, o);
     var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica', ef = efeitoTec(f, t);
-    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef }));
+    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef, fx: t.fx }));
     else {
-      APP.rolagem(id, nome, { total: 0, texto: extra }, opcoes(id, 'uso', { efeito: ef, quieto: true }));
+      APP.rolagem(id, nome, { total: 0, texto: extra }, opcoes(id, 'uso', { efeito: ef, quieto: true, fx: t.fx }));
       APP.toast(nome + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE' + (pv && pv.total > 0 ? ', -' + pv.total + ' PV' : '') + '.'); APP.efeito(pv && pv.total > 0 ? 'dano' : 'gasto');
     }
     avisoFim(o);
@@ -319,7 +322,7 @@
     o['d.dano.pv'] = n(f.d.dano && f.d.dano.pv) + q * por;
     APP.mexer(id, o);
     APP.estado.folha = null;
-    APP.rolagem(id, t.nome || 'Técnica', { total: 0, texto: 'Trocou ' + (q * por) + ' PV por ' + q + ' PEA' + (tc.pe ? ' e gastou ' + tc.pe + ' PE' : '') + '.' }, { acao: 'uso', efeito: efeitoTec(f, t), quieto: true });
+    APP.rolagem(id, t.nome || 'Técnica', { total: 0, texto: 'Trocou ' + (q * por) + ' PV por ' + q + ' PEA' + (tc.pe ? ' e gastou ' + tc.pe + ' PE' : '') + '.' }, { acao: 'uso', efeito: efeitoTec(f, t), quieto: true, fx: t.fx });
     APP.toast((t.nome || 'Técnica') + ': -' + (q * por) + ' PV, +' + q + ' PEA' + (tc.pe ? ', -' + tc.pe + ' PE' : '') + '.');
     APP.efeito('dano');
     APP.render();
@@ -458,6 +461,8 @@
         U.campo('Máx. de PEA por uso', p + 'trocaMax', n(t.trocaMax), { num: true, min: 0, max: 999 }) + '</div>' +
         '<p class="nota mini">Troca em 0 = não troca. Com troca, o botão Usar pergunta quanto PEA recuperar e tira o PV sozinho, sempre deixando 1 PV.</p>' +
         U.area('Descrição', p + 'texto', t.texto) +
+        U.sel('Efeito no mapa', p + 'fx', t.fx || '', FX_OPS) +
+        '<p class="nota mini">No automático o site escolhe pelo nome e pela descrição da técnica.</p>' +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="tecnicas.' + h(t.id) + '" data-n="' + h(t.nome) + '">Apagar técnica</button></div></details>';
     }).join('');
     html += U.cartao('術', 'Técnicas', '<p class="nota">Base: 10 PEA, 1 PE, 2 m, 2 turnos e 2 efeitos. Cada limitação libera +1 efeito. ' + U.q('g:tec', 'as regras de técnica') + '</p>' +
