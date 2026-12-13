@@ -42,6 +42,9 @@
     return o;
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  /* mapas salvos no Firebase: prefixo do id na coleção mestre e o campo k que separa cada tipo */
+  var SALVO = { cena: 'cena-', fundo: 'fundo-', peca: 'peca-' };
+  function semK(d) { var o = Object.assign({}, d); delete o.k; return o; }
   function idNovo() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
   /* ---------------- local ---------------- */
@@ -277,8 +280,13 @@
     if (h.cel) doc('mesa/celular', h.cel, {});
     if (h.ajuda) doc('mesa/ajuda', h.ajuda, {});
     if (h.tokens) mapa(this.gm ? fs.collection('tokens') : fs.collection('tokens').where('oculto', '==', false), h.tokens);
-    if (this.gm && h.cenas) mapa(fs.collection('cenas'), h.cenas);
-    if (this.gm && h.guardadas) mapa(fs.collection('guardadas'), h.guardadas);
+    function salvos(k, f) {
+      paradas.push(fs.collection('mestre').where('k', '==', k).onSnapshot(function (s) {
+        var m = {}; s.forEach(function (d) { m[d.id.slice(SALVO[k].length)] = semK(d.data()); }); f(m);
+      }, erro));
+    }
+    if (this.gm && h.cenas) salvos('cena', h.cenas);
+    if (this.gm && h.guardadas) salvos('peca', h.guardadas);
     if (h.linhas) mapa(fs.collection('linhas'), h.linhas);
     if (h.msgs) {
       /* jogador: grupo, as que chegaram pra ele e as que ele mandou (três consultas, por causa das regras) */
@@ -334,39 +342,53 @@
     return this.fs.collection('tokens').doc(id).update(u);
   };
   Fire.prototype.apagarToken = function (id) { return this.fs.collection('tokens').doc(id).delete(); };
-  /* mapas salvos: só o mestre lê e grava (cenas, cenaFundos, guardadas). O mapa da mesa continua em mesa/mapa, mesa/fundo e tokens. */
-  Fire.prototype.novoId = function () { return this.fs.collection('cenas').doc().id; };
-  Fire.prototype.cena = function (id, c) { return this.juntar('cenas/' + id, c); };
+  /* mapas salvos: moram na coleção mestre, que as regras guardam só pro mestre desde a primeira versão
+     (assim funcionam mesmo com as regras velhas no console). O mapa da mesa continua em mesa/mapa, mesa/fundo e tokens.
+     mestre/cena-ID {k: 'cena', nome, molde, ...}, mestre/fundo-ID {k: 'fundo', img, w, h}, mestre/peca-ID {k: 'peca', cena, ...a peça} */
+  function salvo(fs, k, id) { return fs.doc('mestre/' + SALVO[k] + id); }
+  function pecasDe(fs, id) {
+    return fs.collection('mestre').where('cena', '==', id).get().then(function (s) {
+      var l = []; s.forEach(function (d) { if (d.data().k === 'peca') l.push(d); }); return l;
+    });
+  }
+  Fire.prototype.novoId = function () { return this.fs.collection('mestre').doc().id; };
+  Fire.prototype.cena = function (id, c) { return salvo(this.fs, 'cena', id).set(Object.assign(aninhar(c, this.FV.delete()), { k: 'cena' }), { merge: true }); };
   Fire.prototype.apagarCena = function (id) {
     var fs = this.fs;
-    return fs.collection('guardadas').where('cena', '==', id).get().then(function (s) {
-      var b = fs.batch(); s.forEach(function (d) { b.delete(d.ref); });
-      b.delete(fs.doc('cenas/' + id)); b.delete(fs.doc('cenaFundos/' + id));
+    return pecasDe(fs, id).then(function (l) {
+      var b = fs.batch(); l.forEach(function (d) { b.delete(d.ref); });
+      b.delete(salvo(fs, 'cena', id)); b.delete(salvo(fs, 'fundo', id));
       return b.commit();
     });
   };
-  Fire.prototype.cenaFundo = function (id, f) { var ref = this.fs.doc('cenaFundos/' + id); return f ? ref.set(f) : ref.delete(); };
-  Fire.prototype.lerCenaFundo = function (id) { return this.fs.doc('cenaFundos/' + id).get().then(function (s) { return s.exists ? s.data() : null; }); };
-  Fire.prototype.criarGuardada = function (doc) { var ref = this.fs.collection('guardadas').doc(); return ref.set(doc).then(function () { return ref.id; }); };
+  Fire.prototype.cenaFundo = function (id, f) { var ref = salvo(this.fs, 'fundo', id); return f ? ref.set(Object.assign({}, f, { k: 'fundo' })) : ref.delete(); };
+  Fire.prototype.lerCenaFundo = function (id) { return salvo(this.fs, 'fundo', id).get().then(function (s) { return s.exists ? semK(s.data()) : null; }); };
+  Fire.prototype.criarGuardada = function (doc) {
+    var id = this.novoId();
+    return salvo(this.fs, 'peca', id).set(Object.assign({}, doc, { k: 'peca' })).then(function () { return id; });
+  };
   Fire.prototype.guardada = function (id, c) {
     var FV = this.FV, u = {};
     Object.keys(c).forEach(function (k) { u[k] = c[k] === null ? FV.delete() : c[k]; });
-    return this.fs.collection('guardadas').doc(id).update(u);
+    return salvo(this.fs, 'peca', id).update(u);
   };
-  Fire.prototype.apagarGuardada = function (id) { return this.fs.collection('guardadas').doc(id).delete(); };
+  Fire.prototype.apagarGuardada = function (id) { return salvo(this.fs, 'peca', id).delete(); };
   /* troca o mapa da mesa num lote só: quem está no meio da troca não vê mapa pela metade */
   Fire.prototype.trocarCena = function (o) {
     var fs = this.fs, FV = this.FV;
-    return Promise.all([fs.collection('tokens').get(), fs.collection('guardadas').where('cena', '==', o.para).get(),
+    return Promise.all([fs.collection('tokens').get(), pecasDe(fs, o.para),
       o.cfgPara.molde === 'proprio' ? this.lerCenaFundo(o.para) : Promise.resolve(null)]).then(function (r) {
       var b = fs.batch();
       r[0].forEach(function (d) {
         var t = d.data(); if (t.tipo === 'pj') return;
-        b.set(fs.doc('guardadas/' + d.id), Object.assign({}, t, { cena: o.de })); b.delete(d.ref);
+        b.set(salvo(fs, 'peca', d.id), Object.assign({}, t, { cena: o.de, k: 'peca' })); b.delete(d.ref);
       });
-      r[1].forEach(function (d) { var t = Object.assign({}, d.data()); delete t.cena; b.set(fs.doc('tokens/' + d.id), t); b.delete(d.ref); });
-      b.set(fs.doc('cenas/' + o.de), Object.assign({ nevoa: FV.delete(), mini: FV.delete() }, o.cfgDe), { merge: true });
-      if (o.fundoDe) b.set(fs.doc('cenaFundos/' + o.de), o.fundoDe);
+      r[1].forEach(function (d) {
+        var t = semK(d.data()), id = d.id.slice(SALVO.peca.length); delete t.cena;
+        b.set(fs.doc('tokens/' + id), t); b.delete(d.ref);
+      });
+      b.set(salvo(fs, 'cena', o.de), Object.assign({ nevoa: FV.delete(), mini: FV.delete() }, o.cfgDe, { k: 'cena' }), { merge: true });
+      if (o.fundoDe) b.set(salvo(fs, 'fundo', o.de), Object.assign({}, o.fundoDe, { k: 'fundo' }));
       b.set(fs.doc('mesa/mapa'), Object.assign({}, o.cfgPara, { cena: o.para }));
       if (r[2]) b.set(fs.doc('mesa/fundo'), r[2]); else b.delete(fs.doc('mesa/fundo'));
       return b.commit();

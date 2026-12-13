@@ -56,7 +56,10 @@
   function podeMover(t) { return !!t && (APP.gm || t.dono === uid()); }
   function tam(t) { return clamp(Math.round(t.tam || 1), 1, 4); }
   function assinatura(s) { s = s || ''; return s.length + ':' + s.slice(-24); }
-  function erro(e) { APP.toast('Não salvou: ' + (e && (e.code || e.message) || 'erro')); }
+  function erro(e) {
+    var c = e && (e.code || e.message) || 'erro';
+    APP.toast(c === 'permission-denied' ? 'Não salvou: o Firebase não deixou. Cole as regras novas no console (Firestore, Regras, Publicar) e recarregue.' : 'Não salvou: ' + c);
+  }
 
   /* ---------- fundo ---------- */
   var fundoCache = { src: '', url: '' };

@@ -27,7 +27,7 @@ function falso(R) {
     const [c] = p.split('/');
     if (c === 'fichas') return mestre() || (logado() && !!d && (d.dono === user.uid || d.visivel === true));
     if (c === 'rolagens' || c === 'mesa' || c === 'linhas') return logado();
-    if (c === 'mestre' || c === 'cenas' || c === 'cenaFundos' || c === 'guardadas') return mestre();
+    if (c === 'mestre') return mestre();
     if (c === 'pessoas' || c === 'mestres') return mestre() || (logado() && p.split('/')[1] === user.uid);
     if (c === 'tokens') return mestre() || (logado() && !!d && d.oculto === false);
     if (c === 'msgs' || c === 'audios') return mestre() || (logado() && !!d && (d.para === 'todos' || d.para === user.uid || d.deUid === user.uid));
@@ -54,7 +54,7 @@ function falso(R) {
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
         txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12);
     }
-    if (c === 'mesa' || c === 'mestre' || c === 'mestres' || c === 'cenas' || c === 'cenaFundos' || c === 'guardadas') return mestre();
+    if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
     if (c === 'pessoas') {
       if (depois === undefined) return mestre();
       const ks = ['nome', 'tipo', 'login', 'gm', 'em'];
@@ -444,7 +444,7 @@ function falso(R) {
   ok(await esperar(j, (id) => !!document.querySelector('.tk[data-tk="' + id + '"]') && !document.querySelector('.tab-nevoa'), idTkNpc), 'tirar a névoa mostra a peça de novo');
 
   // mapas salvos: só o mestre lê; ele prepara a escola com um corpo e põe na mesa
-  const negCena = await j.evaluate(async () => Promise.all(['cenas', 'guardadas', 'cenaFundos'].map((c) => firebase.firestore().collection(c).get().then(() => 'leu', (e) => e.code))));
+  const negCena = await j.evaluate(async () => Promise.all(['cena', 'peca', 'fundo'].map((k) => firebase.firestore().collection('mestre').where('k', '==', k).get().then(() => 'leu', (e) => e.code))));
   ok(negCena.every((c) => c === 'permission-denied'), 'jogador não lê os mapas guardados');
   await m.click('[data-a="tab-moldes"]'); await quadro(m);
   await m.click('[data-a="cena-novo"]'); await quadro(m);
@@ -459,7 +459,9 @@ function falso(R) {
   ok(await esperar(j, () => APP.mapaAtual().molde === 'jujutsu' && !!document.querySelector('.tk-obj')), 'pôr na mesa: jogador passa a ver a escola com o corpo');
   ok(await esperar(j, (a) => !!document.querySelector('.tk[data-tk="' + a.ana + '"]') && !document.querySelector('.tk[data-tk="' + a.npc + '"]'), { ana: idTkAna, npc: idTkNpc }), 'a peça do jogador vai junto; o NPC fica no mapa guardado');
   base = await db(m);
-  ok(base['guardadas/' + idTkNpc] && base['guardadas/' + idTkNpc].cena && !base['tokens/' + idTkNpc], 'NPC guardado no mapa velho');
+  ok(base['mestre/peca-' + idTkNpc] && base['mestre/peca-' + idTkNpc].cena && !base['tokens/' + idTkNpc], 'NPC guardado no mapa velho');
+  const salvos = Object.keys(base).filter((k) => /^(cenas|cenaFundos|guardadas)\//.test(k));
+  ok(!salvos.length && Object.keys(base).some((k) => k.startsWith('mestre/cena-')), 'mapas salvos só na coleção mestre (funciona com as regras velhas)');
 
   // duas peças no mesmo quadrado: lado a lado, e o jogador pega a dele
   const ana0 = base['tokens/' + idTkAna];

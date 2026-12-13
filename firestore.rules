@@ -72,19 +72,8 @@ service cloud.firestore {
       allow write: if mestre();
     }
 
-    // anotações e nomes escondidos
+    // anotações, nomes escondidos e os mapas que o mestre prepara (fundo, névoa, peças e objetos guardados)
     match /mestre/{id} {
-      allow read, write: if mestre();
-    }
-
-    // mapas que o mestre prepara (fundo, névoa, peças e objetos guardados): só o mestre vê
-    match /cenas/{id} {
-      allow read, write: if mestre();
-    }
-    match /cenaFundos/{id} {
-      allow read, write: if mestre();
-    }
-    match /guardadas/{id} {
       allow read, write: if mestre();
     }
 
