@@ -17,7 +17,10 @@
   /* ---------- quem pode ser alvo e a DT: só quem está no mapa ---------- */
   function pecas() {
     var T = APP.estado.tokens || {};
-    return Object.keys(T).map(function (k) { return { tk: k, t: T[k] }; }).sort(function (a, b) { return (a.t.em || 0) - (b.t.em || 0); });
+    /* objeto do mestre não é alvo, e o jogador não alcança o que está na névoa */
+    return Object.keys(T).map(function (k) { return { tk: k, t: T[k] }; })
+      .filter(function (o) { return o.t.tipo !== 'obj' && (APP.gm || !APP.naNevoa || o.t.dono === eu() || !APP.naNevoa(o.t)); })
+      .sort(function (a, b) { return (a.t.em || 0) - (b.t.em || 0); });
   }
   /* peça do mapa de uma ficha (ou "tk:ID" pra peça avulsa) */
   APP.pecaDe = function (aid) {
@@ -174,6 +177,24 @@
       (minha ? 'Sua vez: ' : 'Vez de ') + h(nomeIni(o)) + '</b></span></button>';
   };
   A['vez-ver'] = function () { APP.abrir({ tipo: 'mesa-viva' }); };
+  /* no mapa a iniciativa fica no canto de cima: toca pra abrir a ordem; tocar em alguém leva o mapa até a peça */
+  APP.iniMapaHtml = function () {
+    var c = C(); if (!c || APP.estado.modo !== 'ok') return '';
+    var E = APP.estado, t = n(c.turno), o = c.ordem[t] || c.ordem[0], minha = minhaVez(o), ab = !!E.iniMapa;
+    var html = '<div class="tab-ini tab-ui' + (ab ? ' aberta' : '') + '" data-key="tini">' +
+      '<button class="tab-ini-b' + (minha ? ' minha' : '') + '" data-a="ini-mapa" aria-expanded="' + ab + '"><i aria-hidden="true">巡</i><span><small>Rodada ' + n(c.rodada, 1) + ' · iniciativa</small><b>' +
+      (minha ? 'Sua vez: ' : 'Vez de ') + h(nomeIni(o)) + '</b></span></button>';
+    if (ab) {
+      html += '<ol class="tab-ini-l">' + c.ordem.map(function (x, i) {
+        var p = APP.pecaDe(x.id), foto = p && APP.img(p.t.foto), nm = nomeIni(x);
+        return '<li data-key="im' + h(x.id) + '"><button class="' + (i === t ? 'vez' : '') + (minhaVez(x) ? ' eu' : '') + '" data-a="ini-ir" data-v="' + h(x.id) + '"' + (p ? '' : ' disabled') + '>' +
+          '<span class="ini-n">' + (i + 1) + '</span><span class="tab-ini-f">' + (foto ? '<img src="' + foto + '" alt="">' : h(String(nm).charAt(0).toUpperCase())) + '</span>' +
+          '<b>' + h(nm) + '</b><small>' + n(x.vel) + '</small></button></li>';
+      }).join('') + '</ol>' + (APP.gm && A['ini-prox'] ? '<button class="bt mini pri" data-a="ini-prox">Próximo turno</button>' : '');
+    }
+    return html + '</div>';
+  };
+  A['ini-mapa'] = function () { APP.estado.iniMapa = !APP.estado.iniMapa; APP.render(); };
   APP.folhas['mesa-viva'] = function () {
     var E = APP.estado, c = C(), html = '<h3 class="folha-t">' + (c ? 'Combate <small>rodada ' + n(c.rodada, 1) + '</small>' : 'Mesa ao vivo') + '</h3>';
     if (c) {
@@ -295,6 +316,7 @@
     return meu || (E.ator && l.indexOf(E.ator) >= 0 ? E.ator : l[0]);
   }
   APP.agirHtml = function (tk, t) {
+    if (t.tipo === 'obj') return '';
     var alvoId = t.ficha || 'tk:' + tk, l = atores(alvoId); if (!l.length) return '';
     var E = APP.estado, ator = atorPadrao(l), f = APP.ficha(ator), c = APP.c(ator), d = f.d, dt = APP.dtDe(alvoId);
     var aba = E.agirAba || 'ataque', av = h(alvoId);

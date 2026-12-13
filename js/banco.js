@@ -11,6 +11,9 @@
      gravar(id, caminhos) caminhos tipo {'d.attr.fisico': 3, visivel: true}; null apaga
      apagar(id), rolar(r), combate(c), mestre(qual, caminhos), limparRolagens()
      mapa(caminhos), fundo(doc|null), criarToken(doc), token(id, caminhos), apagarToken(id)
+     mapas salvos (só o mestre): h.cenas(mapa), h.guardadas(mapa); cena(id, caminhos), apagarCena(id), cenaFundo(id, doc|null),
+       lerCenaFundo(id), criarGuardada(doc), guardada(id, caminhos), apagarGuardada(id), novoId(),
+       trocarCena({de, para, cfgDe, fundoDe, cfgPara}): guarda as peças do mapa da mesa (menos as dos jogadores) e põe as do outro
      cel(caminhos), linha(id, doc), apagarLinha(id), msg(doc), audio(doc) -> id, lerAudio(id), limparMsgs() */
 (function (g) {
   'use strict';
@@ -52,7 +55,7 @@
   Local.prototype.ler = function () {
     var db; try { db = JSON.parse(localStorage.getItem(this.chave)); } catch (e) { db = null; }
     db = obj(db) ? db : {};
-    ['fichas', 'rolagens', 'mesa', 'mestre', 'tokens', 'linhas', 'msgs', 'audios'].forEach(function (k) { if (!obj(db[k])) db[k] = {}; });
+    ['fichas', 'rolagens', 'mesa', 'mestre', 'tokens', 'linhas', 'msgs', 'audios', 'cenas', 'cenaFundos', 'guardadas'].forEach(function (k) { if (!obj(db[k])) db[k] = {}; });
     return db;
   };
   Local.prototype.salvar = function (db) {
@@ -73,6 +76,8 @@
     h.mapa && h.mapa(db.mesa.mapa || null);
     h.fundo && h.fundo(db.mesa.fundo || null);
     h.tokens && h.tokens(clone(db.tokens));
+    h.cenas && h.cenas(clone(db.cenas));
+    h.guardadas && h.guardadas(clone(db.guardadas));
     h.cel && h.cel(db.mesa.celular || {});
     h.ajuda && h.ajuda(db.mesa.ajuda || {});
     h.linhas && h.linhas(clone(db.linhas));
@@ -123,6 +128,40 @@
     return this.salvar(db);
   };
   Local.prototype.apagarToken = function (id) { var db = this.ler(); delete db.tokens[id]; return this.salvar(db); };
+  Local.prototype.novoId = function () { return idNovo(); };
+  Local.prototype.cena = function (id, c) { return this.mexerEm(function (db) { if (!obj(db.cenas[id])) db.cenas[id] = {}; return db.cenas[id]; }, c); };
+  Local.prototype.apagarCena = function (id) {
+    var db = this.ler(); delete db.cenas[id]; delete db.cenaFundos[id];
+    Object.keys(db.guardadas).forEach(function (k) { if (db.guardadas[k].cena === id) delete db.guardadas[k]; });
+    return this.salvar(db);
+  };
+  Local.prototype.cenaFundo = function (id, f) { var db = this.ler(); if (f) db.cenaFundos[id] = clone(f); else delete db.cenaFundos[id]; return this.salvar(db); };
+  Local.prototype.lerCenaFundo = function (id) { return Promise.resolve(clone(this.ler().cenaFundos[id] || null)); };
+  Local.prototype.criarGuardada = function (doc) { var db = this.ler(), id = idNovo(); db.guardadas[id] = clone(doc); return this.salvar(db).then(function () { return id; }); };
+  Local.prototype.guardada = function (id, c) {
+    var db = this.ler(); if (!db.guardadas[id]) return Promise.reject(new Error('Peça não encontrada.'));
+    Object.keys(c).forEach(function (k) { por(db.guardadas[id], k, c[k]); });
+    return this.salvar(db);
+  };
+  Local.prototype.apagarGuardada = function (id) { var db = this.ler(); delete db.guardadas[id]; return this.salvar(db); };
+  Local.prototype.trocarCena = function (o) {
+    var db = this.ler();
+    Object.keys(db.tokens).forEach(function (k) {
+      var t = db.tokens[k]; if (t.tipo === 'pj') return;
+      db.guardadas[k] = Object.assign({}, t, { cena: o.de }); delete db.tokens[k];
+    });
+    Object.keys(db.guardadas).forEach(function (k) {
+      var t = db.guardadas[k]; if (t.cena !== o.para) return;
+      var n = Object.assign({}, t); delete n.cena; db.tokens[k] = n; delete db.guardadas[k];
+    });
+    var c = db.cenas[o.de] || {}; delete c.nevoa; delete c.mini; /* sem névoa agora: não volta a velha */
+    db.cenas[o.de] = Object.assign(c, clone(o.cfgDe));
+    if (o.fundoDe) db.cenaFundos[o.de] = clone(o.fundoDe);
+    var f = db.cenaFundos[o.para];
+    db.mesa.mapa = Object.assign(clone(o.cfgPara), { cena: o.para });
+    if (f && o.cfgPara.molde === 'proprio') db.mesa.fundo = clone(f); else delete db.mesa.fundo;
+    return this.salvar(db);
+  };
   Local.prototype.ajuda = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.ajuda)) db.mesa.ajuda = {}; return db.mesa.ajuda; }, c); };
   Local.prototype.cel = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.celular)) db.mesa.celular = {}; return db.mesa.celular; }, c); };
   Local.prototype.linha = function (id, doc) { var db = this.ler(); db.linhas[id] = Object.assign(db.linhas[id] || {}, clone(doc)); return this.salvar(db); };
@@ -238,6 +277,8 @@
     if (h.cel) doc('mesa/celular', h.cel, {});
     if (h.ajuda) doc('mesa/ajuda', h.ajuda, {});
     if (h.tokens) mapa(this.gm ? fs.collection('tokens') : fs.collection('tokens').where('oculto', '==', false), h.tokens);
+    if (this.gm && h.cenas) mapa(fs.collection('cenas'), h.cenas);
+    if (this.gm && h.guardadas) mapa(fs.collection('guardadas'), h.guardadas);
     if (h.linhas) mapa(fs.collection('linhas'), h.linhas);
     if (h.msgs) {
       /* jogador: grupo, as que chegaram pra ele e as que ele mandou (três consultas, por causa das regras) */
@@ -293,6 +334,44 @@
     return this.fs.collection('tokens').doc(id).update(u);
   };
   Fire.prototype.apagarToken = function (id) { return this.fs.collection('tokens').doc(id).delete(); };
+  /* mapas salvos: só o mestre lê e grava (cenas, cenaFundos, guardadas). O mapa da mesa continua em mesa/mapa, mesa/fundo e tokens. */
+  Fire.prototype.novoId = function () { return this.fs.collection('cenas').doc().id; };
+  Fire.prototype.cena = function (id, c) { return this.juntar('cenas/' + id, c); };
+  Fire.prototype.apagarCena = function (id) {
+    var fs = this.fs;
+    return fs.collection('guardadas').where('cena', '==', id).get().then(function (s) {
+      var b = fs.batch(); s.forEach(function (d) { b.delete(d.ref); });
+      b.delete(fs.doc('cenas/' + id)); b.delete(fs.doc('cenaFundos/' + id));
+      return b.commit();
+    });
+  };
+  Fire.prototype.cenaFundo = function (id, f) { var ref = this.fs.doc('cenaFundos/' + id); return f ? ref.set(f) : ref.delete(); };
+  Fire.prototype.lerCenaFundo = function (id) { return this.fs.doc('cenaFundos/' + id).get().then(function (s) { return s.exists ? s.data() : null; }); };
+  Fire.prototype.criarGuardada = function (doc) { var ref = this.fs.collection('guardadas').doc(); return ref.set(doc).then(function () { return ref.id; }); };
+  Fire.prototype.guardada = function (id, c) {
+    var FV = this.FV, u = {};
+    Object.keys(c).forEach(function (k) { u[k] = c[k] === null ? FV.delete() : c[k]; });
+    return this.fs.collection('guardadas').doc(id).update(u);
+  };
+  Fire.prototype.apagarGuardada = function (id) { return this.fs.collection('guardadas').doc(id).delete(); };
+  /* troca o mapa da mesa num lote só: quem está no meio da troca não vê mapa pela metade */
+  Fire.prototype.trocarCena = function (o) {
+    var fs = this.fs, FV = this.FV;
+    return Promise.all([fs.collection('tokens').get(), fs.collection('guardadas').where('cena', '==', o.para).get(),
+      o.cfgPara.molde === 'proprio' ? this.lerCenaFundo(o.para) : Promise.resolve(null)]).then(function (r) {
+      var b = fs.batch();
+      r[0].forEach(function (d) {
+        var t = d.data(); if (t.tipo === 'pj') return;
+        b.set(fs.doc('guardadas/' + d.id), Object.assign({}, t, { cena: o.de })); b.delete(d.ref);
+      });
+      r[1].forEach(function (d) { var t = Object.assign({}, d.data()); delete t.cena; b.set(fs.doc('tokens/' + d.id), t); b.delete(d.ref); });
+      b.set(fs.doc('cenas/' + o.de), Object.assign({ nevoa: FV.delete(), mini: FV.delete() }, o.cfgDe), { merge: true });
+      if (o.fundoDe) b.set(fs.doc('cenaFundos/' + o.de), o.fundoDe);
+      b.set(fs.doc('mesa/mapa'), Object.assign({}, o.cfgPara, { cena: o.para }));
+      if (r[2]) b.set(fs.doc('mesa/fundo'), r[2]); else b.delete(fs.doc('mesa/fundo'));
+      return b.commit();
+    });
+  };
   Fire.prototype.cel = function (c) { return this.juntar('mesa/celular', c); };
   Fire.prototype.ajuda = function (c) { return this.juntar('mesa/ajuda', c); };
   Fire.prototype.linha = function (id, doc) { return this.fs.collection('linhas').doc(id).set(doc, { merge: true }); };

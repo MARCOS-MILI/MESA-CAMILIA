@@ -10,7 +10,7 @@
     telas: {}, acoes: {}, abas: {},
     estado: {
       modo: 'carregando', user: null, fichas: {}, rolagens: [], secretas: [], combate: null, folha: null, secreta: false, erro: '',
-      mapa: null, fundo: null, tokens: {}, cel: {}, linhas: {}, msgs: []
+      mapa: null, fundo: null, tokens: {}, cenas: {}, guardadas: {}, cel: {}, linhas: {}, msgs: []
     },
     aposDesenhar: [],
     mestre: { texto: '', nomes: {} },
@@ -567,6 +567,8 @@
         mapa: function (m) { APP.estado.mapa = m; APP.render(); },
         fundo: function (f) { APP.estado.fundo = f; APP.render(); },
         tokens: function (t) { APP.estado.tokens = t; APP.aoTokens && APP.aoTokens(); APP.render(); },
+        cenas: function (c) { APP.estado.cenas = c; APP.render(); },
+        guardadas: function (g) { APP.estado.guardadas = g; APP.render(); },
         cel: function (c) { APP.estado.cel = c || {}; APP.render(); },
         linhas: function (l) { APP.estado.linhas = l; APP.estado.linhasOk = true; APP.render(); },
         msgs: function (l) { var antes = APP.estado.msgs; APP.estado.msgs = l; APP.aoMsgs && APP.aoMsgs(l, antes); APP.render(); },

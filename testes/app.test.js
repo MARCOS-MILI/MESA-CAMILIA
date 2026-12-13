@@ -318,7 +318,9 @@ async function rodar(largura) {
   await p.goto(srv.url + '#/mapa');
   await p.waitForSelector('.tab');
   await quadro(p);
-  ok(await p.evaluate(() => { const i = document.querySelector('.tab-fundo'); return i.decode().then(() => i.naturalWidth === 1920, () => false); }), 'mapa abre no molde de Shibuya');
+  ok(await p.evaluate(() => { const i = document.querySelector('.tab-fundo'); return i.decode().then(() => APP.mapaAtual().molde === 'shibuya' && i.naturalWidth >= 1920, () => false); }), 'mapa abre no molde de Shibuya');
+  await p.waitForFunction(() => document.querySelector('.tab-fundo').src !== MOLDES.url('shibuya'), null, { timeout: 4000 }).catch(() => { });
+  ok(await p.evaluate(() => { const i = document.querySelector('.tab-fundo'); return i.src !== MOLDES.url('shibuya') && i.decode().then(() => i.naturalWidth >= 1920, () => false); }), 'fundo do molde vira imagem comum (mais leve)');
   await larguraOk('Mapa');
   ok(await p.evaluate(() => document.querySelector('.nav').getBoundingClientRect().left >= document.querySelector('.marca').getBoundingClientRect().right - 1), 'topo não encavala com o celular na barra');
   await clicar(p, '[data-a="tab-pecas"]');
@@ -387,8 +389,9 @@ async function rodar(largura) {
   ok(!(await p.isVisible('.palco-c')), 'tocar no aviso grande fecha');
   await clicar(p, '[data-a="tab-sel-x"]');
   await clicar(p, '[data-a="tab-moldes"]');
-  ok(await p.locator('.molde').count() === 8, 'oito moldes de mapa');
-  await larguraOk('Folha de moldes');
+  ok(await p.locator('.molde').count() === 9, 'nove moldes de mapa');
+  await larguraOk('Folha de mapas');
+  await clicar(p, '.trocar-fundo summary');
   ok((await p.evaluate(() => Promise.all([...document.querySelectorAll('.molde img')].map((i) => i.decode().then(() => i.naturalWidth > 0, () => false))))).every(Boolean), 'todos os moldes desenham');
   await clicar(p, '.molde[data-v="kyoto"]');
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('cam:db')).mesa.mapa.molde === 'kyoto'), 'troca de molde salva');
@@ -396,6 +399,79 @@ async function rodar(largura) {
   const z1 = await p.evaluate(() => APP.vista.z);
   await clicar(p, '[data-a="tab-zoom"][data-v="1"]');
   ok(await p.evaluate(() => APP.vista.z) > z1, 'botão + aproxima');
+
+  // peças não ficam uma em cima da outra; se ficarem, aparecem lado a lado
+  const db0 = () => p.evaluate(() => JSON.parse(localStorage.getItem('cam:db')));
+  const tkN = await p.evaluate(() => Object.keys(APP.estado.tokens).find((k) => APP.estado.tokens[k].tipo === 'npc'));
+  await p.evaluate(([a, b]) => { const t = APP.estado.tokens[b]; return APP.banco.token(a, { x: t.x + 3, y: t.y, tam: 1 }); }, [tk, tkN]);
+  await p.evaluate((b) => { const t = APP.estado.tokens[b], s = document.querySelector('.tab').getBoundingClientRect(); APP.vista = { x: s.width / 2 - (t.x * 64 + 128), y: s.height / 2 - t.y * 64, z: 1 }; APP.render(); }, tkN);
+  await quadro(p); await p.waitForTimeout(350);
+  const bA = await p.locator('.tk[data-tk="' + tk + '"]').boundingBox(), bN = await p.locator('.tk[data-tk="' + tkN + '"]').boundingBox();
+  await p.mouse.move(bA.x + bA.width / 2, bA.y + bA.height / 2); await p.mouse.down();
+  await p.mouse.move(bN.x + bN.width / 2 + 8, bN.y + bN.height / 2, { steps: 8 }); await p.mouse.up(); await quadro(p); await p.waitForTimeout(100);
+  const sob = (await db0()).tokens;
+  ok(Math.max(Math.abs(sob[tk].x - sob[tkN].x), Math.abs(sob[tk].y - sob[tkN].y)) === 1 && !Object.keys(sob).some((k) => k !== tk && sob[k].x === sob[tk].x && sob[k].y === sob[tk].y), 'soltar em cima de outra peça cai no quadrado livre do lado');
+  await p.evaluate(([a, b]) => { const t = APP.estado.tokens[b]; return APP.banco.token(a, { x: t.x, y: t.y }); }, [tk, tkN]);
+  await quadro(p); await p.waitForTimeout(350);
+  ok(await p.locator('.tk.junto').count() === 2, 'duas peças no mesmo quadrado aparecem lado a lado');
+  const jA = await p.locator('.tk[data-tk="' + tk + '"]').boundingBox(), jN = await p.locator('.tk[data-tk="' + tkN + '"]').boundingBox();
+  ok(jA.x + jA.width <= jN.x + 12 || jN.x + jN.width <= jA.x + 12, 'as duas dá pra ver e tocar');
+  await p.evaluate(([a, b]) => { const t = APP.estado.tokens[b]; return APP.banco.token(a, { x: t.x + 2, y: t.y }); }, [tk, tkN]);
+
+  // iniciativa no canto do mapa
+  await p.evaluate((i) => APP.banco.combate({ rodada: 2, turno: 0, ordem: [{ id: i.npc, nome: 'Maldição', vel: 13 }, { id: i.pj, nome: 'Eu', vel: 9 }] }), ids);
+  await p.waitForSelector('.tab-ini');
+  ok(/Rodada 2/i.test(await txt('.tab-ini')), 'iniciativa aparece no canto do mapa');
+  await clicar(p, '[data-a="ini-mapa"]');
+  ok(await p.locator('.tab-ini-l [data-a="ini-ir"]').count() === 2, 'tocar abre a ordem no próprio mapa');
+  await larguraOk('Iniciativa no mapa');
+  await clicar(p, '.tab-ini-l [data-a="ini-ir"][data-v="' + ids.npc + '"]');
+  ok(await p.evaluate((b) => APP.sel === b, tkN) && await p.isVisible('.tab-sel') && !(await p.isVisible('.tab-ini-l')), 'tocar na ordem leva até a peça (e fecha a lista)');
+  await clicar(p, '[data-a="tab-sel-x"]');
+  await p.evaluate(() => APP.banco.combate(null));
+
+  // mapas salvos: o mestre prepara outro mapa sem os jogadores verem e põe na mesa
+  await clicar(p, '[data-a="tab-moldes"]');
+  ok(await p.locator('.cena').count() === 1 && /na mesa/i.test(await txt('.cena')), 'lista de mapas começa com o da mesa');
+  await clicar(p, '[data-a="cena-novo"]');
+  await preencher(p, '#cena-nome', 'Escola à noite');
+  await clicar(p, '.molde[data-v="jujutsu"]');
+  await p.waitForTimeout(150); await quadro(p);
+  const prepId = await p.evaluate(() => APP.preparando());
+  const velho = await p.evaluate(() => APP.estado.mapa.cena);
+  ok(!!prepId && !!velho && await p.isVisible('.tab-prep') && await p.evaluate(() => APP.mapaAtual().molde === 'jujutsu'), 'mapa novo da Escola Jujutsu abre pra preparar');
+  ok(await p.locator('.tk').count() === 0 && (await db0()).mesa.mapa.molde === 'kyoto', 'preparar não mexe no mapa da mesa');
+  await larguraOk('Preparando mapa');
+  await clicar(p, '[data-a="tab-pecas"]');
+  ok(await p.locator('.obj-b').count() >= 20, 'objetos do mestre na folha de peças');
+  await clicar(p, '.obj-b[data-v="corpo"]');
+  await p.waitForSelector('.tk-obj'); await p.waitForTimeout(100);
+  ok((await db0()).guardadas && Object.values((await db0()).guardadas).some((g) => g.cena === prepId && g.obj === 'corpo') && !Object.values((await db0()).tokens).some((t) => t.tipo === 'obj'), 'corpo fica guardado no mapa preparado');
+  await clicar(p, '.tk-obj');
+  await clicar(p, '[data-a="tk-girar"]');
+  ok(await p.evaluate(() => Object.values(APP.estado.guardadas).some((g) => g.rot === 90)), 'objeto gira');
+  await clicar(p, '[data-a="tab-sel-x"]');
+  await clicar(p, '[data-a="nevoa-modo"]');
+  ok(await p.isVisible('.tab-nv'), 'modo névoa abre');
+  const bxN = await p.locator('.tab').boundingBox();
+  await p.mouse.move(bxN.x + 40, bxN.y + 330); await p.mouse.down(); await p.mouse.move(bxN.x + bxN.width - 40, bxN.y + 345, { steps: 10 }); await p.mouse.up();
+  await clicar(p, '.tab-nv [data-a="nevoa-modo"]'); await p.waitForTimeout(100);
+  ok(((await db0()).cenas[prepId].nevoa || '').indexOf('1') >= 0 && !(await db0()).mesa.mapa.nevoa && await p.locator('.tab-nevoa').count() === 1, 'névoa pintada fica no mapa preparado');
+  await clicar(p, '.tab-prep [data-a="cena-mesa"]');
+  await clicar(p, '.folha [data-a="cena-mesa-ok"]');
+  await p.waitForFunction((id) => APP.estado.mapa && APP.estado.mapa.cena === id, prepId, { timeout: 3000 }).catch(() => { });
+  let db1 = await db0();
+  ok(db1.mesa.mapa.molde === 'jujutsu' && (db1.mesa.mapa.nevoa || '').indexOf('1') >= 0 && !(await p.evaluate(() => APP.preparando())), 'pôr na mesa troca o mapa de todo mundo, com a névoa');
+  ok(Object.values(db1.tokens).some((t) => t.obj === 'corpo') && Object.values(db1.tokens).some((t) => t.tipo === 'pj') && !Object.values(db1.tokens).some((t) => t.tipo === 'npc'), 'vão junto as peças dos jogadores; o NPC fica no mapa velho');
+  ok(Object.values(db1.guardadas).filter((g) => g.cena === velho).length === 2, 'o mapa velho fica guardado com as peças dele');
+  await clicar(p, '[data-a="tab-moldes"]');
+  ok(await p.locator('.cena').count() === 2, 'os dois mapas na lista');
+  await clicar(p, '.cena [data-a="cena-mesa"][data-v="' + velho + '"]');
+  await clicar(p, '.folha [data-a="cena-mesa-ok"]');
+  await p.waitForFunction((id) => APP.estado.mapa && APP.estado.mapa.cena === id, velho, { timeout: 3000 }).catch(() => { });
+  db1 = await db0();
+  ok(db1.mesa.mapa.molde === 'kyoto' && !db1.mesa.mapa.nevoa && Object.values(db1.tokens).some((t) => t.tipo === 'npc') && Object.values(db1.guardadas).some((g) => g.obj === 'corpo' && g.cena === prepId), 'voltar o mapa velho traz tudo como estava');
+  ok((db1.cenas[prepId].nevoa || '').indexOf('1') >= 0, 'a escola guarda a névoa dela');
 
   // celular (no modo local a pessoa é o mestre)
   await p.goto(srv.url + '#/cel');

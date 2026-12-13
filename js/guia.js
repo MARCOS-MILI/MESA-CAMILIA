@@ -40,10 +40,13 @@
     ]],
     ['域', 'Mapa', [
       'Em **Mapa**, toque em **+ Peça** e coloque o seu personagem. A peça usa a foto da ficha.',
-      'Arraste a peça: ela encaixa no quadrado e mostra a distância em metros.',
+      'Arraste a peça: ela encaixa no quadrado e mostra a distância em metros. Os outros já veem ela andando.',
+      'Não dá pra pôr duas peças no mesmo quadrado: soltou em cima de alguém, ela cai no lugar livre do lado. Se duas ficarem juntas, aparecem lado a lado, e tocando no meio você pega a sua.',
       'Arraste fora das peças pra andar pelo mapa. Pinça ou os botões + e − dão zoom.',
       'Toque na sua peça pra trocar a foto, o tamanho ou tirar do mapa. Você só mexe nas suas.',
-      'Toque na peça de outro pra agir nele: atacar, dar dano ou usar técnica. Sai um rastro de você até ele.'
+      'Toque na peça de outro pra agir nele: atacar, dar dano ou usar técnica. Sai um rastro de você até ele.',
+      'Em combate, a iniciativa aparece no canto de cima do mapa. Toque pra ver a ordem; tocar num nome leva até a peça.',
+      'Onde o mapa está **preto**, o mestre escondeu: você não vê quem está lá, nem consegue atacar.'
     ]],
     ['話', 'Celular do personagem', [
       'O ícone de celular no topo abre o celular: o **grupo da mesa** e conversa com cada um.',
@@ -63,7 +66,8 @@
       'Ficha pronta: mande o arquivo e o próprio jogador importa em **Fichas**, **Importar**. Assim a ficha fica no nome dele e ele consegue mexer.',
       'Em **Mesa**, crie NPCs e maldições (**+ NPC**, **+ Maldição**). O NPC começa escondido dos jogadores.',
       'Na ficha do NPC: **Visível pros jogadores** mostra a ficha, e **Esconder o nome** faz ele aparecer como "Desconhecido" (o nome real fica só com você).',
-      'Em **Mapa**, o botão **Mapa** troca o cenário (Shibuya, Shinjuku, metrô, Kyoto...) ou usa uma foto sua em **Fundo próprio**.'
+      'Em **Mapa**, o botão **Mapas** guarda vários mapas prontos. **+ Novo mapa** abre um (Escola Jujutsu de Tóquio, Shibuya, metrô... ou uma foto sua) só pra você: ponha peças, objetos e névoa com calma.',
+      'Na hora, **Pôr na mesa**: todo mundo passa a ver aquele mapa. O de antes fica guardado do jeito que estava, e as peças dos jogadores vão junto.'
     ]],
     ['戦', 'Combate', [
       'Em **Mesa**, na **Iniciativa**: **Todos os jogadores** põe todo mundo, e **+ Iniciativa** no cartão de cada NPC põe ele. **Ordenar** arruma pela Velocidade.',
@@ -80,7 +84,10 @@
       'Toque na peça e em **Esconder**: só você vê. Bom pra emboscada. **Mostrar** revela.',
       '**+ Peça** também põe peça avulsa com foto: carro, porta, maldição sem ficha.',
       'Só quem tem peça no mapa pode ser alvo. Peça escondida não aparece pros jogadores, então eles não conseguem atacar ela.',
-      'O efeito da rolagem sai do nome e da descrição da técnica (correntes, espinhos, sangue, fogo...). Dá pra escolher na técnica, em **Efeito no mapa**.'
+      'O efeito da rolagem sai do nome e da descrição da técnica (correntes, espinhos, sangue, fogo...). Dá pra escolher na técnica, em **Efeito no mapa**.',
+      '**+ Peça**, **Objetos do mestre**: corpo, sangue, escombros, caixa, carro, fogo, talismã e outros. Ficam embaixo das peças; toque pra girar, esconder ou dar um nome só seu.',
+      '**Névoa**: passe o dedo no mapa pra escurecer (ou **Revelar** pra abrir). Os jogadores veem preto e não veem as peças lá dentro; você vê tudo meio apagado.',
+      'Quem está na névoa não pode ser alvo dos jogadores. Revele quando eles chegarem lá.'
     ]],
     ['話', 'Celular', [
       'Crie contatos (Diretor, Número desconhecido, Mãe) e fale como eles.',

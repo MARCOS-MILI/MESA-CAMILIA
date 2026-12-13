@@ -77,6 +77,17 @@ service cloud.firestore {
       allow read, write: if mestre();
     }
 
+    // mapas que o mestre prepara (fundo, névoa, peças e objetos guardados): só o mestre vê
+    match /cenas/{id} {
+      allow read, write: if mestre();
+    }
+    match /cenaFundos/{id} {
+      allow read, write: if mestre();
+    }
+    match /guardadas/{id} {
+      allow read, write: if mestre();
+    }
+
     // peças do mapa: o jogador vê as que não estão escondidas e mexe só nas dele
     match /tokens/{id} {
       allow read: if mestre() || (logado() && resource.data.oculto == false);

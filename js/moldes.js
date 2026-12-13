@@ -446,15 +446,135 @@
   }
 
   /* ---------- 8. Em branco ---------- */
+  /* ---------- 9. Escola Jujutsu de Tóquio (campus na mata, arte própria) ---------- */
+  /* telhado tradicional visto de cima: cumeeira no lado comprido e quatro águas */
+  T.casa = function (x, y, w, h, telha, aba) {
+    var m = Math.min(w, h) / 2;
+    this.rect('sombra', x + .3, y + .38, w, h, '#000', { opacity: '.75' });
+    if (aba) this.rect('corpo', x - .25, y - .25, w + .5, h + .5, aba, { stroke: '#0a0806', 'stroke-width': 3, rx: 4 });
+    this.rect('corpo', x, y, w, h, telha, { stroke: '#07080a', 'stroke-width': 3 });
+    this.rect('corpo', x, y, w, h, 'url(#telha)');
+    var a, b;
+    if (w >= h) { a = [x + m, y + m]; b = [x + w - m, y + m]; } else { a = [x + m, y + m]; b = [x + m, y + h - m]; }
+    var cor = '#000', o = { opacity: '.45' };
+    this.linha('topo', x, y, a[0], a[1], cor, 3, o); this.linha('topo', x + (w >= h ? 0 : w), y + (w >= h ? h : 0), a[0], a[1], cor, 3, o);
+    this.linha('topo', x + w, y + h, b[0], b[1], cor, 3, o); this.linha('topo', x + (w >= h ? w : 0), y + (w >= h ? 0 : h), b[0], b[1], cor, 3, o);
+    this.linha('topo', a[0], a[1], b[0], b[1], '#8f9aa0', 7, { opacity: '.55' });
+    return this;
+  };
+  T.lanterna = function (x, y) {
+    this.rect('sombra', x - .25, y - .15, .6, .6, '#000', { opacity: '.6' });
+    this.rect('corpo', x - .3, y - .3, .6, .6, '#8c8a84', { stroke: '#3b3a36', 'stroke-width': 3 });
+    this.circ('brilho', x, y, .65, '#ffc27a', { opacity: '.45' }); this.circ('luz', x, y, .1, '#ffe7b8');
+    return this;
+  };
+  T.torii = function (x, y, larg) {
+    this.rect('sombra', x - larg / 2 + .2, y + .25, larg, .45, '#000', { opacity: '.7' });
+    this.rect('topo', x - larg / 2, y, larg, .38, '#c22a2a', { stroke: '#3b0a0a', 'stroke-width': 3, rx: 4 });
+    this.rect('topo', x - larg / 2 + .35, y + .5, larg - .7, .2, '#a82222');
+    this.circ('topo', x - larg / 2 + .75, y + .6, .27, '#1a1010'); this.circ('topo', x + larg / 2 - .75, y + .6, .27, '#1a1010');
+    this.rect('brilho', x - larg / 2, y, larg, .38, '#ff3a3a', { opacity: '.3' });
+    return this;
+  };
+  function escolaJujutsu() {
+    var t = new Tela(40, 30, 31), r = t.r, i, x, y;
+    var SAKURA = ['#7a3552', '#b05a7c', '#e690ad'], MATA = [['#13261a', '#1c3624', '#29492f'], ['#16301c', '#214026', '#2f5534'], ['#112118', '#18301f', '#22402a']];
+    t.rect('chao', 0, 0, 40, 30, '#0c160d');
+    // clareira do campus
+    t.rect('chao', 1.6, 1.2, 36.8, 23.4, '#27331f', { rx: 70 });
+    t.rect('chao', 2.4, 2, 35.2, 21.8, '#2c3a23', { rx: 50 });
+    // barreira em volta (cortina de talismãs)
+    t.rect('chao', 1.3, .9, 37.4, 24, 'none', { rx: 74, stroke: '#9461ff', 'stroke-width': 4, 'stroke-dasharray': '6 22', opacity: '.45' });
+    // pátio de cascalho com linhas rasteladas
+    t.rect('chao', 12, 11.6, 16.2, 11.4, '#8a8270', { rx: 12 }).rect('chao', 12, 11.6, 16.2, 11.4, 'url(#cas)', { rx: 12 });
+    for (y = 12.3; y < 22.8; y += .55) t.linha('chao', 12.5, y, 27.7, y, '#000', 1.5, { opacity: '.12' });
+    // caminhos de pedra
+    function caminho(x0, y0, w0, h0) {
+      t.rect('chao', x0, y0, w0, h0, '#6f6a5e'); t.rect('chao', x0, y0, w0, h0, 'url(#laj)');
+    }
+    caminho(19, 9.4, 2, 15); caminho(10.8, 16.4, 1.4, 1.2); caminho(28.1, 11.2, 2, 1.4); caminho(28.1, 16.1, 2, 1.4); caminho(28.1, 20.4, 1.6, 1.2);
+    caminho(11.6, 5.6, 1.6, 1.2); caminho(27, 5.6, 3.4, 1.2); caminho(8.2, 18.6, 1.4, 1.2);
+    // escadaria e portão
+    t.rect('chao', 18.4, 24.4, 3.2, 5.6, '#5b564c');
+    for (y = 24.6; y < 30; y += .7) t.rect('chao', 18.55, y, 2.9, .56, '#8f897c', { stroke: '#4a463e', 'stroke-width': 2, rx: 4 });
+    t.torii(20, 28.2, 5.2); t.torii(20, 26, 5);
+    t.casa(16.6, 23, 6.8, 1.6, '#2a2420', '#3a2a20');
+    t.rect('corpo', 19, 23.2, 2, 1.2, '#1a120c', { opacity: '.85' });
+    t.txt(20, 22.3, 'PORTÃO', 15, '#efe8d6', { opacity: '.55' });
+    // salão principal
+    t.rect('chao', 12.6, 2.4, 14.8, 7.6, '#4a3626', { stroke: '#1d140d', 'stroke-width': 3 });
+    t.rect('chao', 12.6, 2.4, 14.8, 7.6, 'url(#piso)');
+    t.casa(13.4, 3, 13.2, 6.2, '#34514a', '#2a2018');
+    t.rect('corpo', 18.6, 9.2, 2.8, .7, '#5b4434', { stroke: '#1d140d', 'stroke-width': 2 });
+    t.txt(20, 1.55, 'SALÃO PRINCIPAL', 17, '#d7dccb', { opacity: '.6' });
+    // árvore sagrada com corda
+    t.arvore(10.2, 3.6, 1.8, ['#183420', '#22462b', '#2f5e38']);
+    t.circ('topo', 10.2, 3.6, 1, 'none', { stroke: '#e9dfc2', 'stroke-width': 5, 'stroke-dasharray': '10 4' });
+    // salas de aula (duas alas) e passarelas cobertas
+    t.casa(2.8, 8.4, 8, 4.4, '#2b3036', '#3a2c22'); t.casa(2.8, 13.8, 8, 4.4, '#2b3036', '#3a2c22');
+    t.rect('corpo', 6.4, 12.8, 1, 1, '#2b3036', { stroke: '#07080a', 'stroke-width': 2 });
+    t.rect('corpo', 10.8, 6, 2.6, .9, '#2b3036', { stroke: '#07080a', 'stroke-width': 2 }); t.rect('corpo', 10.8, 6, 2.6, .9, 'url(#telha)');
+    t.rect('corpo', 10.1, 6, .9, 2.6, '#2b3036', { stroke: '#07080a', 'stroke-width': 2 });
+    t.txt(6.8, 10.6, 'SALAS DE AULA', 15, '#d7dccb', { opacity: '.6' });
+    // depósito de paredes brancas
+    t.rect('sombra', 3.7, 3.4, 3.6, 3.3, '#000', { opacity: '.7' });
+    t.rect('corpo', 3.4, 3, 3.6, 3.3, '#d9d4c5', { stroke: '#2a2824', 'stroke-width': 3 });
+    t.rect('corpo', 3.75, 3.35, 2.9, 2.6, '#3a3b40', { stroke: '#121214', 'stroke-width': 2 }); t.rect('corpo', 3.75, 3.35, 2.9, 2.6, 'url(#telha)');
+    t.txt(5.2, 2.4, 'DEPÓSITO', 13, '#d7dccb', { opacity: '.55' });
+    // dormitórios
+    t.casa(30.2, 9.4, 7.4, 3.4, '#2f2b2e', '#3a2c22'); t.casa(30.2, 14.4, 7.4, 3.4, '#2f2b2e', '#3a2c22');
+    for (i = 0; i < 5; i++) { t.rect('topo', 30.8 + i * 1.35, 12.95, .7, .3, '#ffd78a', { opacity: '.35' }); t.rect('topo', 30.8 + i * 1.35, 17.95, .7, .3, '#ffd78a', { opacity: '.35' }); }
+    t.txt(33.9, 8.7, 'DORMITÓRIOS', 15, '#d7dccb', { opacity: '.6' });
+    // dojô
+    t.casa(30, 19.6, 6, 4, '#3b3430', '#4a3626');
+    t.txt(33, 24.3, 'DOJÔ', 15, '#d7dccb', { opacity: '.6' });
+    // lago com ponte vermelha
+    t.elip('chao', 33.8, 4.6, 4.2, 2.6, '#1d2a1c');
+    t.elip('chao', 33.8, 4.6, 3.7, 2.15, 'url(#agua)');
+    for (i = 0; i < 14; i++) { var a2 = i / 14 * Math.PI * 2; t.circ('corpo', 33.8 + Math.cos(a2) * 3.9, 4.6 + Math.sin(a2) * 2.4, .18 + r() * .14, '#6f6d66', { stroke: '#2c2b28', 'stroke-width': 2 }); }
+    t.rect('sombra', 32.2, 4.4, 3.4, .8, '#000', { opacity: '.6' });
+    t.rect('topo', 32, 4.1, 3.6, .75, '#b8322a', { stroke: '#3b0a0a', 'stroke-width': 3, rx: 6 });
+    t.linha('topo', 32.1, 4.2, 35.5, 4.2, '#e0574c', 3); t.linha('topo', 32.1, 4.75, 35.5, 4.75, '#e0574c', 3);
+    [[31.4, 3.2], [36.3, 5.6], [34.8, 3.1]].forEach(function (p) { t.elip('topo', p[0], p[1], .2, .12, '#f08a3c', { opacity: '.85' }); });
+    t.txt(33.8, 1.6, 'LAGO', 13, '#d7dccb', { opacity: '.5' });
+    // campo de treino
+    t.rect('chao', 2.6, 19.4, 9.4, 5.2, '#6e5f48', { rx: 10 }).rect('chao', 2.6, 19.4, 9.4, 5.2, 'url(#cas)', { rx: 10 });
+    t.rect('chao', 3.1, 19.9, 8.4, 4.2, 'none', { stroke: '#e6e1d2', 'stroke-width': 3, opacity: '.45' });
+    [[4.3, 21], [6.1, 21], [7.9, 21], [9.7, 21]].forEach(function (p) {
+      t.circ('sombra', p[0] + .1, p[1] + .15, .3, '#000', { opacity: '.6' });
+      t.circ('corpo', p[0], p[1], .28, '#7a5a3a', { stroke: '#2a1c10', 'stroke-width': 3 });
+      t.rect('corpo', p[0] - .45, p[1] - .06, .9, .12, '#5b4434');
+    });
+    t.rect('corpo', 3.6, 23, 4.2, .45, '#5b4434', { stroke: '#1d140d', 'stroke-width': 2 });
+    t.txt(7.3, 18.9, 'CAMPO DE TREINO', 14, '#efe8d6', { opacity: '.5' });
+    // lanternas de pedra e luzes
+    [[18.4, 11], [21.6, 11], [18.4, 15], [21.6, 15], [18.4, 19], [21.6, 19]].forEach(function (p) { t.lanterna(p[0], p[1]); });
+    [[12.3, 11.4], [27.9, 11.4], [12.3, 22.8], [27.9, 22.8], [29.3, 8.8], [11, 18.9]].forEach(function (p) { t.poste(p[0], p[1], '#ffd2a0'); });
+    t.txt(24.5, 17.2, 'PÁTIO', 16, '#f0e8d6', { opacity: '.4' });
+    // cerejeiras
+    [[14.2, 13.3], [25.8, 13.3], [14.2, 20.8], [25.8, 20.8], [28.6, 7.6], [11.6, 8.9], [24.4, 24.2], [15.6, 24.2], [37, 11.6], [12.8, 18]].forEach(function (p) {
+      t.arvore(p[0], p[1], .95, SAKURA);
+      for (i = 0; i < 6; i++) t.circ('chao', p[0] + (r() - .5) * 3, p[1] + (r() - .5) * 3, .05, '#f3b3c8', { opacity: '.8' });
+    });
+    // mata fechada em volta
+    for (i = 0; i < 260; i++) {
+      x = r() * 40; y = r() * 30;
+      if ((x > 1.2 && x < 38.8 && y > .8 && y < 25) || (x > 17.2 && x < 22.8 && y > 22)) continue;
+      t.arvore(x, y, .7 + r() * 1, MATA[Math.floor(r() * 3)]);
+    }
+    return t;
+  }
+
   function branco() {
     var t = new Tela(24, 18, 1);
     t.rect('chao', 0, 0, 24, 18, '#15161c').rect('chao', 0, 0, 24, 18, 'url(#asf)');
     return t;
   }
 
-  var FAZ = { shibuya: shibuya, metro: metro, kyoto: kyoto, santuario: santuario, escola: escola, shinjuku: shinjuku, hospital: hospital, branco: branco };
+  var FAZ = { jujutsu: escolaJujutsu, shibuya: shibuya, metro: metro, kyoto: kyoto, santuario: santuario, escola: escola, shinjuku: shinjuku, hospital: hospital, branco: branco };
   var LISTA = [
     { id: 'shibuya', nome: 'Cruzamento de Shibuya', w: 30, h: 22 },
+    { id: 'jujutsu', nome: 'Escola Jujutsu de Tóquio', w: 40, h: 30 },
     { id: 'shinjuku', nome: 'Becos de Shinjuku', w: 22, h: 16 },
     { id: 'metro', nome: 'Estação de metrô', w: 26, h: 16 },
     { id: 'kyoto', nome: 'Rua antiga de Kyoto', w: 24, h: 18 },

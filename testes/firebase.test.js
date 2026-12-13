@@ -27,7 +27,7 @@ function falso(R) {
     const [c] = p.split('/');
     if (c === 'fichas') return mestre() || (logado() && !!d && (d.dono === user.uid || d.visivel === true));
     if (c === 'rolagens' || c === 'mesa' || c === 'linhas') return logado();
-    if (c === 'mestre') return mestre();
+    if (c === 'mestre' || c === 'cenas' || c === 'cenaFundos' || c === 'guardadas') return mestre();
     if (c === 'pessoas' || c === 'mestres') return mestre() || (logado() && p.split('/')[1] === user.uid);
     if (c === 'tokens') return mestre() || (logado() && !!d && d.oculto === false);
     if (c === 'msgs' || c === 'audios') return mestre() || (logado() && !!d && (d.para === 'todos' || d.para === user.uid || d.deUid === user.uid));
@@ -54,7 +54,7 @@ function falso(R) {
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
         txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12);
     }
-    if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
+    if (c === 'mesa' || c === 'mestre' || c === 'mestres' || c === 'cenas' || c === 'cenaFundos' || c === 'guardadas') return mestre();
     if (c === 'pessoas') {
       if (depois === undefined) return mestre();
       const ks = ['nome', 'tipo', 'login', 'gm', 'em'];
@@ -171,7 +171,13 @@ function falso(R) {
       doc: (id) => docRef(c + '/' + (id || ('auto' + Date.now().toString(36) + (seq++)))),
       async add(data) { const r = docRef(c + '/auto' + Date.now().toString(36) + (seq++)); await r.set(data); return r; }
     }),
-    batch() { const ops = []; return { delete: (r) => ops.push(r), commit: () => Promise.all(ops.map((r) => r.delete())) }; }
+    batch() {
+      const ops = [];
+      return {
+        set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), delete: (r) => ops.push(() => r.delete()),
+        commit: async () => { for (const f of ops) await f(); }
+      };
+    }
   };
   class Google { setCustomParameters() { } }
   const contas = () => JSON.parse(localStorage.getItem('fakeauth') || '{}');
@@ -418,9 +424,60 @@ function falso(R) {
   ok(await esperar(m, (id) => !!document.querySelector('.tk.oculto[data-tk="' + id + '"]'), idTkNpc), 'mestre continua vendo a peça escondida');
   await m.click('[data-a="tab-sel-x"]');
   await m.click('[data-a="tab-moldes"]'); await quadro(m);
+  await m.click('.trocar-fundo summary'); await quadro(m);
   await m.click('.molde[data-v="metro"]');
   ok(await esperar(j, () => APP.mapaAtual().molde === 'metro'), 'jogador vê o mapa que o mestre escolheu');
   await m.click('.folha-x');
+
+  // névoa: o jogador não vê nem ataca o que está no escuro
+  await m.evaluate((id) => APP.banco.token(id, { oculto: false }), idTkNpc);
+  await esperar(j, (id) => !!document.querySelector('.tk[data-tk="' + id + '"]'), idTkNpc);
+  await m.evaluate((id) => {
+    const t = APP.estado.tokens[id], mp = APP.mapaAtual(), a = new Array(mp.w * mp.h + 1).join('0').split('');
+    a[Math.min(t.y, mp.h - 1) * mp.w + Math.min(t.x, mp.w - 1)] = '1';
+    return APP.banco.mapa({ nevoa: a.join('') });
+  }, idTkNpc);
+  ok(await esperar(j, (id) => !document.querySelector('.tk[data-tk="' + id + '"]') && !!document.querySelector('.tab-nevoa:not(.gm)'), idTkNpc), 'peça na névoa some pro jogador');
+  ok(await j.evaluate((a) => !APP.alvos(a.ana).some((x) => x.id === a.npc), { ana: idAna, npc: idNpc }), 'jogador não escolhe de alvo quem está na névoa');
+  ok(await esperar(m, (id) => !!document.querySelector('.tk[data-tk="' + id + '"]') && !!document.querySelector('.tab-nevoa.gm'), idTkNpc), 'mestre vê através da névoa');
+  await m.evaluate(() => APP.banco.mapa({ nevoa: null }));
+  ok(await esperar(j, (id) => !!document.querySelector('.tk[data-tk="' + id + '"]') && !document.querySelector('.tab-nevoa'), idTkNpc), 'tirar a névoa mostra a peça de novo');
+
+  // mapas salvos: só o mestre lê; ele prepara a escola com um corpo e põe na mesa
+  const negCena = await j.evaluate(async () => Promise.all(['cenas', 'guardadas', 'cenaFundos'].map((c) => firebase.firestore().collection(c).get().then(() => 'leu', (e) => e.code))));
+  ok(negCena.every((c) => c === 'permission-denied'), 'jogador não lê os mapas guardados');
+  await m.click('[data-a="tab-moldes"]'); await quadro(m);
+  await m.click('[data-a="cena-novo"]'); await quadro(m);
+  await m.fill('#cena-nome', 'Escola');
+  await m.click('.molde[data-v="jujutsu"]'); await m.waitForSelector('.tab-prep');
+  await m.click('[data-a="tab-pecas"]'); await quadro(m);
+  await m.click('.obj-b[data-v="corpo"]'); await m.waitForSelector('.tk-obj');
+  await j.waitForTimeout(200);
+  ok(await j.evaluate(() => APP.mapaAtual().molde === 'metro' && !document.querySelector('.tk-obj')), 'jogador não vê o mapa que o mestre prepara');
+  await m.click('.tab-prep [data-a="cena-mesa"]'); await quadro(m);
+  await m.click('.folha [data-a="cena-mesa-ok"]');
+  ok(await esperar(j, () => APP.mapaAtual().molde === 'jujutsu' && !!document.querySelector('.tk-obj')), 'pôr na mesa: jogador passa a ver a escola com o corpo');
+  ok(await esperar(j, (a) => !!document.querySelector('.tk[data-tk="' + a.ana + '"]') && !document.querySelector('.tk[data-tk="' + a.npc + '"]'), { ana: idTkAna, npc: idTkNpc }), 'a peça do jogador vai junto; o NPC fica no mapa guardado');
+  base = await db(m);
+  ok(base['guardadas/' + idTkNpc] && base['guardadas/' + idTkNpc].cena && !base['tokens/' + idTkNpc], 'NPC guardado no mapa velho');
+
+  // duas peças no mesmo quadrado: lado a lado, e o jogador pega a dele
+  const ana0 = base['tokens/' + idTkAna];
+  await m.evaluate((a) => APP.banco.criarToken({ dono: APP.estado.user.uid, ficha: '', nome: 'Guarda', foto: '', tipo: 'peca', x: a.x, y: a.y, tam: 1, oculto: false, em: Date.now() }), ana0);
+  ok(await esperar(j, () => document.querySelectorAll('.tk.junto').length === 2), 'jogador vê as duas peças lado a lado');
+  await j.evaluate((a) => { const s = document.querySelector('.tab').getBoundingClientRect(); APP.vista = { x: s.width / 2 - (a.x * 64 + 32), y: 200 - (a.y * 64 + 32), z: 1 }; APP.render(); }, ana0);
+  await quadro(j); await j.waitForTimeout(350);
+  const bAna = await j.locator('.tk[data-tk="' + idTkAna + '"]').boundingBox();
+  const meio = { x: 200, y: bAna.y + bAna.height / 2 };
+  await j.mouse.move(meio.x, meio.y); await j.mouse.down();
+  await j.mouse.move(meio.x, meio.y + 3 * 64, { steps: 10 }); await j.waitForTimeout(400);
+  ok(await esperar(m, (a) => APP.estado.tokens[a.id] && APP.estado.tokens[a.id].y === a.y, { id: idTkAna, y: ana0.y + 3 }), 'mestre vê a peça andando antes do jogador soltar');
+  await j.mouse.up(); await j.waitForTimeout(200);
+  base = await db(m);
+  const guarda = Object.keys(base).find((k) => k.startsWith('tokens/') && base[k].nome === 'Guarda');
+  ok(base['tokens/' + idTkAna].y === ana0.y + 3 && base[guarda].y === ana0.y, 'no meio das duas, o jogador pega a peça dele');
+  ok(await esperar(j, () => !document.querySelector('.tk.junto')), 'separadas, voltam ao tamanho normal');
+  await m.evaluate((k) => APP.banco.apagarToken(k), guarda.split('/')[1]);
 
   // ---------- celular ----------
   await j.goto(srv.url + '#/cel'); await j.waitForSelector('.cel');
