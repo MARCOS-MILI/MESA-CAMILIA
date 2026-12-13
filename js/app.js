@@ -206,16 +206,24 @@
   };
 
   /* lista de rolagens (todos veem) */
+  APP.rolTot = function (r) { return '<div class="rol-tot">' + (r.acao === 'uso' ? '<span class="k">術</span>' : APP.h(r.total)) + '</div>'; };
+  /* "contra Fulano · DT 13 · acertou", "Desviar contra 17 · conseguiu", "em Fulano" */
+  APP.rolAlvo = function (r) {
+    var h = APP.h; if (!r.alvo) return '';
+    if (r.acao === 'ataque') return '<em class="rol-a">contra ' + h(r.alvo) + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? 'acertou' : 'errou') + '</b>' : '') + '</em>';
+    if (r.acao === 'reacao') return '<em class="rol-a">contra o ataque de ' + h(r.alvo) + (r.dt !== undefined ? ' (' + h(r.dt) + ') · <b>' + (r.ok ? 'conseguiu' : 'não conseguiu') + '</b>' : '') + '</em>';
+    return '<em class="rol-a">em ' + h(r.alvo) + '</em>';
+  };
   APP.feed = function (lista, limite) {
     var h = APP.h;
     var l = (APP.estado.secretas || []).concat(lista || []).sort(function (a, b) { return b.em - a.em; }).slice(0, limite || 40);
     if (!l.length) return '<p class="nota">Nenhuma rolagem ainda.</p>';
     return '<ol class="feed">' + l.map(function (r) {
       var hora = new Date(r.em); hora = ('0' + hora.getHours()).slice(-2) + ':' + ('0' + hora.getMinutes()).slice(-2);
-      return '<li class="rol' + (r.critico ? ' crit' : '') + (r.secreta ? ' secreta' : '') + '" data-key="' + h(r.id || r.em) + '">' +
-        '<div class="rol-tot">' + h(r.total) + '</div>' +
+      return '<li class="rol' + (r.critico ? ' crit' : '') + (r.secreta ? ' secreta' : '') + (r.acao === 'ataque' || r.acao === 'reacao' ? (r.ok ? ' deu' : ' naodeu') : '') + '" data-key="' + h(r.id || r.em) + '">' +
+        APP.rolTot(r) +
         '<div class="rol-txt"><b>' + h(r.quem) + '</b> <span>' + h(r.titulo) + '</span>' + (r.secreta ? ' <i>secreta</i>' : '') +
-        '<small>' + h(r.texto) + '</small></div><time>' + hora + '</time></li>';
+        APP.rolAlvo(r) + '<small>' + h(r.texto) + '</small>' + (r.efeito ? '<small class="rol-ef">' + h(r.efeito) + '</small>' : '') + '</div><time>' + hora + '</time></li>';
     }).join('') + '</ol>';
   };
 
@@ -231,11 +239,14 @@
     rolagem: function (F) {
       var h = APP.h, r = F.r;
       return '<div class="res' + (r.critico ? ' crit' : '') + (F.flash ? ' flash' : '') + '">' +
-        '<p class="res-tit">' + h(r.titulo) + (r.secreta ? ' <i>(secreta)</i>' : '') + '</p>' +
-        (F.flash ? '<p class="res-flash"><span class="k">黒閃</span> Flash Negro</p>' : r.critico ? '<p class="res-flash">Crítico</p>' : '') +
-        '<p class="res-tot" data-key="t' + h(r.em) + '">' + h(r.total) + '</p>' +
+        '<p class="res-tit">' + (F.outro ? h(r.quem) + ': ' : '') + h(r.titulo) + (r.secreta ? ' <i>(secreta)</i>' : '') + '</p>' +
+        (F.flash ? '<p class="res-flash"><span class="k">黒閃</span> Flash Negro</p>' : r.critico ? '<p class="res-flash">Crítico</p>' : F.falha ? '<p class="res-flash falha">Falha crítica</p>' : '') +
+        '<p class="res-tot" data-key="t' + h(r.em) + '">' + (r.acao === 'uso' ? '<span class="k">術</span>' : h(r.total)) + '</p>' +
+        (r.alvo ? '<p class="res-alvo' + (r.dt !== undefined ? (r.ok ? ' deu' : ' naodeu') : '') + '">' + APP.rolAlvo(r) + '</p>' : '') +
         '<p class="res-txt">' + h(r.texto) + '</p>' +
+        (r.efeito ? '<p class="res-ef">' + h(r.efeito) + '</p>' : '') +
         (F.extra ? '<p class="res-extra">' + h(F.extra) + '</p>' : '') +
+        (APP.reacaoHtml ? APP.reacaoHtml(r) : '') +
         (F.de ? '<button class="bt fan" data-a="rolar-de-novo">Rolar de novo</button>' : '') + '</div>';
     },
     dados: function (F) {
@@ -298,14 +309,35 @@
       texto: String(res.texto).slice(0, 300), total: Number(res.total) || 0,
       em: Date.now(), critico: !!(res.critico || opt.flash)
     };
+    if (res.falha) r.texto = (r.texto + ' · falha crítica').slice(0, 300);
+    if (opt.acao) r.acao = String(opt.acao).slice(0, 12);
+    if (opt.efeito) r.efeito = String(opt.efeito).slice(0, 300);
+    if (opt.alvo && opt.alvo.nome) {
+      r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
+      /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
+      if (opt.alvo.dt !== undefined && opt.alvo.dt !== null) { r.dt = Number(opt.alvo.dt) || 0; r.ok = res.falha ? false : res.critico ? true : r.total >= r.dt; }
+    }
     var secreta = APP.gm && E.secreta;
     if (secreta) { E.secretas = [Object.assign({ secreta: true }, r)].concat(E.secretas).slice(0, 20); }
-    else if (APP.banco) APP.banco.rolar(r).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); });
-    APP.estado.folha = { tipo: 'rolagem', r: Object.assign({ secreta: secreta }, r), flash: !!opt.flash, critico: r.critico, extra: opt.extra || '', de: opt.de };
+    else if (APP.banco) mandar(r);
+    if (opt.quieto) { APP.render(); return r; }
+    APP.estado.folha = { tipo: 'rolagem', r: Object.assign({ secreta: secreta }, r), flash: !!opt.flash, critico: r.critico, falha: !!res.falha, extra: opt.extra || '', de: opt.de };
     APP.efeito(r.critico ? 'flash' : 'rolar');
     APP.render();
     return r;
   };
+  /* manda a rolagem. Se as regras do console ainda forem as velhas (sem alvo, DT e efeito), manda sem esses campos */
+  var BASE = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'], avisouRegras = false;
+  function mandar(r) {
+    APP.banco.rolar(r).catch(function (e) {
+      if (!(e && e.code === 'permission-denied' && Object.keys(r).length > BASE.length)) throw e;
+      var v = {}; BASE.forEach(function (k) { v[k] = r[k]; });
+      var a = r.alvo ? (r.acao === 'ataque' || r.acao === 'reacao' ? ' · contra ' + r.alvo : ' · em ' + r.alvo) + (r.dt !== undefined ? ', DT ' + r.dt + ': ' + (r.ok ? 'deu' : 'não deu') : '') : '';
+      v.texto = (v.texto + a).slice(0, 300);
+      if (APP.gm && !avisouRegras) { avisouRegras = true; APP.toast('Cole as regras novas no console do Firebase: a rolagem foi sem alvo e efeito.'); }
+      return APP.banco.rolar(v);
+    }).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); });
+  }
   APP.rolarExpr = function (id, titulo, expr, opt) {
     var res = R.rolar(expr);
     if (!res) { APP.toast('Não entendi: ' + expr); return null; }
@@ -314,9 +346,9 @@
     if (opt.dobrar) { res.total *= 2; res.texto += ' × 2 = ' + res.total; }
     return APP.rolagem(id, titulo, res, opt);
   };
-  APP.rolarTeste = function (id, titulo, valor, bonus) {
+  APP.rolarTeste = function (id, titulo, valor, bonus, opt) {
     var res = R.teste(valor, bonus);
-    return APP.rolagem(id, titulo, res, { de: { id: id, titulo: titulo, teste: [valor, bonus || 0] } });
+    return APP.rolagem(id, titulo, res, Object.assign({ de: { id: id, titulo: titulo, teste: [valor, bonus || 0], opt: opt } }, opt || {}));
   };
 
   /* muda PV/PEA/PE. gasto=true respeita o mínimo de PEA. Devolve false se não deu. */
@@ -401,7 +433,7 @@
   A['rolar-livre'] = function () { var v = ($('#expr') || {}).value || ''; if (v.trim()) A['rolar-expr'](v.trim()); };
   A['rolar-de-novo'] = function () {
     var de = APP.estado.folha && APP.estado.folha.de; if (!de) return;
-    if (de.teste) APP.rolarTeste(de.id, de.titulo, de.teste[0], de.teste[1]);
+    if (de.teste) APP.rolarTeste(de.id, de.titulo, de.teste[0], de.teste[1], de.opt);
     else APP.rolarExpr(de.id, de.titulo, de.expr, { de: de });
   };
 
@@ -522,8 +554,8 @@
           Object.keys(fila).forEach(function (id) { if (m[id]) Object.keys(fila[id]).forEach(function (k) { B.por(m[id], k, fila[id][k]); }); });
           APP.estado.fichas = m; APP.estado.carregou = true; APP.aoFichas && APP.aoFichas(); APP.render();
         },
-        rolagens: function (l) { APP.estado.rolagens = l; APP.render(); },
-        combate: function (c) { APP.estado.combate = c; APP.render(); },
+        rolagens: function (l) { var antes = APP.estado.rolagens; APP.estado.rolagens = l; APP.aoRolagens && APP.aoRolagens(l, antes); APP.render(); },
+        combate: function (c) { var antes = APP.estado.combate; APP.estado.combate = c; APP.aoCombate && APP.aoCombate(c, antes); APP.render(); },
         mestre: function (n) { APP.mestre = { texto: n.texto || '', nomes: n.nomes || {} }; APP.render(); },
         mapa: function (m) { APP.estado.mapa = m; APP.render(); },
         fundo: function (f) { APP.estado.fundo = f; APP.render(); },

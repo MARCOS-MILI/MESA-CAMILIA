@@ -49,13 +49,18 @@ service cloud.firestore {
       allow delete: if mestre() || (logado() && resource.data.dono == request.auth.uid);
     }
 
+    // rolagens: todos veem. acao (teste, ataque, reacao, dano, uso), alvo e DT, e o efeito da técnica
     match /rolagens/{id} {
       allow read: if logado();
       allow create: if logado()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'])
+        && request.resource.data.keys().hasOnly(['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito'])
         && request.resource.data.texto is string
-        && request.resource.data.texto.size() <= 300;
+        && request.resource.data.texto.size() <= 300
+        && request.resource.data.get('efeito', '') is string
+        && request.resource.data.get('efeito', '').size() <= 300
+        && request.resource.data.get('alvo', '') is string
+        && request.resource.data.get('alvo', '').size() <= 40;
       allow delete: if mestre();
     }
 

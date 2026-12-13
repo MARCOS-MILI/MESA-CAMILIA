@@ -19,7 +19,7 @@ const FICHA = {
     nome: 'Teste Mestiço', especie: 'mestico', grau: 0, ear: true, especAv: true,
     attr: { jujutsu: 4, fisico: 2, agilidade: 2, intelecto: 1, carisma: 1 },
     tecnicas: [
-      { nome: 'Prisão', nEfeitos: 3, alcance: 1, duracao: 1, lim: { custo: 1, outras: 2 }, pvCusto: '1d6' },
+      { nome: 'Prisão', nEfeitos: 3, alcance: 1, duracao: 1, lim: { custo: 1, outras: 2 }, pvCusto: '1d6', texto: 'Correntes prendem o alvo.' },
       { nome: 'Espinhos', nEfeitos: 2, lim: { outras: 1 }, dado: '2d6' },
       { nome: 'Esmagamento', nEfeitos: 2, lim: { outras: 1 }, dado: '2d10' },
       { nome: 'Sangria', nEfeitos: 1, lim: { outras: 1 }, peaFixo: 0, trocaPV: 3, trocaMax: 20 }
@@ -87,9 +87,10 @@ async function rodar(largura) {
   await clicar(p, '.usar li:nth-child(1) [data-a="usar"]');
   ok(await num('pea') === 30 && await num('pe') === 10, 'usar Prisão gasta 14 PEA e 1 PE');
   const pvP = await num('pv');
-  ok(pvP >= 17 && pvP <= 22 && /Prisão: PV perdido/.test(await txt('.res-tit')) && /Gastou 14 PEA/.test(await txt('.res-txt')), 'Prisão tira 1d6 PV sozinha e mostra a rolagem (' + pvP + ')');
+  const usoP = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).find((r) => r.titulo === 'Prisão'));
+  ok(pvP >= 17 && pvP <= 22 && usoP && usoP.acao === 'uso' && /Perdeu \d PV/.test(usoP.texto) && /-14 PEA/.test(await txt('#toast')), 'Prisão tira 1d6 PV sozinha e vai pra mesa (' + pvP + ')');
+  ok(usoP && usoP.efeito === 'Correntes prendem o alvo.', 'o uso da técnica leva o efeito pra mesa ver');
   ok(/perde 1d6 PV/.test(await txt('.usar')) && /3 PV = 1 PEA/.test(await txt('.usar')), 'lista de técnicas mostra o custo em PV e a troca');
-  await clicar(p, '.folha-x');
   await clicar(p, '.usar li:nth-child(3) [data-a="usar"]');
   await p.waitForSelector('.folha.aberta .res-tot');
   ok(/Esmagamento/.test(await txt('.res-tit')), 'técnica com dado rola o dano');
@@ -245,6 +246,47 @@ async function rodar(largura) {
   await preencher(p, 'textarea[data-mestre="texto"]', 'nota do mestre');
   await p.waitForTimeout(800);
   ok(/nota do mestre/.test(await p.evaluate(() => localStorage.getItem('cam:db'))), 'anotação do mestre salva');
+
+  // vez de quem, alvo, DT e reação
+  ok(await p.isVisible('.vez-b') && /Rodada 2/.test(await txt('.vez-b')), 'botão da vez aparece com a rodada');
+  await clicar(p, '.vez-b');
+  ok(await p.locator('.folha .ini-i').count() === 2 && await p.isVisible('.folha .ini-i.vez'), 'tocar na vez mostra a ordem e de quem é a vez');
+  await larguraOk('folha da vez');
+  await clicar(p, '.folha-x');
+  const ids = await p.evaluate(() => { const f = APP.estado.fichas, k = Object.keys(f); return { pj: k.find((i) => f[i].tipo === 'pj'), npc: k.find((i) => f[i].tipo === 'npc') }; });
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate');
+  await p.waitForSelector('.alvo-cartao');
+  await larguraOk('cartão do alvo');
+  await clicar(p, '.alvo-c[data-v="' + ids.npc + '"]');
+  const velNpc = await p.evaluate((i) => APP.c(i).vel, ids.npc);
+  ok(Number((await txt('.dt-l b')).trim()) === velNpc && /velocidade/.test(await txt('.dt-l small')), 'alvo mostra a DT = velocidade dele (' + velNpc + ')');
+  ok(/Atacar/.test(await txt('.cartao:has(.at-bts) .tit')), 'com alvo, os testes viram ataque');
+  await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.5; });
+  await clicar(p, '.at-bt[data-v="fisico"]');
+  const fis = await p.evaluate((i) => APP.c(i).attr.fisico, ids.pj);
+  ok(/Ataque com Físico/.test(await txt('.res-tit')) && /contra .* DT \d+ · acertou/.test(await txt('.res-alvo')) === (12 + fis >= velNpc), 'ataque compara com a DT (' + (12 + fis) + ' contra ' + velNpc + ')');
+  const at = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).sort((a, b) => b.em - a.em)[0]);
+  ok(at.acao === 'ataque' && at.alvoId === ids.npc && at.dt === velNpc && at.ok === (at.total >= velNpc), 'ataque vai pra mesa com alvo e DT');
+  await clicar(p, '.folha-x');
+  await preencher(p, 'input[data-a-mudar="dt-outra"]', '3'); await p.dispatchEvent('input[data-a-mudar="dt-outra"]', 'change'); await quadro(p);
+  ok((await txt('.dt-l b')).trim() === '3' && /mestre/.test(await txt('.dt-l small')), 'dá pra pôr outra DT');
+  await clicar(p, '.at-bt[data-v="fisico"]');
+  ok(/acertou/.test(await txt('.res-alvo')) && await p.isVisible('.folha .reage'), 'acertou: o alvo pode desviar ou bloquear');
+  await clicar(p, '.folha [data-a="reagir"][data-v="desviar"]');
+  const agiN = await p.evaluate((i) => APP.c(i).attr.agilidade, ids.npc);
+  ok(/Desviar/.test(await txt('.res-tit')) && /contra o ataque de/.test(await txt('.res-alvo')), 'reação de desviar rola contra o ataque');
+  const re = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).sort((a, b) => b.em - a.em)[0]);
+  ok(re.acao === 'reacao' && re.ficha === ids.npc && re.ok === (12 + agiN >= 12 + fis), 'no empate a reação ganha (' + (12 + agiN) + ' contra ' + (12 + fis) + ')');
+  await p.evaluate(() => { Math.random = window.__r; });
+  await clicar(p, '.folha-x');
+  await p.evaluate((i) => APP.set(i, 'cond.imobilizado', true), ids.npc); await quadro(p);
+  await clicar(p, '.alvo-c[data-v="' + ids.npc + '"]');
+  ok((await txt('.dt-l b')).trim() === '0' && /Imobilizado/.test(await txt('.alvo-cartao')), 'alvo Imobilizado: DT 0 e sem reação');
+  await clicar(p, '.alvo-cartao [data-a="alvo"][data-v=""]');
+  ok(!(await p.isVisible('.dt-l')) && /Testes/.test(await txt('.cartao:has(.at-bts) .tit')), 'Ninguém tira o alvo');
+  await p.evaluate((i) => APP.set(i, 'cond.imobilizado', null), ids.npc);
+  await p.goto(srv.url + '#/mesa');
+  await p.waitForSelector('.mesa');
 
   // dados livres
   await clicar(p, '#flutua');

@@ -349,7 +349,7 @@
     var r = rolar('2d10', rng);
     var nat = r.total, mod = n(valor) + n(bonus);
     return {
-      nat: nat, mod: mod, total: nat + mod, critico: nat === 20, dados: r.partes[0].vals,
+      nat: nat, mod: mod, total: nat + mod, critico: nat === 20, falha: nat === 2, dados: r.partes[0].vals,
       texto: '2d10 (' + r.partes[0].vals.join(', ') + ')' + (mod ? (mod > 0 ? ' + ' : ' - ') + Math.abs(mod) : '') + ' = ' + (nat + mod)
     };
   }

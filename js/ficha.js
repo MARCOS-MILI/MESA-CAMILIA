@@ -138,7 +138,9 @@
     var tests = D.ATRIBUTOS.map(function (at) {
       return '<button class="at-bt" data-a="teste" data-v="' + at.id + '"><small>' + at.curto + '</small><b>' + c.attr[at.id] + '</b></button>';
     }).join('');
-    html += U.cartao('試', 'Testes', '<div class="at-bts">' + tests + '</div>' +
+    if (APP.abas.alvo) html += APP.abas.alvo(id);
+    var al = APP.alvoDe && APP.alvoDe(id);
+    html += U.cartao('試', al ? 'Atacar ' + h(al.nome) : 'Testes', '<div class="at-bts">' + tests + '</div>' +
       '<div class="linha fim"><span class="nota">2d10 + atributo + bônus. 20 natural é crítico.</span>' + U.campo('Bônus', 'combate.bonus', n(cb.bonus), { num: true, cls: 'curto' }) + '</div>');
 
     var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
@@ -163,6 +165,7 @@
     }).join('') + '</ul>' : '<p class="nota">Nenhuma técnica. Crie na aba Técnicas.</p>';
     html += U.cartao('術', d.inata && d.inata.nome ? h(d.inata.nome) : 'Técnicas', lt);
     if (APP.abas.combateExtras) html += APP.abas.combateExtras(id, f, c, d);
+    if (APP.abas.mesaViva && APP.banco.tipo !== 'local') html += APP.abas.mesaViva();
     if (c.avisos.length) html += U.cartao('注', 'Conferir', U.avisos(c.avisos), 'aviso');
     return html;
   };
@@ -198,8 +201,17 @@
   };
   A.teste = function (at, x, el) {
     var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id), nome = D.ATRIBUTOS.filter(function (a) { return a.id === at; })[0].nome;
-    APP.rolarTeste(id, 'Teste de ' + nome, c.attr[at], n(f.d.combate && f.d.combate.bonus));
+    var al = APP.alvoDe && APP.alvoDe(id), bonus = n(f.d.combate && f.d.combate.bonus);
+    if (al) APP.rolarTeste(id, 'Ataque com ' + nome, c.attr[at], bonus, APP.comAlvo(id, 'ataque'));
+    else APP.rolarTeste(id, 'Teste de ' + nome, c.attr[at], bonus, { acao: 'teste' });
   };
+  /* o que a técnica faz, pra mesa ver junto da rolagem (NPC não manda: o mestre guarda o segredo) */
+  function efeitoTec(f, t) {
+    if (f.tipo !== 'pj') return '';
+    var s = String(t.texto || t.efeitos || '').replace(/\s+/g, ' ').trim();
+    return s.length > 300 ? s.slice(0, 297) + '...' : s;
+  }
+  function opcoes(id, acao, o) { return APP.comAlvo ? APP.comAlvo(id, acao, o) : Object.assign(o, { acao: acao }); }
   function pagarFort(id, c) {
     if (!c.fort) return true;
     return APP.status(id, 'pea', -c.fort, true);
@@ -214,7 +226,7 @@
     if (!pagarFort(id, c)) return;
     var extra = c.fort ? 'Fortificado com ' + c.fort + ' PEA.' : '';
     if (flash) extra = 'Flash Negro: (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = +' + c.flash + '. ' + extra;
-    APP.rolarExpr(id, (flash ? 'Flash Negro: ' : '') + nome, expr, { flash: flash, bonus: flash ? c.flash : 0, dobrar: lm, extra: extra.trim(), de: null });
+    APP.rolarExpr(id, (flash ? 'Flash Negro: ' : '') + nome, expr, opcoes(id, 'dano', { flash: flash, bonus: flash ? c.flash : 0, dobrar: lm, extra: extra.trim(), de: null }));
   }
   A.golpe = function (qual, x, el) { golpe(APP.fichaDe(el), qual, false); };
   A.flash = function (x, y, el) { golpe(APP.fichaDe(el), 'punho', true); };
@@ -268,10 +280,12 @@
       extra += ' Perdeu ' + pv.total + ' PV' + (/d/.test(pv.expr) ? ' (' + pv.texto + ')' : '') + '.';
     }
     APP.mexer(id, o);
-    var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica';
-    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, { dobrar: lm, extra: extra, de: null });
-    else if (pv && /d/.test(pv.expr)) APP.rolagem(id, nome + ': PV perdido', { total: pv.total, texto: pv.texto + ' · ' + extra });
-    else { APP.toast(nome + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE' + (pv && pv.total > 0 ? ', -' + pv.total + ' PV' : '') + '.'); APP.efeito(pv && pv.total > 0 ? 'dano' : 'gasto'); }
+    var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica', ef = efeitoTec(f, t);
+    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef }));
+    else {
+      APP.rolagem(id, nome, { total: 0, texto: extra }, opcoes(id, 'uso', { efeito: ef, quieto: true }));
+      APP.toast(nome + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE' + (pv && pv.total > 0 ? ', -' + pv.total + ' PV' : '') + '.'); APP.efeito(pv && pv.total > 0 ? 'dano' : 'gasto');
+    }
     avisoFim(o);
   };
   function avisoFim(o) {
@@ -305,6 +319,7 @@
     o['d.dano.pv'] = n(f.d.dano && f.d.dano.pv) + q * por;
     APP.mexer(id, o);
     APP.estado.folha = null;
+    APP.rolagem(id, t.nome || 'Técnica', { total: 0, texto: 'Trocou ' + (q * por) + ' PV por ' + q + ' PEA' + (tc.pe ? ' e gastou ' + tc.pe + ' PE' : '') + '.' }, { acao: 'uso', efeito: efeitoTec(f, t), quieto: true });
     APP.toast((t.nome || 'Técnica') + ': -' + (q * por) + ' PV, +' + q + ' PEA' + (tc.pe ? ', -' + tc.pe + ' PE' : '') + '.');
     APP.efeito('dano');
     APP.render();

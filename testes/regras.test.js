@@ -154,6 +154,8 @@ t('teste de atributo e crítico com 20 natural', function () {
   var c = R.teste(3, 2, seq([0.99, 0.99]));
   assert.deepStrictEqual([c.nat, c.total, c.critico], [20, 25, true]);
   assert.strictEqual(R.teste(3, 0, seq([0, 0])).critico, false);
+  assert.strictEqual(R.teste(3, 0, seq([0, 0])).falha, true);
+  assert.strictEqual(R.teste(3, 0, seq([0.5, 0])).falha, false);
 });
 
 t('PEA não passa de 1 ao gastar (Maldição pode zerar)', function () {

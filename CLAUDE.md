@@ -12,6 +12,7 @@ Repositório: `MARCOS-MILI/MESA-CAMILIA` (o Marcos criou em 09/12/2026; o app do
 4. 09/12/2026, print do Lucas (mestre): simular a mesa mexendo as peças com foto; "sistema de comunicação como se fosse o celular", que ele possa desativar, com interferência; "mesmo se for só por texto tá de boas, e o áudio bem fudido também". Inventário não precisa (já existe a aba Bolsa).
 5. 09/12/2026: a parte do mestre (aba Mesa e tudo que o mestre mexe) só pra e-mails escolhidos por ele, que podem ser vários. Isso é a lista de e-mails no `mestre()` das regras, só no console. O resto é jogador e vê só a própria ficha. Ele vai mandar as fichas dos jogadores pra virar arquivo de "Importar" (`{camellia: 1, tipo: 'pj', d}`). Esses arquivos têm coisa pessoal do personagem: não entram no repositório, vão direto pra ele.
 6. 10/12/2026: um mestre tem o Chrome bloqueado e precisa entrar com usuário e senha (feito: "Quem é mestre" na tela Mesa). E poder editar a ficha depois de criada (feito: botão "Editar ficha" no topo; os campos já ficavam na aba Ficha, mas ele não achou).
+7. 13/12/2026: jogadores verem a iniciativa e as rolagens (aviso quando alguém rola), escolher quem atacar vendo a DT, e os outros verem os testes com os efeitos (feito: `js/combate.js`).
 
 ## Como falar com ele
 
@@ -27,7 +28,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 
 | Arquivo | O que é |
 |---|---|
-| `index.html` | Página única. Ordem dos scripts: `firebase-config.js`, `js/dados.js`, `regras.js`, `banco.js`, `app.js`, `ficha.js`, `extras.js`, `mestre.js`, `ajuda.js`, `moldes.js`, `tabuleiro.js`, `celular.js`, `APP.iniciar()`. |
+| `index.html` | Página única. Ordem dos scripts: `firebase-config.js`, `js/dados.js`, `regras.js`, `banco.js`, `app.js`, `ficha.js`, `extras.js`, `mestre.js`, `combate.js`, `ajuda.js`, `moldes.js`, `tabuleiro.js`, `celular.js`, `APP.iniciar()`. |
 | `js/dados.js` | Tabelas do livro (espécies, graus, peculiaridades, maestrias, condições, shikigami, mecha). |
 | `js/regras.js` | Contas puras (`REGRAS.calc`, `tecnica`, `shikigami`, `mecha`, `mudar`, `rolar`, `teste`, `importar`). Roda no node. |
 | `js/banco.js` | `BANCO.Local` (localStorage) e `BANCO.Fire` (Google ou usuário e senha + Firestore), mesma interface. O SDK só é baixado com o Firebase configurado. |
@@ -35,6 +36,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 | `js/ficha.js` | Tela inicial e abas Combate, Ficha, Técnicas, Maestria, Bolsa. Peças de interface em `APP.ui`. |
 | `js/extras.js` | Aba Extras (shikigamis e mechas) e o bloco "Invocações" no Combate. |
 | `js/mestre.js` | Tela Mesa: iniciativa, fichas ao vivo, rolagens, NPCs, anotações. |
+| `js/combate.js` | Combate ao vivo pra todos: botão "vez de quem" no canto (`#vez`, folha `mesa-viva` com a ordem e as rolagens), cartão Alvo na aba Combate (DT = Velocidade do alvo, 0 se Imobilizado, ou "Outra DT"), teste vira ataque com alvo, reação Desviar/Bloquear de quem foi acertado, aviso no topo quando outra pessoa rola (`#pop`). |
 | `js/ajuda.js` | Explicações curtas: botão `?` (`APP.ui.q`) em condições, golpe, técnicas, limitações, e cada nível de maestria é tocável. Texto em `APP.AJUDA`; `geral: true` é resumo sem número do livro. O mestre completa ou troca (fica em `mesa/ajuda`). |
 | `js/moldes.js` | Oito mapas prontos em SVG desenhado por código (Shibuya, Shinjuku, metrô, Kyoto, santuário, escola, hospital, em branco). Quadrado de 64 px. `MOLDES.url(id)` faz a imagem uma vez só. |
 | `js/tabuleiro.js` | Tela Mapa: arrastar peça (encaixa no quadrado, régua em metros), mover e dar zoom no mapa (dedo, pinça, roda), painel da peça, folhas "Colocar no mapa" e "Mapa da mesa". A peça acompanha nome e foto da ficha. |
@@ -57,7 +59,7 @@ A passagem da conversa anterior chegou cortada no meio do `dados.js`. Tudo a par
 ## Modelo de dados
 
 - `fichas/{id}`: `{dono, donoNome, tipo: 'pj'|'npc', visivel, d, atualizadoEm}`. `d` segue `REGRAS.nova()`. Jogador lê as próprias e as `visivel` (duas consultas, por causa das regras); o mestre lê todas.
-- `rolagens/{id}`: `{uid, quem, ficha, titulo, texto, total, em, critico}`. Só as 40 últimas aparecem. Rolagem secreta do mestre não é enviada.
+- `rolagens/{id}`: `{uid, quem, ficha, titulo, texto, total, em, critico}` e, opcionais, `acao` (`teste`, `ataque`, `reacao`, `dano`, `uso`), `alvo` (nome público, nunca o escondido), `alvoId`, `dt`, `ok` (acertou ou a reação deu) e `efeito` (texto da técnica, só de ficha de jogador; até 300). Ataque e reação dão certo com total >= DT (empate é da reação), 20 natural sempre, 2 natural nunca. Só as 40 últimas aparecem. Rolagem secreta do mestre não é enviada. Se o console ainda tiver as regras velhas, o app manda de novo sem os campos novos.
 - `mesa/mapa`: `{molde, w, h, grade, quad}` (`quad` = metros por quadrado, padrão 2). `mesa/fundo`: `{img, w, h}`, foto do mestre reduzida (até 1600 px).
 - `tokens/{id}`: `{dono, ficha, nome, foto, fotoDe, tipo: 'pj'|'npc'|'peca', x, y, tam, oculto, em}`. Foto é JPEG quadrado de 160 px. O jogador lê as não escondidas (`where oculto == false`) e mexe só nas dele. O nome da peça é `d.nome` da ficha (nunca o nome real escondido).
 - `mesa/celular`: `{desligado, ruido: 0-3, audio, cortados: {uid: true}}`. `linhas/{id}`: contato do celular, `{dono, nome, npc, agenda}`; a do jogador tem id = uid, a do mestre `npc-...`.
@@ -82,9 +84,9 @@ Escuro quase preto, energia em azul e violeta, selos vermelhos com kanji (呪, �
 ## Testes
 
 ```
-node testes/regras.test.js     # contas (27 testes)
-node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa, celular, PV automático e explicações (190 checagens)
-node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular, áudio e mestre escolhido no site (75)
+node testes/regras.test.js     # contas (27 testes, com a falha crítica no 2 natural)
+node testes/app.test.js        # navegador, modo local, 360 e 400 px, com mapa, celular, PV automático, explicações, vez, alvo, DT e reação (220 checagens)
+node testes/firebase.test.js   # navegador, Firebase falso com as regras do firestore.rules, senha, peças, celular, áudio, mestre escolhido no site, aviso de rolagem e reação entre aparelhos (88)
 ```
 Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem `playwright install`. Os testes sobem um servidor próprio (`testes/servidor.js`) e trocam o `firebase-config.js` (o `app.test.js` por uma config vazia, pra ficar no modo local; o `firebase.test.js` por uma falsa). O teste do Firebase usa o microfone falso do Chrome pra gravar áudio. Se mexer em regra, mexa igual no `firestore.rules` e no Firebase falso do teste.
 
@@ -97,7 +99,7 @@ Em sessão na nuvem o Playwright já vem instalado: não rode `npm install` nem 
 
 ## Pendências
 
-1. O Marcos colar as regras novas no console (com `pessoas` e `mestres`; os e-mails dele estão só no console) e testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
+1. O Marcos colar as regras novas no console (com `pessoas`, `mestres` e os campos novos de `rolagens` de 13/12; os e-mails dele estão só no console) e testar no site de verdade: entrar com o Google (tem que aparecer a aba Mesa), criar conta com usuário e senha em outro aparelho, mandar mensagem e mexer peça.
 2. Conferir com o livro os números base de Corpo Amaldiçoado e Maldição (hoje zero, com aviso) e as suposições 9 a 16 de `docs/REGRAS-DO-SISTEMA.md`. O livro está no Drive dele, mas o PDF passa do limite de leitura: peça o texto das páginas 19 a 23 e 126 a 135.
 3. Confirmar com o Lucas a lista "Confirmar com o mestre" do mesmo arquivo.
 
