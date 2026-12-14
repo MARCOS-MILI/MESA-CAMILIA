@@ -322,6 +322,7 @@
     if (opt.cond) { r.cond = String(opt.cond).slice(0, 20); r.condT = Math.max(0, Math.min(20, Math.round(Number(opt.condT) || 0))); }
     if (opt.cont) r.cont = String(opt.cont).slice(0, 40);
     if (opt.emp) r.emp = Math.max(0, Math.min(10, Math.round(Number(opt.emp) || 0)));
+    if (opt.tec) r.tec = true;
     if (opt.alvo && opt.alvo.nome) {
       r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
       /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
@@ -345,8 +346,13 @@
   /* manda a rolagem. Se as regras do console ainda forem as velhas (sem alvo, DT e efeito), manda sem esses campos */
   var BASE = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'], avisouRegras = false;
   function mandar(r) {
+    var negou = function (e) { return e && e.code === 'permission-denied'; };
     APP.banco.rolar(r).catch(function (e) {
-      if (!(e && e.code === 'permission-denied' && Object.keys(r).length > BASE.length)) throw e;
+      /* regras de 14/12 sem o campo tec: manda sem ele (a proteção do alvo não fica sabendo que era técnica) */
+      if (negou(e) && r.tec) { var s = Object.assign({}, r); delete s.tec; return APP.banco.rolar(s); }
+      throw e;
+    }).catch(function (e) {
+      if (!(negou(e) && Object.keys(r).length > BASE.length)) throw e;
       var v = {}; BASE.forEach(function (k) { v[k] = r[k]; });
       var a = r.alvo ? (r.acao === 'ataque' || r.acao === 'reacao' ? ' · contra ' + r.alvo : ' · em ' + r.alvo) + (r.dt !== undefined ? ', DT ' + r.dt + ': ' + (r.ok ? 'deu' : 'não deu') : '') : '';
       var gl = APP.golpeResumo ? APP.golpeResumo(r) : '';

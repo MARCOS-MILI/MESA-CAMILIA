@@ -449,6 +449,43 @@ async function rodar(largura) {
   const tP = tecs.find((t) => t.nome === 'Prisão'), tE = tecs.find((t) => t.nome === 'Espinhos');
   ok(tP.cond === 'imobilizado' && tP.contDado === '2d10' && tP.contT === 4 && tP.contNome === 'Veneno' && tE.precisa === 'imobilizado', 'Atualizar grava nas técnicas o que foi lido');
   ok(/em dia/.test(await txt('.cartao.conferir')), 'depois de atualizar, tudo em dia');
+  // técnica que protege (anula técnica de Jujutsu) e técnica que deixa Anulado (não usa técnica)
+  await p.evaluate((i) => {
+    APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 });
+    APP.mexer(i.npc, { 'd.ajuste.pea': 60, 'd.ajuste.pv': 60, 'd.dano.pea': 0, 'd.tecnicas.arm': { nome: 'Armadura Teste', efeitos: 'Protege quem usa.', texto: 'Uma armadura que anula ataques de Jujutsu. Dura até ele desligar.', duracao: 0, nEfeitos: 1, o: 1 },
+      'd.tecnicas.orb': { nome: 'Orbe Teste', efeitos: 'Anula quaisquer ataques quando entra em contato.', texto: 'Ao tocar o ataque, é desfeita.', duracao: 2, nEfeitos: 1, o: 2 } });
+    APP.mexer(i.pj, { 'd.tecnicas.cmp': { nome: 'Campo Teste', efeitos: 'Incapacitação de utilizar Técnica Inata e outras habilidades de Jujutsu', dado: '1d6', nEfeitos: 1, o: 9 } });
+  }, ids);
+  await p.waitForTimeout(500);
+  ok(await p.evaluate((i) => { const d = APP.ficha(i.npc).d, e = APP.ficha(i.pj).d; const a = REGRAS.tecAlvo(d.tecnicas.arm, d), o = REGRAS.tecAlvo(d.tecnicas.orb, d), c = REGRAS.tecAlvo(e.tecnicas.cmp, e);
+    return a.uso === 'protege' && !a.ataque && o.uso === 'protege' && o.protUsos === 1 && c.ataque && c.cond === 'anulado'; }, ids), 'lê da descrição: armadura e orbe protegem, campo deixa Anulado');
+  await p.goto(srv.url + '#/f/' + ids.npc + '/combate'); await p.waitForSelector('.ficha [data-a="usar"][data-v="arm"]');
+  await clicar(p, '.ficha [data-a="usar"][data-v="arm"]'); await p.waitForTimeout(500);
+  ok(await p.isVisible('.ficha .cd-i.pr') && /Armadura Teste/.test(await txt('.ficha .cd-i.pr')) && /até desligar/.test(await txt('.ficha .cd-i.pr')), 'Usar a armadura deixa ela ligada na ficha');
+  const prisao = await p.evaluate((i) => { const m = APP.ficha(i).d.tecnicas; return Object.keys(m).find((k) => m[k].nome === 'Prisão'); }, ids.pj);
+  await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await p.evaluate((a) => APP.atacar(a.pj, a.npc, { tipo: 'tec', id: a.t }), { pj: ids.pj, npc: ids.npc, t: prisao }); await p.waitForTimeout(500);
+  nd = await npcDb();
+  ok(!(nd.d.cond || {}).imobilizado && Object.values(nd.levou || {}).some((l) => l.v === -2 && l.p === 'Armadura Teste') && nd.d.protecao && nd.d.protecao.arm, 'a armadura anula a Prisão sozinha e continua ligada');
+  ok(/anulou/.test(await txt('#toast')), 'avisa que anulou');
+  const socoA = await p.evaluate((a) => { const r = APP.atacar(a.pj, a.npc, { tipo: 'golpe', qual: 'punho' }); const pend = APP.pendente(r); APP.acoes['nao-reagir'](null, APP.marca(r)); return { tec: !!r.tec, pend: pend }; }, { pj: ids.pj, npc: ids.npc });
+  await p.waitForTimeout(400);
+  ok(socoA.pend && !socoA.tec && Object.values((await npcDb()).levou || {}).some((l) => l.v > 0), 'soco não é técnica: passa pela armadura');
+  await clicar(p, '.ficha [data-a="protecao-tirar"][data-v="arm"]');
+  await clicar(p, '.ficha [data-a="usar"][data-v="orb"]'); await p.waitForTimeout(500);
+  ok(/uma vez/.test(await txt('.ficha .cd-i.pr')) && /6 turnos/.test(await txt('.ficha .cd-i.pr')), 'a orbe anula uma vez, pela duração da técnica');
+  await p.evaluate((a) => APP.atacar(a.pj, a.npc, { tipo: 'tec', id: a.t }), { pj: ids.pj, npc: ids.npc, t: prisao }); await p.waitForTimeout(500);
+  nd = await npcDb();
+  ok(!(nd.d.cond || {}).imobilizado && !(nd.d.protecao || {}).orb, 'a orbe anula a Prisão e se desfaz');
+  await p.evaluate((a) => { const r = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'cmp' }); APP.acoes['nao-reagir'](null, APP.marca(r)); }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(500);
+  await p.evaluate(() => { Math.random = window.__r; });
+  nd = await npcDb();
+  ok(nd.d.cond.anulado === true && await p.evaluate((i) => { const t = REGRAS.travas(APP.ficha(i).d); return t.tec && !t.agir && !t.mover; }, ids.npc), 'o campo deixa o NPC Anulado: sem técnica, mas anda e soca');
+  ok(/não usa técnica/.test(await txt('.ficha .trava')), 'a ficha mostra que ele não usa técnica');
+  await clicar(p, '.ficha [data-a="usar"][data-v="arm"]');
+  ok(/não pode usar técnica/.test(await txt('#toast')) && !((await npcDb()).d.protecao || {}).arm, 'Anulado não liga a armadura');
+  await p.evaluate((i) => { APP.mexer(i.npc, { 'd.ajuste.pea': 0, 'd.ajuste.pv': 0, 'd.dano.pea': 0, 'd.tecnicas.arm': null, 'd.tecnicas.orb': null, 'd.cond.anulado': null, 'd.condT': null, 'd.protecao': null, 'd.dano.pv': 0 }); APP.mexer(i.pj, { 'd.tecnicas.cmp': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
+  await p.waitForTimeout(500);
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await clicar(p, '[data-a="tab-sel-x"]');
   await clicar(p, '[data-a="tab-moldes"]');

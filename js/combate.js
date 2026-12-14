@@ -341,15 +341,17 @@
         '<p class="nota mini">Rola o acerto (2d10 + ' + h((D.ATRIBUTOS.filter(function (a) { return a.id === atkDe(ator); })[0] || {}).nome || '') + ') contra a DT. Se acertar, já rola o dano e tira do alvo.' +
         (c.fort ? ' Fortificado com ' + c.fort + ' PEA.' : '') + (mais ? ' Alvo Imobilizado: +1 dado.' : '') + '</p>' +
         '<details class="tp-teste"><summary>Só o teste de acerto</summary><div class="at-bts">' + D.ATRIBUTOS.map(function (at) { return bt('teste:' + at.id, 'at-bt', '<small>' + at.curto + '</small><b>' + c.attr[at.id] + '</b>'); }).join('') + '</div></details>';
+    } else if (aba === 'tec' && tv.tec) {
+      html += '<p class="trava"><b>' + h(APP.nome(f, ator)) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu. Ainda dá pra atacar e usar o Físico.</p>';
     } else if (aba === 'tec') {
       var tecs = R.lista(d.tecnicas);
       html += tecs.length ? '<div class="tp-lista">' + tecs.map(function (t2) {
         var tc = c.tecnicas[t2.id], info = R.tecAlvo(t2, d), falta = info.precisa && !(APP.temCond && APP.temCond(alvoId, info.precisa));
         var o = [tc.pea + ' PEA'];
-        if (info.dado) o.push(info.dado); if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push('empurra ' + info.empurra);
+        if (info.dado && info.ataque) o.push(info.dado); if (info.uso === 'protege') o.push('protege ' + (l.length > 1 ? 'quem usa' : 'você')); if (info.uso === 'nada') o.push('só avisa'); if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push('empurra ' + info.empurra);
         if (falta) o.push('só em alvo ' + APP.nomeCond(info.precisa));
         return bt('usar:' + t2.id, 'bt' + (info.ataque ? '' : ' fan'), h(t2.nome || 'Técnica') + ' <small>' + h(o.join(' · ')) + '</small>', falta);
-      }).join('') + '</div><p class="nota mini">Técnica de ataque rola o acerto (Jujutsu) e, se acertar, aplica tudo no alvo. As outras só gastam e avisam a mesa.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
+      }).join('') + '</div><p class="nota mini">Técnica de ataque rola o acerto (Jujutsu) e, se acertar, aplica tudo no alvo. A que protege fica ligada em quem usou e anula técnica de Jujutsu que acertar. As outras só gastam e avisam a mesa.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
     } else {
       html += '<div class="tp-lista">' + D.FISICAS.map(function (a) { return bt('fisica:' + a.id, 'bt', h(a.nome) + ' <small>' + h(a.txt) + '</small>'); }).join('') + '</div>' +
         '<p class="nota mini">Acerto com Físico (2d10 + ' + c.attr.fisico + ') contra a DT. Ele ainda pode desviar ou bloquear.</p>';

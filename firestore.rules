@@ -50,13 +50,14 @@ service cloud.firestore {
     }
 
     // rolagens: todos veem. acao (teste, ataque, reacao, dano, uso), alvo e DT, o efeito da técnica e o tema do efeito no mapa (fx).
-    // No ataque completo: dano (e o texto dos dados), condição e turnos, dano por turno (cont) e empurrão (emp), que a ficha do alvo recebe.
+    // No ataque completo: dano (e o texto dos dados), condição e turnos, dano por turno (cont) e empurrão (emp), que a ficha do alvo recebe;
+    // tec marca que veio de técnica de Jujutsu (proteção do alvo anula).
     match /rolagens/{id} {
       allow read: if logado();
       allow create: if logado()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx',
-             'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'])
+             'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec'])
         && request.resource.data.texto is string
         && request.resource.data.texto.size() <= 300
         && request.resource.data.get('efeito', '') is string
@@ -73,7 +74,8 @@ service cloud.firestore {
         && request.resource.data.get('condT', 0) is number
         && request.resource.data.get('cont', '') is string
         && request.resource.data.get('cont', '').size() <= 40
-        && request.resource.data.get('emp', 0) is number;
+        && request.resource.data.get('emp', 0) is number
+        && request.resource.data.get('tec', false) is bool;
       allow delete: if mestre();
     }
 

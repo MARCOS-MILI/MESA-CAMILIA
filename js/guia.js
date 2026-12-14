@@ -18,6 +18,7 @@
       '**Técnicas**: em **Técnica inata**, escreva o que a sua técnica faz. Depois **+ Nova técnica** pra cada habilidade: nome, efeitos, duração, limitações e **Dado de dano** (2d8, 3d6+2...). O custo de PEA sai sozinho.',
       'Técnica que prende, envenena ou empurra: abra **No alvo, quando acerta** e escolha a condição, os turnos, o dano por turno ou quantos quadrados empurra. Se você escrever na descrição ("Aplica Imobilizado", "2d10 de veneno por turno, por 4 turnos"), o site já preenche.',
       'Habilidade que só funciona em alvo preso: em **Só funciona em alvo**, escolha a condição. O botão só acende quando o alvo estiver assim.',
+      'Técnica que corta o Jujutsu do outro (um campo que impede de usar técnica): escolha a condição **Anulado**. Técnica de defesa (armadura, escudo, orbe que anula ataques): em **O que faz**, escolha **Protege quem usa**. Técnica que só conjura ou convoca: **Só gasta e avisa**.',
       '**Maestria** e **Bolsa** (armas com dado de dano) por último. Os cartões **Conferir** de cada aba avisam o que está faltando ou passou do limite.',
       'Tudo salva sozinho, e o mestre vê a sua ficha ao vivo.',
       'Pra mudar nome, espécie, grau ou atributos, use o botão **Editar ficha** no topo. **Pronto** volta pro combate.',
@@ -38,7 +39,9 @@
       '**Golpe**: escolha quanto PEA usar pra fortificar e toque no Soco ou na arma. O Flash Negro fica logo embaixo.',
       '**Condições**: toque pra marcar e desmarcar. As que vieram de um ataque mostram quantos turnos faltam e o que te impedem de fazer.',
       '**Imobilizado** não anda, não ataca e não reage. **Agarrado** só não anda. Tem o botão **Se soltar** (Físico contra a DT de quem prendeu).',
-      'Veneno, sangramento e outros danos por turno aparecem embaixo das condições e rolam sozinhos quando o mestre passa o turno.'
+      'Veneno, sangramento e outros danos por turno aparecem embaixo das condições e rolam sozinhos quando o mestre passa o turno.',
+      '**Anulado** não usa técnica nem Jujutsu, mas anda, soca e usa arma.',
+      'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira.'
     ]],
     ['的', 'Atacar alguém', [
       'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na peça** de quem você quer atacar.',

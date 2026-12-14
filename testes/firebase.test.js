@@ -49,11 +49,11 @@ function falso(R) {
     if (c === 'rolagens') {
       if (depois === undefined) return mestre();
       if (antes !== undefined) return false;
-      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'];
+      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec'];
       const txt = (k, max) => !(k in depois) || (typeof depois[k] === 'string' && depois[k].length <= max);
       const num = (k) => !(k in depois) || typeof depois[k] === 'number';
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
-        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp');
+        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp') && (!('tec' in depois) || typeof depois.tec === 'boolean');
     }
     if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
     if (c === 'pessoas') {
@@ -641,6 +641,13 @@ function falso(R) {
   await j.waitForSelector('.entrada');
   ok(await j.isVisible('[data-a="entrar-google"]'), 'sair volta pra tela de entrada');
 
+  const tecs = await k.evaluate(async () => {
+    const base = { uid: APP.estado.user.uid, quem: 'x', ficha: '', titulo: 't', texto: 'y', total: 1, em: Date.now(), critico: false, acao: 'ataque', tec: true };
+    const um = await firebase.firestore().collection('rolagens').add(base).then(() => 'gravou', (e) => e.code);
+    const dois = await firebase.firestore().collection('rolagens').add(Object.assign({}, base, { tec: 'sim' })).then(() => 'gravou', (e) => e.code);
+    return [um, dois];
+  });
+  ok(tecs[0] === 'gravou' && tecs[1] === 'permission-denied', 'rolagem marca se veio de técnica (só sim ou não)');
   ok(!erros.length, 'sem erro no console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   await br.close(); srv.fechar();
   console.log('\n' + certos + ' certos, ' + errados + ' errados');

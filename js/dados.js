@@ -97,6 +97,7 @@
   var CONDICOES = [
     { id: 'imobilizado', nome: 'Imobilizado', trava: { mover: true, agir: true, reagir: true }, dt0: true, maisDado: true, soltar: 'fisico' },
     { id: 'agarrado', nome: 'Agarrado', trava: { mover: true }, soltar: 'fisico' },
+    { id: 'anulado', nome: 'Anulado', trava: { tec: true } },
     { id: 'atordoado', nome: 'Atordoado' },
     { id: 'caido', nome: 'Caído' },
     { id: 'cego', nome: 'Cego' },

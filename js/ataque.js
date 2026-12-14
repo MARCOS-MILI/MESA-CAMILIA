@@ -2,7 +2,8 @@
    (condição com turnos, dano por turno, empurrão) já entram na ficha do alvo.
    Quem aplica é o aparelho que manda na ficha do alvo: o dono, se for ficha de jogador; o mestre dono, se for NPC.
    Ele ainda pode reagir (Desviar ou Bloquear); sem reagir em 25 s, leva. Os outros mestres entram de reserva depois de 40 s.
-   A marca levou.{chave} na ficha impede aplicar duas vezes. No Próximo turno, o mestre conta os turnos das condições e rola o dano por turno. */
+   A marca levou.{chave} na ficha impede aplicar duas vezes. No Próximo turno, o mestre conta os turnos das condições e rola o dano por turno.
+   Técnica que protege (d.protecao) anula técnica de Jujutsu que acerta quem usou; Anulado não usa técnica. */
 (function (g) {
   'use strict';
   var APP = g.APP, R = g.REGRAS, D = g.DADOS, A = APP.acoes, U = APP.ui, h = APP.h, n = R.n;
@@ -44,6 +45,18 @@
     return { nome: p[0] || 'Dano por turno', dado: p[1], t: Math.max(1, Math.min(20, n(p[2]))) };
   }
   function temEfeito(r) { return !!(r.danoTxt || r.cond || r.cont || n(r.emp)); }
+  /* proteção ligada na ficha (Armadura, Orbe): {nome, t (turnos, 0 = até desligar), usos (0 = sem limite), o} */
+  function protecao(aid) {
+    var f = APP.ficha(aid); if (!f) return null;
+    var l = R.lista(f.d.protecao); return l.length ? l[0] : null;
+  }
+  APP.protecao = protecao;
+  APP.protecaoLigar = function (id, tid, o) {
+    var f = APP.ficha(id), t = f && f.d.tecnicas && f.d.tecnicas[tid]; if (!t) return;
+    var info = R.tecAlvo(t, f.d);
+    o['d.protecao.' + tid] = { nome: String(t.nome || 'Proteção').slice(0, 40), t: info.protT, usos: info.protUsos, o: Date.now() };
+    return info;
+  };
 
   /* ---------- atacar ---------- */
   function dtPara(ator, aid) {
@@ -67,12 +80,13 @@
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
       var t = f.d.tecnicas && f.d.tecnicas[s.id]; if (!t) return null;
-      var info = R.tecAlvo(t, f.d);
+      if (tv.tec) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não usa técnica agora.'); return null; }
+      var info = R.tecAlvo(t, f.d); if (!info.ataque) return null;
       if (info.precisa && !temCond(aid, info.precisa)) { APP.toast((t.nome || 'Técnica') + ' só funciona em alvo ' + nomeCond(info.precisa) + '.'); return null; }
       var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
       APP.mexer(ator, p.o);
       G.titulo = t.nome || 'Técnica'; G.attr = info.atk; G.expr = info.dado; G.dobrar = lm; G.extra = p.extra;
-      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t);
+      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true;
       if (info.cont) G.cont = [info.cont.nome, info.cont.dado, info.cont.t].join('|');
     } else if (s.tipo === 'fisica') {
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
@@ -97,6 +111,7 @@
       if (G.fisica === 'empurrar') G.emp = Math.max(1, Math.min(4, 1 + Math.floor((res.total - dtUsada) / 5)));
       if (G.cond) { opt.cond = G.cond; opt.condT = G.condT; }
       if (G.cont) opt.cont = G.cont;
+      if (G.tec) opt.tec = true;
       if (G.emp) opt.emp = G.emp;
     }
     return APP.rolagem(ator, G.titulo, res, opt);
@@ -121,7 +136,7 @@
       }
       return;
     }
-    if (!podeReagir(r.alvoId)) { aplicar(r, 'levou'); return; }
+    if (!podeReagir(r.alvoId) || (r.tec && protecao(r.alvoId))) { aplicar(r, 'levou'); return; }
     pend[k] = { r: r, t: setTimeout(function () { if (pend[k]) { delete pend[k]; aplicar(r, 'levou'); APP.render(); } }, 25000) };
     if (proprio && APP.palcoFixar) APP.palcoFixar(k);
   };
@@ -130,6 +145,7 @@
   APP.reacaoHtml = function (r) {
     if (!r || r.acao !== 'ataque' || !r.ok || !r.alvoId) return '';
     var k = marca(r), f = APP.ficha(r.alvoId), nome = f ? APP.nome(f, r.alvoId) : r.alvo, lv = levou(r.alvoId, k);
+    if (lv && n(lv.v) === -2) return '<p class="nota reagiu">' + h(lv.p || 'A proteção') + ' de ' + h(nome) + ' anulou a técnica.</p>';
     if (lv) return '<p class="nota reagiu">' + h(nome) + (n(lv.v) < 0 ? ' se livrou do golpe.' : ' levou o golpe' + (n(lv.v) > 0 ? ': −' + n(lv.v) + ' PV' : '') + '.') + '</p>';
     if (!pend[k] || !f) return feito[k] ? '<p class="nota reagiu">' + h(nome) + ' já reagiu.</p>' : '';
     var c = APP.c(r.alvoId), res = APP.golpeResumo(r);
@@ -164,9 +180,14 @@
     if (!f || !APP.pode(f) || levou(aid, k)) return;
     if (!temEfeito(r)) return;
     var c = APP.c(aid), o = {}, msg = [], nome = APP.nome(f, aid);
-    o['levou.' + k] = { em: n(r.em), v: como === 'desviou' ? -1 : n(r.dano) };
+    var pr = como !== 'desviou' && r.tec ? protecao(aid) : null;
+    o['levou.' + k] = pr ? { em: n(r.em), v: -2, p: pr.nome } : { em: n(r.em), v: como === 'desviou' ? -1 : n(r.dano) };
     var velhas = Object.keys(f.levou || {}).sort(function (a, b) { return n(f.levou[a] && f.levou[a].em) - n(f.levou[b] && f.levou[b].em); });
     velhas.slice(0, Math.max(0, velhas.length - 11)).forEach(function (x) { o['levou.' + x] = null; });
+    if (pr) {
+      if (n(pr.usos) === 1) o['d.protecao.' + pr.id] = null; else if (n(pr.usos) > 1) o['d.protecao.' + pr.id + '.usos'] = n(pr.usos) - 1;
+      APP.mexer(aid, o); APP.toast(nome + ': ' + pr.nome + ' anulou ' + (r.titulo || 'a técnica') + '.'); APP.efeito('gasto'); return;
+    }
     if (como === 'desviou') {
       APP.mexer(aid, o); APP.toast(nome + ' se livrou do golpe.'); return;
     }
@@ -200,6 +221,10 @@
       var x = d.condT[k]; if (!x || !n(x.t) || !(d.cond && d.cond[k])) return;
       var t = n(x.t) - 1;
       if (t <= 0) { o['d.cond.' + k] = null; o['d.condT.' + k] = null; fim.push(nomeCond(k)); } else o['d.condT.' + k + '.t'] = t;
+    });
+    Object.keys(d.protecao || {}).forEach(function (k) {
+      var x = d.protecao[k]; if (!x || !n(x.t)) return;
+      if (n(x.t) <= 1) { o['d.protecao.' + k] = null; fim.push(x.nome || 'Proteção'); } else o['d.protecao.' + k + '.t'] = n(x.t) - 1;
     });
     Object.keys(d.efeitos || {}).forEach(function (k) {
       var e = d.efeitos[k]; if (!e || n(e.desde) >= rod) return;
@@ -235,7 +260,7 @@
     D.CONDICOES.forEach(function (cd) {
       if (!(d.cond && d.cond[cd.id])) return;
       var x = (d.condT || {})[cd.id] || {}, tv = cd.trava || {};
-      var trava = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : '', tv.reagir ? 'não reage' : '', cd.dt0 ? 'acerto nele é automático' : '', cd.maisDado ? 'dano nele +1 dado' : ''].filter(Boolean);
+      var trava = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : tv.tec ? 'não usa técnica nem Jujutsu' : '', tv.reagir ? 'não reage' : '', cd.dt0 ? 'acerto nele é automático' : '', cd.maisDado ? 'dano nele +1 dado' : ''].filter(Boolean);
       l.push('<li class="cd-i" data-key="cd' + cd.id + '"><div><b>' + h(cd.nome) + '</b>' + (n(x.t) ? ' <span class="tag">' + n(x.t) + ' turno' + (n(x.t) > 1 ? 's' : '') + '</span>' : '') +
         (x.por ? '<small>por ' + h(x.por) + (x.de ? ', de ' + h(x.de) : '') + '</small>' : '') +
         (trava.length ? '<small class="cd-trava">' + h(trava.join(' · ')) + '</small>' : '') + '</div>' +
@@ -246,11 +271,16 @@
         (e.de ? '<small>de ' + h(e.de) + (n(e.desde) ? ', começa na rodada ' + (n(e.desde) + 1) : '') + '</small>' : '') + '</div>' +
         '<button class="bt mini" data-a="efeito-rolar" data-v="' + h(e.id) + '">Rolar</button><button class="bt mini menos" data-a="efeito-tirar" data-v="' + h(e.id) + '" aria-label="Tirar">×</button></li>');
     });
+    R.lista(d.protecao).forEach(function (p) {
+      l.push('<li class="cd-i pr" data-key="pr' + h(p.id) + '"><div><b>' + h(p.nome) + '</b> <span class="tag">' + (n(p.t) ? n(p.t) + ' turno' + (n(p.t) > 1 ? 's' : '') : 'até desligar') + '</span>' +
+        '<small>Anula técnica de Jujutsu que acertar' + (n(p.usos) ? ' (' + (n(p.usos) === 1 ? 'uma vez' : n(p.usos) + ' vezes') + ')' : '') + '.</small></div>' +
+        '<button class="bt mini" data-a="protecao-tirar" data-v="' + h(p.id) + '">Desligar</button></li>');
+    });
     return l.length ? '<ul class="cds">' + l.join('') + '</ul><p class="nota mini">No combate, o Próximo turno do mestre conta os turnos e rola o dano por turno sozinho.</p>' : '';
   };
   APP.travaHtml = function (id) {
     var f = APP.ficha(id), tv = R.travas(f.d); if (!tv.por.length) return '';
-    var o = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : '', tv.reagir ? 'não reage' : ''].filter(Boolean).join(', ');
+    var o = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : tv.tec ? 'não usa técnica' : '', tv.reagir ? 'não reage' : ''].filter(Boolean).join(', ');
     return '<p class="trava" data-key="trava"><b>' + h(tv.por.map(nomeCond).join(' e ')) + '</b>: ' + h(o) + '.</p>';
   };
   A.soltar = function (k, x, el) {
@@ -272,6 +302,7 @@
     APP.rolagem(id, 'Sofreu ' + e.nome, { total: rr.total, texto: rr.texto }, { acao: 'dano', fx: /venen/i.test(e.nome) ? 'veneno' : '' });
   };
   A['efeito-tirar'] = function (eid, x, el) { APP.set(APP.fichaDe(el), 'efeitos.' + eid, null); };
+  A['protecao-tirar'] = function (k, x, el) { APP.set(APP.fichaDe(el), 'protecao.' + k, null); };
 
   /* ---------- ficha pra atualizar: o que o texto das técnicas diz e ainda não está nos campos ---------- */
   function pendencias(id) { var f = APP.ficha(id); return f ? R.conferir(f.d) : { auto: [], avisos: [] }; }

@@ -1065,6 +1065,7 @@ body[data-tela="mapa"] .vez-l { display: none; }
 .cds { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
 .cd-i { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid rgba(255, 42, 69, .45); border-radius: 4px; background: rgba(255, 42, 69, .06); }
 .cd-i.ef { border-color: rgba(143, 227, 120, .45); background: rgba(120, 227, 120, .06); }
+.cd-i.pr { border-color: rgba(124, 92, 255, .55); background: rgba(124, 92, 255, .08); }
 .cd-i > div { flex: 1; min-width: 0; }
 .cd-i small { display: block; color: var(--texto2); font-size: .8rem; }
 .cd-i .cd-trava { color: #ffb3bf; }

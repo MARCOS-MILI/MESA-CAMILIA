@@ -292,6 +292,8 @@
   A.usar = function (tid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[tid], tc = c.tecnicas[tid];
     if (!t) return;
+    var tv = R.travas(f.d), info = R.tecAlvo(t, f.d);
+    if (tv.tec) { APP.toast(APP.nome(f, id) + ' está ' + APP.nomeCond(tv.por.filter(function (k) { return k !== 'agarrado'; })[0] || tv.por[0]) + ': não pode usar técnica agora.'); return; }
     var erro = pagar(c, tc, {});
     if (erro) { APP.toast(erro); return; }
     if (n(t.trocaPV) > 0) {
@@ -301,13 +303,13 @@
       return;
     }
     var al = APP.alvoDe && APP.alvoDe(id);
-    if (al && APP.atacar && R.tecAlvo(t, f.d).ataque) { APP.atacar(id, al.id, { tipo: 'tec', id: tid }); return; }
-    var tv = R.travas(f.d);
-    if (tv.agir) { APP.toast(APP.nome(f, id) + ' está ' + APP.nomeCond(tv.por[0]) + ': não pode usar técnica agora.'); return; }
+    if (al && APP.atacar && info.ataque) { APP.atacar(id, al.id, { tipo: 'tec', id: tid }); return; }
     var pg = pagarTec(id, tid), o = pg.o, extra = pg.extra, pv = pg.pv;
+    var prot = info.uso === 'protege' && APP.protecaoLigar && APP.protecaoLigar(id, tid, o);
     APP.mexer(id, o);
     var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica', ef = efeitoTec(f, t);
-    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef, fx: t.fx }));
+    if (prot) extra = (nome + ' ligada: anula técnica de Jujutsu que acertar' + (prot.protUsos === 1 ? ' (uma vez)' : '') + (prot.protT ? ', ' + prot.protT + ' turnos' : ', até desligar') + '. ' + extra).trim();
+    if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, info.ataque ? opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef, fx: t.fx }) : { acao: 'uso', extra: extra, efeito: ef, fx: t.fx });
     else {
       APP.rolagem(id, nome, { total: 0, texto: extra }, opcoes(id, 'uso', { efeito: ef, quieto: true, fx: t.fx }));
       APP.toast(nome + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE' + (pv && pv.total > 0 ? ', -' + pv.total + ' PV' : '') + '.'); APP.efeito(pv && pv.total > 0 ? 'dano' : 'gasto');
@@ -463,11 +465,18 @@
     var atrs = D.ATRIBUTOS.map(function (a) { return [a.id, a.nome]; });
     function val(k) { return t[k] !== undefined && t[k] !== null ? t[k] : (det[k] !== undefined ? det[k] : ''); }
     function achou(k) { return (t[k] === undefined || t[k] === null) && det[k] !== undefined; }
-    var lido = ['cond', 'precisa', 'empurra', 'contDado'].filter(achou);
-    return '<div class="no-alvo"><h4 class="sub">No alvo, quando acerta</h4>' +
-      '<p class="nota mini">Com alvo escolhido, ' + (info.ataque ? 'esta técnica vira ataque: rola o acerto e, se acertar, aplica isto sozinho na ficha dele.' : 'esta técnica só gasta e avisa a mesa (não tem dano, condição, dano por turno nem empurrão).') +
-      (lido.length ? ' <b>Lido da descrição</b>: confira e mude se precisar.' : '') + '</p>' +
-      '<div class="grade2">' + U.sel('Acerto com', p + 'atk', t.atk || 'jujutsu', atrs) +
+    var lido = ['cond', 'precisa', 'empurra', 'contDado', 'uso'].filter(achou);
+    var usos = [['', 'Automático'], ['ataque', 'Ataca o alvo'], ['protege', 'Protege quem usa'], ['nada', 'Só gasta e avisa']];
+    var diz = info.uso === 'protege' ? 'esta técnica protege quem usou: fica ligada e anula técnica de Jujutsu que acertar ele' + (info.protUsos ? ' (' + (info.protUsos === 1 ? 'uma vez' : info.protUsos + ' vezes') + ')' : '') + (info.protT ? ', por ' + info.protT + ' turnos' : ', até desligar') + '.' :
+      info.ataque ? 'com alvo escolhido, esta técnica vira ataque: rola o acerto e, se acertar, aplica isto sozinho na ficha dele.' : 'esta técnica só gasta e avisa a mesa.';
+    return '<div class="no-alvo"><h4 class="sub">O que ela faz no combate</h4>' +
+      '<p class="nota mini">Hoje ' + diz + (lido.length ? ' <b>Lido da descrição</b>: confira e mude se precisar.' : '') + '</p>' +
+      '<div class="grade2">' + U.sel('O que faz', p + 'uso', t.uso || (det.uso && (t.uso === undefined || t.uso === null) ? det.uso : ''), usos) +
+      (info.uso === 'protege' ? U.campo('Anula quantos ataques', p + 'protUsos', n(val('protUsos')), { num: true, min: 0, max: 9 }) : U.sel('Acerto com', p + 'atk', t.atk || 'jujutsu', atrs)) + '</div>' +
+      (info.uso === 'protege' ? '<div class="grade2">' + U.campo('Turnos ligada', p + 'protT', info.protT, { num: true, min: 0, max: 20 }) + '</div>' +
+        '<p class="nota mini">Anula quantos: 0 = sem limite. Turnos ligada: 0 = até desligar na ficha.</p>' : '') +
+      '<h4 class="sub">No alvo, quando acerta</h4>' +
+      '<div class="grade2">' +
       U.sel('Condição que aplica', p + 'cond', val('cond'), conds) + '</div>' +
       '<div class="grade2">' + U.campo('Turnos da condição', p + 'condT', n(t.condT), { num: true, min: 0, max: 20 }) +
       U.sel('Só funciona em alvo', p + 'precisa', val('precisa'), [['', 'Qualquer um']].concat(conds.slice(1))) + '</div>' +

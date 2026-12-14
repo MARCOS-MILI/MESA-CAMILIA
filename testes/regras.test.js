@@ -229,10 +229,28 @@ t('técnica: lê do texto a condição, o dano por turno da inata, quem ela prec
   assert.deepStrictEqual([vazio.cond, vazio.cont, vazio.ataque], ['', null, false]);
 });
 
+t('técnica que protege, que anula o Jujutsu do alvo e que só conjura', function () {
+  var d = ficha(function (x) {
+    x.tecnicas = {
+      a: { id: 'a', nome: 'Couraça', efeitos: 'Protege quem usa.', texto: 'Anula os ataques de Jujutsu até ser desligada.', duracao: 0 },
+      b: { id: 'b', nome: 'Bolha', efeitos: 'Anula quaisquer ataques quando encosta.', texto: 'Some e é desfeita ao anular.', duracao: 2, dado: '1d6' },
+      c: { id: 'c', nome: 'Zona', efeitos: 'Incapacitação de utilizar Técnica Inata.', dado: '1d8' },
+      e: { id: 'e', nome: 'Chamado', efeitos: 'Conjurar Equipamento', dado: '1d4' },
+      f: { id: 'f', nome: 'Couraça forçada', efeitos: 'Protege quem usa.', uso: 'ataque', dado: '1d4' }
+    };
+  });
+  var a = R.tecAlvo(d.tecnicas.a, d), b = R.tecAlvo(d.tecnicas.b, d), c = R.tecAlvo(d.tecnicas.c, d), e = R.tecAlvo(d.tecnicas.e, d), f = R.tecAlvo(d.tecnicas.f, d);
+  assert.deepStrictEqual([a.uso, a.ataque, a.protUsos, a.protT, b.uso, b.protUsos, b.protT], ['protege', false, 0, 0, 'protege', 1, 6]);
+  assert.deepStrictEqual([c.uso, c.cond, e.uso, e.ataque, f.uso], ['ataque', 'anulado', 'nada', false, 'ataque']);
+  var an = R.travas(ficha(function (x) { x.cond = { anulado: true }; }));
+  assert.deepStrictEqual([an.tec, an.agir, an.mover], [true, false, false]);
+  assert.ok(R.conferir(d).auto.some(function (x) { return x.k === 'tecnicas.a.uso' && x.v === 'protege'; }));
+});
+
 t('condição trava: Imobilizado não anda nem age; Agarrado só não anda', function () {
-  assert.deepStrictEqual(R.travas(ficha()), { mover: false, agir: false, reagir: false, por: [] });
+  assert.deepStrictEqual(R.travas(ficha()), { mover: false, agir: false, reagir: false, tec: false, por: [] });
   var im = R.travas(ficha(function (x) { x.cond = { imobilizado: true }; }));
-  assert.deepStrictEqual([im.mover, im.agir, im.reagir, im.por], [true, true, true, ['imobilizado']]);
+  assert.deepStrictEqual([im.mover, im.agir, im.reagir, im.tec, im.por], [true, true, true, true, ['imobilizado']]);
   var ag = R.travas(ficha(function (x) { x.cond = { agarrado: true }; }));
   assert.deepStrictEqual([ag.mover, ag.agir, ag.reagir], [true, false, false]);
 });
