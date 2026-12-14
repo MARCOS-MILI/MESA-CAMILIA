@@ -49,11 +49,11 @@ function falso(R) {
     if (c === 'rolagens') {
       if (depois === undefined) return mestre();
       if (antes !== undefined) return false;
-      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap'];
+      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap', 'vamp'];
       const txt = (k, max) => !(k in depois) || (typeof depois[k] === 'string' && depois[k].length <= max);
       const num = (k) => !(k in depois) || typeof depois[k] === 'number';
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
-        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp') && (!('tec' in depois) || typeof depois.tec === 'boolean') && (!('ap' in depois) || typeof depois.ap === 'boolean');
+        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp') && num('vamp') && (!('tec' in depois) || typeof depois.tec === 'boolean') && (!('ap' in depois) || typeof depois.ap === 'boolean');
     }
     if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
     if (c === 'pessoas') {
@@ -508,6 +508,22 @@ function falso(R) {
   await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' });
   await j.click('.palco-c'); await j.waitForSelector('.palco-c', { state: 'detached' });
   await j.click('[data-a="tab-sel-x"]');
+
+  // Vampirismo entre aparelhos: o preso perde PV e quem prendeu recupera metade, grave quem puder gravar
+  await j.evaluate((id) => APP.mexer(id, { 'd.dano.pv': 10 }), idAna);
+  await esperar(m, (id) => APP.ficha(id).d.dano.pv === 10, idAna);
+  await m.evaluate((a) => APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond.imobilizado': true, 'd.condT.imobilizado': { t: 3, de: 'Kaori', por: 'Laço', dt: 12, fid: a.ana, vamp: 50 } }), { npc: idNpc, ana: idAna });
+  await m.evaluate((id) => APP.status(id, 'pv', -6), idNpc);
+  ok(await esperar(j, (id) => APP.ficha(id).d.dano.pv === 7, idAna) && await esperar(j, () => /recupera 3 PV/.test(document.querySelector('#toast').textContent)), 'Vampirismo: o mestre tira 6 PV do preso e a Kaori recupera 3 na hora, com aviso');
+  await m.evaluate((a) => { APP.mexer(a.npc, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.dano.pv': 8 }); APP.mexer(a.ana, { 'd.cond.imobilizado': true, 'd.condT.imobilizado': { t: 3, de: 'Bruto', por: 'Laço', dt: 12, fid: a.npc, vamp: 50 } }); }, { npc: idNpc, ana: idAna });
+  await esperar(j, (id) => !!(APP.ficha(id).d.condT || {}).imobilizado, idAna);
+  await j.evaluate((id) => APP.status(id, 'pv', -4), idAna);
+  ok(await esperar(m, (id) => APP.ficha(id).d.dano.pv === 6, idNpc), 'a jogadora não grava no NPC: o aparelho do mestre cura ao receber o aviso');
+  base = await db(m);
+  const rVamp = Object.values(base).filter((r) => r && r.acao === 'vamp').pop();
+  ok(rVamp && rVamp.dano === 2 && !rVamp.ap && rVamp.ficha === idNpc && Object.values(base['fichas/' + idNpc].levou || {}).some((l) => l.cura === 2), 'o aviso vai com quanto curar, e a cura fica marcada pra não repetir');
+  await m.evaluate((a) => { APP.mexer(a.npc, { 'd.dano.pv': 0 }); APP.mexer(a.ana, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.dano.pv': 0 }); }, { npc: idNpc, ana: idAna });
+  await esperar(j, (id) => !(APP.ficha(id).d.cond || {}).imobilizado, idAna);
 
   // mapas salvos: só o mestre lê; ele prepara a escola com um corpo e põe na mesa
   const negCena = await j.evaluate(async () => Promise.all(['cena', 'peca', 'fundo'].map((k) => firebase.firestore().collection('mestre').where('k', '==', k).get().then(() => 'leu', (e) => e.code))));

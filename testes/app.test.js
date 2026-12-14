@@ -407,6 +407,9 @@ async function rodar(largura) {
   await p.evaluate((a) => APP.mexer(a.i, { 'd.dano.pv': a.d }), { i: ids.npc, d: pvCheio - pvDepois1 }); await p.waitForTimeout(200);
   await clicar(p, '.tp-abas [data-v="tec"]');
   ok(await p.isVisible('.tp-agir .bt[disabled]:has-text("Espinhos")') && /só em alvo Imobilizado/.test(await txt('.tp-agir')), 'técnica que depende do alvo preso fica travada');
+  // Vampirismo: a Prisão deste teste ganha 50% (quem prendeu recupera metade do PV que o preso perder)
+  const idPrisao = await p.evaluate((i) => Object.keys(APP.ficha(i).d.tecnicas).find((k) => APP.ficha(i).d.tecnicas[k].nome === 'Prisão'), ids.pj);
+  await p.evaluate((a) => APP.set(a.i, 'tecnicas.' + a.t + '.vamp', 50), { i: ids.pj, t: idPrisao });
   await clicar(p, '.tp-agir .bt:has-text("Prisão")');
   await p.waitForFunction(() => /Prisão/.test((document.querySelector('.palco-c:not(.sai)') || {}).textContent || ''));
   ok(await p.isVisible('.palco-c.t-corrente') && /Correntes prendem/.test(await txt('.pl-ef')), 'Prisão aparece com efeito de correntes e o texto dela');
@@ -414,12 +417,19 @@ async function rodar(largura) {
   await clicar(p, '.palco-c [data-a="nao-reagir"]'); await p.waitForTimeout(500);
   let nd = await npcDb();
   ok(nd.d.cond.imobilizado === true && nd.d.condT.imobilizado.t === 4 && /Prisão/.test(nd.d.condT.imobilizado.por), 'o NPC fica Imobilizado por 4 turnos, marcado de onde veio');
+  ok(nd.d.condT.imobilizado.vamp === 50 && nd.d.condT.imobilizado.fid === ids.pj, 'Prisão com Vampirismo marca quem prendeu');
   ok(Object.values(nd.d.efeitos || {}).some((e) => e.nome === 'Veneno' && e.dado === '2d10' && e.t === 4), 'o veneno entra na ficha dele');
   await p.waitForFunction(() => Object.values(APP.estado.tokens).find((x) => x.tipo === 'npc').preso === true, null, { timeout: 3000 }).catch(() => { });
   ok(await p.evaluate(() => Object.values(APP.estado.tokens).find((x) => x.tipo === 'npc').preso === true) && await p.locator('.tk-npc.presa .tk-preso').count() === 1, 'a peça mostra que está presa');
-  const pvP0 = await pvNpc();
+  const pjDano = () => p.evaluate((i) => APP.ficha(i).d.dano.pv || 0, ids.pj);
+  const vampDb = () => p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).filter((r) => r.acao === 'vamp').sort((a, b) => b.em - a.em));
+  await p.evaluate((a) => { APP.mexer(a.npc, { 'd.dano.pv': 0 }); APP.mexer(a.pj, { 'd.dano.pv': Math.min(30, APP.c(a.pj).pv - 1) }); }, ids);
+  const pvP0 = await pvNpc(), pj0 = await pjDano();
   await clicar(p, '.tp-agir .bt:has-text("Espinhos")'); await p.waitForTimeout(500);
   ok(!(await p.isVisible('.palco-c .reage [data-a="reagir"]')) && await pvNpc() === Math.max(0, pvP0 - 12), 'preso: não reage e o dano entra na hora (' + pvP0 + ' para ' + Math.max(0, pvP0 - 12) + ')');
+  const dp1 = pvP0 - await pvNpc(), vp1 = (await vampDb())[0];
+  ok(vp1 && vp1.dano === Math.floor(dp1 / 2) && vp1.ap === true && await pjDano() === pj0 - Math.floor(dp1 / 2) && /recupera \d+ PV/.test(await txt('#toast')), 'Vampirismo: o preso perdeu ' + dp1 + ' PV e quem prendeu recupera metade (' + (vp1 && vp1.dano) + ')');
+  ok(/Espinhos/.test(await txt('.palco-c .pl-tit')), 'o Vampirismo não cobre o golpe no meio da tela');
   ok(/Imobilizado: não se move/.test(await p.evaluate((i) => { const f = APP.ficha(i); return 'Imobilizado: ' + (REGRAS.travas(f.d).mover ? 'não se move' : ''); }, ids.npc)), 'Imobilizado trava o movimento');
   ok(await p.evaluate((i) => APP.atacar(i.npc, i.pj, { tipo: 'golpe', qual: 'punho' }) === null, ids) && /não pode agir/.test(await txt('#toast')), 'Imobilizado não ataca');
   await clicar(p, '.tp-abas [data-v="fisico"]');
@@ -427,6 +437,7 @@ async function rodar(largura) {
   await clicar(p, '.tp-agir [data-v="fisica:empurrar"]'); await p.waitForTimeout(500);
   ok(await p.evaluate((b) => APP.estado.tokens[b].x > 6 && APP.estado.tokens[b].y === 4, tkNpc), 'empurrar joga a peça pra longe de quem empurrou');
   // turnos: no Próximo turno o veneno rola e a condição perde um turno
+  await p.evaluate((i) => APP.mexer(i, { 'd.dano.pv': 0 }), ids.npc);
   const pvV = await pvNpc();
   await p.evaluate((npc) => { for (let i = 0; i < 6; i++) { const c = APP.estado.combate; if (c.rodada >= 3 && c.ordem[c.turno].id === npc) break; APP.acoes['ini-prox'](); } }, ids.npc);
   await p.waitForTimeout(600);
@@ -434,6 +445,10 @@ async function rodar(largura) {
   const ven = Object.values(nd.d.efeitos || {})[0];
   ok(ven && ven.t === 3 && await pvNpc() === Math.max(0, pvV - 20), 'Próximo turno: o veneno rola sozinho (2d10) e conta um turno');
   ok(nd.d.condT.imobilizado.t < 4, 'Próximo turno: o Imobilizado perde turno');
+  const dp2 = pvV - await pvNpc(), v2 = (await vampDb())[0];
+  ok(dp2 > 1 && v2 && v2.em !== vp1.em && v2.dano === Math.floor(dp2 / 2) && await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).some((r) => /Sofreu Veneno/.test(r.titulo) && /recupera \d+ PV \(Vampirismo\)/.test(r.texto))), 'o veneno no preso também cura quem prendeu (' + dp2 + ' de veneno)');
+  await p.evaluate((a) => { APP.mexer(a.npc, { 'd.dano.pv': 0 }); APP.mexer(a.pj, { 'd.dano.pv': 5 }); APP.status(a.npc, 'pv', -1); APP.status(a.npc, 'pv', -1); }, ids);
+  ok(await pjDano() === 4, 'PV tirado na mão do preso também conta, e o meio PV fica guardado pro próximo');
   ok(await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).some((r) => /Sofreu Veneno/.test(r.titulo))), 'o veneno aparece nas rolagens');
   ok(await p.evaluate(() => APP.fxDe({ titulo: 'Espinhos' }) === 'espinho' && APP.fxDe({ titulo: 'Sangria' }) === 'sangue' && APP.fxDe({ titulo: 'Esmagamento', acao: 'dano' }) === 'impacto' && APP.fxDe({ titulo: 'X', fx: 'gelo' }) === 'gelo'), 'tema do efeito sai do nome da habilidade');
   await p.evaluate(() => { Math.random = window.__r; });
@@ -444,6 +459,21 @@ async function rodar(largura) {
   await p.goto(srv.url + '#/f/' + ids.npc + '/combate'); await p.waitForSelector('.cds');
   ok(/Imobilizado/.test(await txt('.ficha .trava')) && /não ataca nem usa técnica/.test(await txt('.ficha .trava')) && /por Prisão/.test(await txt('.ficha .cds')) && /Veneno/.test(await txt('.ficha .cds')), 'a ficha dele mostra a condição, de onde veio e o veneno');
   await larguraOk('Condições com turnos');
+  // Se soltar: não deu, continua preso; deu, sai na hora e a rolagem diz "se soltou" pra todos
+  const dtSol = (await npcDb()).d.condT.imobilizado.dt;
+  ok(/Se soltar\s*Físico contra \d+/.test(await txt('.ficha .trava')), 'Se soltar aparece junto do que está travado');
+  await p.evaluate(() => { Math.random = () => 0; });
+  await clicar(p, '.ficha .trava [data-a="soltar"]'); await p.waitForTimeout(300);
+  ok((await npcDb()).d.cond.imobilizado === true && /continua Imobilizado/.test(await txt('#toast')) && /continua preso/.test(await txt('.folha-corpo .res-alvo')), 'Se soltar que não deu: continua preso e avisa');
+  await clicar(p, '.folha-x');
+  await p.evaluate(() => { Math.random = () => 0.999; });
+  await clicar(p, '.ficha .trava [data-a="soltar"]'); await p.waitForTimeout(300);
+  await p.evaluate(() => { Math.random = window.__r; });
+  nd = await npcDb();
+  const rSol = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).filter((r) => r.acao === 'soltar').sort((a, b) => b.em - a.em)[0]);
+  ok(!nd.d.cond.imobilizado && !(nd.d.condT || {}).imobilizado && /conseguiu se soltar/.test(await txt('#toast')) && /se soltou/.test(await txt('.folha-corpo .res-alvo')), 'Se soltar que deu: sai do Imobilizado na hora (' + await txt('#toast') + ')');
+  ok(rSol && rSol.ok === true && rSol.dt === dtSol && !(await p.isVisible('.ficha .trava')), 'a rolagem vai pra mesa com DT e "se soltou", e a trava some');
+  await clicar(p, '.folha-x');
   await p.evaluate((i) => APP.mexer(i, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.efeitos': null, 'd.dano.pv': 0 }), ids.npc);
   // fichas antigas: o site lê a descrição das técnicas e atualiza com um toque
   await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha[data-f="' + ids.pj + '"] .cartao.atualizar', { timeout: 3000 }).catch(() => { });

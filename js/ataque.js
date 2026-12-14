@@ -4,7 +4,8 @@
    Aplica na hora (PV, condição, peça presa) e o alvo ainda pode reagir por 25 s: se o Desviar ou o Bloquear der, desfaz.
    Se quem manda no alvo está sem o site aberto, um mestre aplica de reserva depois de uns 8 s.
    A marca levou.{chave} na ficha impede aplicar duas vezes. No Próximo turno, o mestre conta os turnos das condições e rola o dano por turno.
-   Técnica que protege (d.protecao) anula técnica de Jujutsu que acerta quem usou; Anulado não usa técnica. */
+   Técnica que protege (d.protecao) anula técnica de Jujutsu que acerta quem usou; Anulado não usa técnica.
+   Vampirismo (vamp): quem usou recupera parte do PV que o alvo perder enquanto tiver a condição (rolagem 'vamp' avisa e cura). */
 (function (g) {
   'use strict';
   var APP = g.APP, R = g.REGRAS, D = g.DADOS, A = APP.acoes, U = APP.ui, h = APP.h, n = R.n;
@@ -44,6 +45,7 @@
 
   /* "13 de dano · Imobilizado 4 turnos · Veneno 2d10 por 4 turnos · empurra 2" */
   APP.golpeResumo = function (r) {
+    if (r.acao === 'vamp') return n(r.dano) > 0 ? 'recupera ' + n(r.dano) + ' PV' : '';
     var l = [];
     if (r.dano !== undefined && r.dano !== null && r.danoTxt) l.push(n(r.dano) + ' de dano');
     if (r.cond) l.push(nomeCond(r.cond) + (n(r.condT) ? ' ' + n(r.condT) + ' turno' + (n(r.condT) > 1 ? 's' : '') : ''));
@@ -97,7 +99,7 @@
       var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
       APP.mexer(ator, p.o);
       G.titulo = t.nome || 'Técnica'; G.attr = info.atk; G.expr = info.dado; G.dobrar = lm; G.extra = p.extra;
-      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true;
+      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true; G.vamp = info.vamp;
       if (info.cont) G.cont = [info.cont.nome, info.cont.dado, info.cont.t].join('|');
     } else if (s.tipo === 'fisica') {
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
@@ -123,6 +125,7 @@
       if (G.cond) { opt.cond = G.cond; opt.condT = G.condT; }
       if (G.cont) opt.cont = G.cont;
       if (G.tec) opt.tec = true;
+      if (G.vamp) opt.vamp = G.vamp;
       /* quem ataca e pode gravar no alvo (mestre, ou a ficha é dele) já aplica na hora; o aparelho do alvo só mostra a reação */
       if (escreve(aid)) opt.ap = true;
       if (G.emp) opt.emp = G.emp;
@@ -138,6 +141,7 @@
     var p = tokDe(aid); return p && p.t.levou && p.t.levou[k];
   }
   APP.resolver = function (r, proprio) {
+    if (r && r.acao === 'vamp') return curarDe(r);
     if (!r || r.acao !== 'ataque' || !r.ok || !r.alvoId) return;
     var k = marca(r), f = APP.ficha(r.alvoId);
     if (pend[k] || feito[k] || (!f && !tokDe(r.alvoId))) return;
@@ -201,8 +205,7 @@
     var c = APP.c(aid), o = {}, msg = [], nome = APP.nome(f, aid);
     var pr = como !== 'desviou' && r.tec ? protecao(aid) : null;
     o['levou.' + k] = pr ? { em: n(r.em), v: -2, p: pr.nome } : { em: n(r.em), v: como === 'desviou' ? -1 : n(r.dano) };
-    var velhas = Object.keys(f.levou || {}).sort(function (a, b) { return n(f.levou[a] && f.levou[a].em) - n(f.levou[b] && f.levou[b].em); });
-    velhas.slice(0, Math.max(0, velhas.length - 11)).forEach(function (x) { o['levou.' + x] = null; });
+    podar(f, o);
     if (pr) {
       if (n(pr.usos) === 1) o['d.protecao.' + pr.id] = null; else if (n(pr.usos) > 1) o['d.protecao.' + pr.id + '.usos'] = n(pr.usos) - 1;
       gravar(aid, o); APP.toast(nome + ': ' + pr.nome + ' anulou ' + (r.titulo || 'a técnica') + '.'); APP.efeito('gasto'); return;
@@ -217,11 +220,16 @@
       o['d.dano.pv'] = m.dano; lv.dp = m.dano - n(d.dano && d.dano.pv); msg.push('−' + n(r.dano) + ' PV (' + m.atual + '/' + c.pv + ')');
       if (m.eventos.indexOf('premorte') >= 0 && !(d.cond && d.cond.premorte)) { o['d.cond.premorte'] = true; lv.pm = true; msg.push('Pré-Morte'); }
       if (m.eventos.indexOf('morte') >= 0) msg.push('golpe de 60 ou mais: morte');
+      /* Vampirismo: o preso (de antes deste golpe) ou o próprio golpe que rouba vida sem condição */
+      var vs = !r.cond && n(r.vamp) && r.ficha ? { fid: r.ficha, vamp: n(r.vamp), de: r.quem } : null;
+      var vp = vampiro(aid, lv.dp, o, vs);
+      if (vp) { lv.vf = vp.fid; lv.vq = vp.q; msg.push(vp.nome + ' recupera ' + vp.q + ' PV'); }
     } else lv.v = 0;
     if (r.cond && condDe(r.cond)) {
       if (!(d.cond && d.cond[r.cond])) lv.c = r.cond;
       o['d.cond.' + r.cond] = true;
       o['d.condT.' + r.cond] = { t: Math.max(0, Math.min(20, n(r.condT))), de: String(r.quem || '').slice(0, 40), por: String(r.titulo || '').slice(0, 60), dt: n(r.total) };
+      if (n(r.vamp) && r.ficha) { o['d.condT.' + r.cond].fid = String(r.ficha).slice(0, 40); o['d.condT.' + r.cond].vamp = n(r.vamp); }
       msg.push(nomeCond(r.cond) + (n(r.condT) ? ' por ' + n(r.condT) + ' turnos' : ''));
     }
     var ct = contDe(r.cont);
@@ -314,10 +322,60 @@
     if (lv.c) { o['d.cond.' + lv.c] = null; o['d.condT.' + lv.c] = null; }
     if (lv.e) o['d.efeitos.' + lv.e] = null;
     gravar(aid, o);
+    if (lv.vf && n(lv.vq) > 0 && escreve(lv.vf)) curarPV(lv.vf, -n(lv.vq));
     var pc = lv.px !== undefined && APP.pecaDe && APP.pecaDe(aid);
     if (pc) { pc.t.x = n(lv.px); pc.t.y = n(lv.py); APP.banco.token(pc.tk, { x: n(lv.px), y: n(lv.py) }).catch(function () { }); }
     APP.toast(nome + ' se livrou: o golpe foi desfeito.');
     APP.render();
+  }
+
+  /* marca levou: guarda só as 12 últimas */
+  function podar(f, o) {
+    var v = Object.keys(f.levou || {}).sort(function (a, b) { return n(f.levou[a] && f.levou[a].em) - n(f.levou[b] && f.levou[b].em); });
+    v.slice(0, Math.max(0, v.length - 11)).forEach(function (x) { o['levou.' + x] = null; });
+  }
+  /* ---------- Vampirismo ----------
+     Enquanto o alvo tem a condição que veio de técnica com vamp (d.condT.X.fid e .vamp), quem usou recupera essa parte de todo PV
+     que o alvo perder: golpe de qualquer um, dano por turno ou PV tirado na mão. O que não fecha 1 PV fica guardado (vr).
+     Quem pode gravar na ficha de quem usou cura na hora (rolagem com ap); senão, o dono dela cura ao receber (mestre de reserva). */
+  function fonteVamp(d) {
+    var s = null;
+    Object.keys(d.condT || {}).forEach(function (k) {
+      var x = d.condT[k]; if (!s && x && n(x.vamp) > 0 && x.fid && d.cond && d.cond[k]) s = { k: k, fid: x.fid, vamp: n(x.vamp), de: x.de, vr: n(x.vr) };
+    });
+    return s;
+  }
+  function vampiro(aid, perda, o, src) {
+    var f = APP.ficha(aid); if (!f || !(perda > 0)) return null;
+    src = src || fonteVamp(f.d); if (!src || src.fid === aid) return null;
+    var tot = perda * src.vamp / 100 + n(src.vr), q = Math.floor(tot + 1e-9);
+    if (src.k && o && o['d.condT.' + src.k] !== null) o['d.condT.' + src.k + '.vr'] = Math.round((tot - q) * 100) / 100;
+    if (q <= 0) return null;
+    var g = APP.ficha(src.fid), ja = !!g && escreve(src.fid), nome = (g ? APP.nome(g, src.fid) : src.de) || 'Quem prendeu';
+    if (ja) curarPV(src.fid, q);
+    APP.rolagem(src.fid, 'Vampirismo', { total: q, texto: (src.vamp === 50 ? 'metade' : src.vamp + '%') + ' de ' + perda + ' PV que ' + nomeF(aid) + ' perdeu' },
+      { acao: 'vamp', quieto: true, semPalco: true, de: null, fx: 'sangue', ap: ja, dano: q, danoTxt: String(perda), quem: src.de, alvo: { id: aid, nome: pub(aid) } });
+    return { fid: src.fid, nome: nome, q: q };
+  }
+  APP.vampiro = vampiro;
+  /* q > 0 cura; q < 0 tira de novo (golpe desfeito) */
+  function curarPV(fid, q, k, em) {
+    var g = APP.ficha(fid), c = APP.c(fid); if (!g || !c || c.semPV) return;
+    var m = R.mudar(g.d, c, 'pv', q, false), o = { 'd.dano.pv': m.dano };
+    if (q > 0 && m.atual > 0 && g.d.cond && g.d.cond.premorte) o['d.cond.premorte'] = null;
+    if (k) { o['levou.' + k] = { em: n(em), v: 0, cura: q }; podar(g, o); }
+    gravar(fid, o);
+  }
+  /* rolagem 'vamp' de outro aparelho: quem manda na ficha de quem usou cura (o mestre, de reserva) */
+  function curarDe(r) {
+    var k = marca(r), g = r.ficha && APP.ficha(r.ficha); if (!g || feito[k] || !(n(r.dano) > 0)) return;
+    feito[k] = true;
+    var nome = APP.nome(g, r.ficha), msg = nome + ' recupera ' + n(r.dano) + ' PV (Vampirismo).';
+    if (r.ap) { if (autoridade(r.ficha)) APP.toast(msg); return; }
+    if (Date.now() - n(r.em) > 120000) return;
+    var vai = function () { var x = APP.ficha(r.ficha); if (!x || (x.levou || {})[k]) return; curarPV(r.ficha, n(r.dano), k, r.em); APP.toast(msg); };
+    if (autoridade(r.ficha)) vai();
+    else if (APP.gm && escreve(r.ficha)) setTimeout(vai, 8000 + (parseInt(String(eu()).replace(/\W/g, '').slice(-4), 36) || 0) % 4000);
   }
 
   /* ---------- turnos: condições acabam e o dano por turno rola (o mestre, no Próximo turno) ---------- */
@@ -342,10 +400,13 @@
     });
     if (!Object.keys(o).length) return;
     var c = APP.c(id);
+    var vp = null;
     if (total > 0 && !c.semPV) {
       var m = R.mudar(d, c, 'pv', -total, false);
       o['d.dano.pv'] = m.dano;
       if (m.eventos.indexOf('premorte') >= 0) o['d.cond.premorte'] = true;
+      vp = vampiro(id, m.dano - n(d.dano && d.dano.pv), o);
+      if (vp) textos.push(vp.nome + ' recupera ' + vp.q + ' PV (Vampirismo)');
     }
     gravar(id, o);
     if (total > 0) {
@@ -372,7 +433,7 @@
       l.push('<li class="cd-i" data-key="cd' + cd.id + '"><div><b>' + h(cd.nome) + '</b>' + (n(x.t) ? ' <span class="tag">' + n(x.t) + ' turno' + (n(x.t) > 1 ? 's' : '') + '</span>' : '') +
         (x.por ? '<small>por ' + h(x.por) + (x.de ? ', de ' + h(x.de) : '') + '</small>' : '') +
         (trava.length ? '<small class="cd-trava">' + h(trava.join(' · ')) + '</small>' : '') + '</div>' +
-        (cd.soltar ? '<button class="bt mini" data-a="soltar" data-v="' + cd.id + '">Se soltar <small>Físico' + (x.dt ? ' contra ' + n(x.dt) : '') + '</small></button>' : '') + '</li>');
+        (cd.soltar ? '<button class="bt mini" data-a="soltar" data-v="' + cd.id + '">Se soltar <small>Físico contra ' + (n(x.dt) || DT_SOLTAR) + '</small></button>' : '') + '</li>');
     });
     R.lista(d.efeitos).forEach(function (e) {
       l.push('<li class="cd-i ef" data-key="ef' + h(e.id) + '"><div><b>' + h(e.nome) + '</b> <span class="tag">' + h(e.dado) + ' por turno · ' + n(e.t) + ' turno' + (n(e.t) > 1 ? 's' : '') + '</span>' +
@@ -389,25 +450,36 @@
   APP.travaHtml = function (id) {
     var f = APP.ficha(id), tv = R.travas(f.d); if (!tv.por.length) return '';
     var o = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : tv.tec ? 'não usa técnica' : '', tv.reagir ? 'não reage' : ''].filter(Boolean).join(', ');
-    return '<p class="trava" data-key="trava"><b>' + h(tv.por.map(nomeCond).join(' e ')) + '</b>: ' + h(o) + '.</p>';
+    var sol = tv.por.filter(function (k) { var cd = condDe(k); return cd && cd.soltar; })[0], ct = sol && (f.d.condT || {})[sol] || {};
+    return '<p class="trava" data-key="trava"><b>' + h(tv.por.map(nomeCond).join(' e ')) + '</b>: ' + h(o) + '.' +
+      (sol ? ' <button class="bt mini" data-a="soltar" data-v="' + sol + '">Se soltar <small>Físico contra ' + (n(ct.dt) || DT_SOLTAR) + '</small></button>' : '') + '</p>';
   };
+  /* Se soltar: teste contra a DT de quem prendeu (12 se não ficou anotada). Todo mundo vê "se soltou" ou "continua preso" */
+  var DT_SOLTAR = 12;
   A.soltar = function (k, x, el) {
-    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cd = condDe(k); if (!f || !cd || !cd.soltar) return;
-    var dt = n(((f.d.condT || {})[k] || {}).dt);
-    var r = APP.rolarTeste(id, 'Se soltar (' + cd.nome + ')', c.attr[cd.soltar], n(f.d.combate && f.d.combate.bonus), { acao: 'teste' });
-    if (dt && r && (r.critico || (!/falha crítica/.test(r.texto) && r.total >= dt))) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cd = condDe(k); if (!f || !APP.pode(f) || !cd || !cd.soltar) return;
+    var ct = (f.d.condT || {})[k] || {}, dt = n(ct.dt) || DT_SOLTAR, nome = APP.nome(f, id);
+    var r = APP.rolarTeste(id, 'Se soltar (' + cd.nome + ')', c.attr[cd.soltar], n(f.d.combate && f.d.combate.bonus),
+      { acao: 'soltar', fx: 'corrente', de: null, alvo: { id: '', nome: String(ct.de || ct.por || cd.nome).slice(0, 40), dt: dt } });
+    if (!r) return;
+    if (r.ok) {
       var o = {}; o['d.cond.' + k] = null; o['d.condT.' + k] = null; gravar(id, o);
-      APP.toast('Se soltou: ' + cd.nome + ' saiu.');
-    } else if (dt) APP.toast('Não deu: precisava de ' + dt + '.');
+      APP.toast(nome + ' conseguiu se soltar: não está mais ' + cd.nome + '.');
+    } else APP.toast('Não deu: ' + nome + ' continua ' + cd.nome + ' (precisava de ' + dt + ').');
+    APP.render();
   };
   A['efeito-rolar'] = function (eid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), e = f && (f.d.efeitos || {})[eid]; if (!e) return;
     var c = APP.c(id), rr = R.rolar(e.dado); if (!rr) return;
     var o = {}, t = n(e.t) - 1;
     if (t <= 0) o['d.efeitos.' + eid] = null; else o['d.efeitos.' + eid + '.t'] = t;
-    if (!c.semPV) { var m = R.mudar(f.d, c, 'pv', -rr.total, false); o['d.dano.pv'] = m.dano; if (m.eventos.indexOf('premorte') >= 0) o['d.cond.premorte'] = true; }
+    var vp = null;
+    if (!c.semPV) {
+      var m = R.mudar(f.d, c, 'pv', -rr.total, false); o['d.dano.pv'] = m.dano; if (m.eventos.indexOf('premorte') >= 0) o['d.cond.premorte'] = true;
+      vp = vampiro(id, m.dano - n(f.d.dano && f.d.dano.pv), o);
+    }
     gravar(id, o);
-    APP.rolagem(id, 'Sofreu ' + e.nome, { total: rr.total, texto: rr.texto }, { acao: 'dano', fx: /venen/i.test(e.nome) ? 'veneno' : '' });
+    APP.rolagem(id, 'Sofreu ' + e.nome, { total: rr.total, texto: rr.texto + (vp ? ' · ' + vp.nome + ' recupera ' + vp.q + ' PV (Vampirismo)' : '') }, { acao: 'dano', fx: /venen/i.test(e.nome) ? 'veneno' : '' });
   };
   A['efeito-tirar'] = function (eid, x, el) { APP.set(APP.fichaDe(el), 'efeitos.' + eid, null); };
   A['protecao-tirar'] = function (k, x, el) { APP.set(APP.fichaDe(el), 'protecao.' + k, null); };

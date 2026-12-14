@@ -46,7 +46,13 @@
     if (!APP.pode(f)) { APP.toast('Essa ficha não é sua.'); return; }
     Object.keys(caminhos).forEach(function (k) { B.por(f, k, caminhos[k]); });
     versao[id] = (versao[id] || 0) + 1;
-    fila[id] = Object.assign(fila[id] || {}, caminhos);
+    /* o banco não aceita 'a.b' e 'a.b.c' na mesma escrita: o pai novo apaga os filhos da fila; o filho de um pai na fila já entrou nele
+       (o objeto da fila é o mesmo da ficha, que o B.por acabou de mexer) */
+    var q = fila[id] = fila[id] || {};
+    Object.keys(caminhos).forEach(function (k) {
+      Object.keys(q).forEach(function (x) { if (x.indexOf(k + '.') === 0) delete q[x]; });
+      if (!Object.keys(q).some(function (x) { return k.indexOf(x + '.') === 0; })) q[k] = caminhos[k];
+    });
     clearTimeout(tempo[id]);
     tempo[id] = setTimeout(function () { APP.enviar(id); }, 400);
     APP.render();
@@ -215,6 +221,7 @@
     var h = APP.h; if (!r.alvo) return '';
     if (r.acao === 'ataque') return '<em class="rol-a">contra ' + h(r.alvo) + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? 'acertou' : 'errou') + '</b>' : '') + '</em>';
     if (r.acao === 'reacao') return '<em class="rol-a">contra o ataque de ' + h(r.alvo) + (r.dt !== undefined ? ' (' + h(r.dt) + ') · <b>' + (r.ok ? 'conseguiu' : 'não conseguiu') + '</b>' : '') + '</em>';
+    if (r.acao === 'soltar') return '<em class="rol-a">pra sair do que ' + h(r.alvo) + ' fez' + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? 'se soltou' : 'continua preso') + '</b>' : '') + '</em>';
     return '<em class="rol-a">em ' + h(r.alvo) + '</em>';
   };
   APP.feed = function (lista, limite) {
@@ -223,7 +230,7 @@
     if (!l.length) return '<p class="nota">Nenhuma rolagem ainda.</p>';
     return '<ol class="feed">' + l.map(function (r) {
       var hora = new Date(r.em); hora = ('0' + hora.getHours()).slice(-2) + ':' + ('0' + hora.getMinutes()).slice(-2);
-      return '<li class="rol' + (r.critico ? ' crit' : '') + (r.secreta ? ' secreta' : '') + (r.acao === 'ataque' || r.acao === 'reacao' ? (r.ok ? ' deu' : ' naodeu') : '') + '" data-key="' + h(r.id || r.em) + '">' +
+      return '<li class="rol' + (r.critico ? ' crit' : '') + (r.secreta ? ' secreta' : '') + (r.acao === 'ataque' || r.acao === 'reacao' || r.acao === 'soltar' ? (r.ok ? ' deu' : ' naodeu') : '') + '" data-key="' + h(r.id || r.em) + '">' +
         APP.rolTot(r) +
         '<div class="rol-txt"><b>' + h(r.quem) + '</b> <span>' + h(r.titulo) + '</span>' + (r.secreta ? ' <i>secreta</i>' : '') +
         APP.rolAlvo(r) + (APP.golpeResumo && APP.golpeResumo(r) ? '<small class="rol-g">' + h(APP.golpeResumo(r)) + '</small>' : '') + '<small>' + h(r.texto) + (r.danoTxt ? ' · Dano: ' + h(r.danoTxt) : '') + '</small>' + (r.efeito ? '<small class="rol-ef">' + h(r.efeito) + '</small>' : '') + '</div><time>' + hora + '</time></li>';
@@ -324,6 +331,8 @@
     if (opt.emp) r.emp = Math.max(0, Math.min(10, Math.round(Number(opt.emp) || 0)));
     if (opt.tec) r.tec = true;
     if (opt.ap) r.ap = true;
+    if (opt.vamp) r.vamp = Math.max(0, Math.min(100, Math.round(Number(opt.vamp) || 0)));
+    if (opt.quem && !f) r.quem = String(opt.quem).slice(0, 40);
     if (opt.alvo && opt.alvo.nome) {
       r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
       /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
@@ -336,7 +345,7 @@
     /* no mapa a rolagem aparece grande no meio (combate.js), sem abrir a folha */
     /* ataque que acertou: quem manda no alvo reage ou leva (ataque.js) */
     var resolver = function () { if (r.acao === 'ataque' && APP.resolver) APP.resolver(Object.assign({ secreta: secreta }, r), true); };
-    if (APP.palco && APP.palco(Object.assign({ secreta: secreta }, r), { falha: !!res.falha, flash: !!opt.flash, extra: opt.extra || '' })) { resolver(); return r; }
+    if (!opt.semPalco && APP.palco && APP.palco(Object.assign({ secreta: secreta }, r), { falha: !!res.falha, flash: !!opt.flash, extra: opt.extra || '' })) { resolver(); return r; }
     resolver();
     if (opt.quieto) { APP.render(); return r; }
     APP.estado.folha = { tipo: 'rolagem', r: Object.assign({ secreta: secreta }, r), flash: !!opt.flash, critico: r.critico, falha: !!res.falha, extra: opt.extra || '', de: opt.de };
@@ -351,8 +360,8 @@
     APP.banco.rolar(r).catch(function (e) {
       /* regras sem os campos mais novos. Se quem atacou já aplicou (ap), vai sem nenhum campo do golpe,
          pra ninguém aplicar de novo; senão, só sem tec e ap */
-      if (!negou(e) || !(r.tec || r.ap)) throw e;
-      var s = Object.assign({}, r), tira = r.ap ? ['tec', 'ap', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'] : ['tec'];
+      if (!negou(e) || !(r.tec || r.ap || r.vamp)) throw e;
+      var s = Object.assign({}, r), tira = r.ap ? ['tec', 'ap', 'vamp', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'] : ['tec', 'vamp'];
       tira.forEach(function (k) { delete s[k]; });
       if (r.ap && APP.golpeResumo && APP.golpeResumo(r)) s.texto = (s.texto + ' · ' + APP.golpeResumo(r)).slice(0, 300);
       return APP.banco.rolar(s);
@@ -389,7 +398,10 @@
     if (r.eventos.indexOf('desmaio') >= 0) { o['d.cond.desmaiado'] = true; APP.toast('PE zerado: desmaia por 2 rodadas e volta com metade.'); }
     if (r.eventos.indexOf('morte') >= 0) APP.toast('Golpe único de 60 ou mais: morte.');
     if (rec === 'pv' && r.atual > 0 && f.d.cond && f.d.cond.premorte) o['d.cond.premorte'] = null;
+    /* preso com Vampirismo: quem prendeu recupera parte do PV que saiu */
+    var vp = rec === 'pv' && delta < 0 && APP.vampiro ? APP.vampiro(id, r.dano - R.n(f.d.dano && f.d.dano.pv), o) : null;
     APP.mexer(id, o);
+    if (vp) APP.toast(vp.nome + ' recupera ' + vp.q + ' PV (Vampirismo).');
     APP.efeito(delta < 0 ? (rec === 'pv' ? 'dano' : 'gasto') : 'rolar');
     return true;
   };

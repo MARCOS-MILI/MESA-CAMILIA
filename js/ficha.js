@@ -465,7 +465,7 @@
     var atrs = D.ATRIBUTOS.map(function (a) { return [a.id, a.nome]; });
     function val(k) { return t[k] !== undefined && t[k] !== null ? t[k] : (det[k] !== undefined ? det[k] : ''); }
     function achou(k) { return (t[k] === undefined || t[k] === null) && det[k] !== undefined; }
-    var lido = ['cond', 'precisa', 'empurra', 'contDado', 'uso'].filter(achou);
+    var lido = ['cond', 'precisa', 'empurra', 'contDado', 'uso', 'vamp'].filter(achou);
     var usos = [['', 'Automático'], ['ataque', 'Ataca o alvo'], ['protege', 'Protege quem usa'], ['nada', 'Só gasta e avisa']];
     var diz = info.uso === 'protege' ? 'esta técnica protege quem usou: fica ligada e anula técnica de Jujutsu que acertar ele' + (info.protUsos ? ' (' + (info.protUsos === 1 ? 'uma vez' : info.protUsos + ' vezes') + ')' : '') + (info.protT ? ', por ' + info.protT + ' turnos' : ', até desligar') + '.' :
       info.ataque ? 'com alvo escolhido, esta técnica vira ataque: rola o acerto e, se acertar, aplica isto sozinho na ficha dele.' : 'esta técnica só gasta e avisa a mesa.';
@@ -484,7 +484,9 @@
       '<div class="grade3">' + U.campo('Dano por turno', p + 'contDado', val('contDado'), { ph: 'ex.: 2d10' }) +
       U.campo('Por quantos turnos', p + 'contT', val('contT') === '' ? 0 : n(val('contT')), { num: true, min: 0, max: 20 }) +
       U.campo('Nome', p + 'contNome', val('contNome'), { ph: 'ex.: Veneno' }) + '</div>' +
-      U.campo('Empurra (quadrados)', p + 'empurra', n(val('empurra')), { num: true, min: 0, max: 10 }) + '</div>';
+      '<div class="grade2">' + U.campo('Empurra (quadrados)', p + 'empurra', n(val('empurra')), { num: true, min: 0, max: 10 }) +
+      U.campo('Rouba vida (%)', p + 'vamp', n(val('vamp')), { num: true, min: 0, max: 100 }) + '</div>' +
+      '<p class="nota mini">Rouba vida: quem usou recupera essa parte de todo PV que o alvo perder (50 = metade). Com condição, vale enquanto ela durar, de qualquer dano.</p></div>';
   }
 
   /* ---------- aba Técnicas ---------- */

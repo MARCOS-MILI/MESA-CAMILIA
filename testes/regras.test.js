@@ -247,6 +247,21 @@ t('técnica que protege, que anula o Jujutsu do alvo e que só conjura', functio
   assert.ok(R.conferir(d).auto.some(function (x) { return x.k === 'tecnicas.a.uso' && x.v === 'protege'; }));
 });
 
+t('Vampirismo: lê "metade do dano", porcentagem e campo escolhido', function () {
+  var d = ficha(function (x) {
+    x.tecnicas = {
+      a: { id: 'a', nome: 'Laço', efeitos: 'Aplicar Condição, Vampirismo', texto: 'Aplica Imobilizado. Vampirismo: enquanto o alvo estiver preso, quem usou recupera em PV metade de todo dano que ele tomar.' },
+      b: { id: 'b', nome: 'Mordida', texto: 'Recupera 30% do dano causado.', dado: '1d8' },
+      c: { id: 'c', nome: 'Laço manso', texto: 'Aplica Imobilizado. Vampirismo.', vamp: 0 },
+      e: { id: 'e', nome: 'Soco', texto: 'Dano direto.', dado: '1d6' }
+    };
+  });
+  var v = ['a', 'b', 'c', 'e'].map(function (k) { return R.tecAlvo(d.tecnicas[k], d).vamp; });
+  assert.deepStrictEqual(v, [50, 30, 0, 0]);
+  assert.ok(R.conferir(d).auto.some(function (x) { return x.k === 'tecnicas.a.vamp' && x.v === 50 && /enquanto estiver Imobilizado/.test(x.txt); }));
+  assert.ok(!R.conferir(d).auto.some(function (x) { return x.k === 'tecnicas.c.vamp'; }));
+});
+
 t('condição trava: Imobilizado não anda nem age; Agarrado só não anda', function () {
   assert.deepStrictEqual(R.travas(ficha()), { mover: false, agir: false, reagir: false, tec: false, por: [] });
   var im = R.travas(ficha(function (x) { x.cond = { imobilizado: true }; }));

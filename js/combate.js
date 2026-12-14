@@ -113,6 +113,9 @@
     if (!novos.length) return;
     novos.sort(function (a, b) { return b.em - a.em; });
     novos.forEach(function (x) { if (APP.resolver) APP.resolver(x); });
+    /* Vampirismo só vai pro histórico (e pro aviso de quem cura), não cobre o golpe no meio da tela */
+    novos = novos.filter(function (x) { return x.acao !== 'vamp'; });
+    if (!novos.length) { APP.render(); return; }
     var r = novos[0], meu = !!(APP.pendente && APP.pendente(r));
     if (APP.palco(r, { meu: meu, mais: novos.length - 1 })) { if (meu && navigator.vibrate) try { navigator.vibrate([60, 40, 60]); } catch (e) { } return; }
     var E = APP.estado, antes = E.pop && E.pop.r !== r ? E.pop.mais + 1 : 0;
@@ -269,8 +272,9 @@
     var r = P.r, T = TEMAS[P.tema] || TEMAS.dado, res = '', cls = '';
     if (r.acao === 'ataque' && r.dt !== undefined) { res = (r.ok ? 'Acertou' : 'Errou') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
     else if (r.acao === 'reacao' && r.dt !== undefined) { res = (r.ok ? 'Conseguiu' : 'Não deu') + ' · contra ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
+    else if (r.acao === 'soltar' && r.dt !== undefined) { res = (r.ok ? 'Se soltou' : 'Continua preso') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
     var selo = P.flash || P.tema === 'flash' ? '<span class="k">黒閃</span> Flash Negro' : r.critico ? 'Crítico' : P.falha || / · falha crítica/.test(r.texto) ? 'Falha crítica' : '';
-    var quem = '<b>' + h(r.quem) + '</b>' + (r.alvo ? (r.acao === 'reacao' ? ' <span>contra</span> ' : ' <span>' + (r.acao === 'ataque' ? 'ataca' : 'em') + '</span> ') + '<b>' + h(r.alvo) + '</b>' : '');
+    var quem = '<b>' + h(r.quem) + '</b>' + (r.alvo ? (r.acao === 'reacao' || r.acao === 'soltar' ? ' <span>contra</span> ' : ' <span>' + (r.acao === 'ataque' ? 'ataca' : 'em') + '</span> ') + '<b>' + h(r.alvo) + '</b>' : '');
     return '<div class="palco-c t-' + P.tema + (r.critico ? ' crit' : '') + cls + (P.meu ? ' meu' : '') + (P.sai ? ' sai' : '') + '" data-key="pl' + h(P.k) + '" data-a="palco-fechar" role="status">' +
       '<div class="pl-fx" aria-hidden="true">' + particulas(12) + '<b class="pl-k">' + T.k + '</b></div>' +
       '<p class="pl-quem">' + quem + '</p>' +

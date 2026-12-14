@@ -45,7 +45,8 @@
   /* mapas salvos no Firebase: prefixo do id na coleção mestre e o campo k que separa cada tipo */
   var SALVO = { cena: 'cena-', fundo: 'fundo-', peca: 'peca-' };
   function semK(d) { var o = Object.assign({}, d); delete o.k; return o; }
-  function idNovo() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  var seq = 0;
+  function idNovo() { return Date.now().toString(36) + (seq++ % 1296).toString(36) + Math.random().toString(36).slice(2, 8); }
 
   /* ---------------- local ---------------- */
   function Local() {

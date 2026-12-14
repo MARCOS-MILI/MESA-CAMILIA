@@ -87,10 +87,11 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 17. Técnica de ataque acerta com Jujutsu (dá pra trocar na técnica, em "Acerto com"). Soco e arma acertam com Físico, ou o atributo escolhido em "Acerto com".
 18. Bloquear com sucesso anula o golpe inteiro, igual a Desviar (dano, condição e empurrão). Se o mestre quiser que o bloqueio só reduza, é preciso combinar a conta.
 19. Alvo Imobilizado: DT 0 e +1 dado no dano do golpe. Não anda, não age e não reage enquanto durar. Agarrado só não anda.
-20. Se soltar: Físico contra o total do ataque que prendeu.
+20. Se soltar: Físico contra o total do ataque que prendeu (12 se a condição foi posta na mão). O teste não tem limite por rodada no site: o mestre controla.
 21. Empurrar: 1 quadrado, mais 1 a cada 5 acima da DT, até 4. Técnica que fala em metros empurra metade disso em quadrados (2 m por quadrado). Para na borda ou em outra peça.
 22. Agarrar dá Agarrado até se soltar. Derrubar dá Caído por 1 turno.
 23. Condição que vem de técnica dura os turnos dela (ou a duração da técnica). O dano por turno rola no começo do turno de quem está com ele, a partir da rodada seguinte ao golpe.
 24. O golpe entra na hora; o alvo tem 25 segundos pra reagir e, se o Desviar ou o Bloquear der, o golpe é desfeito.
 25. Anulado (condição do site, não do livro): não usa técnica inata nem habilidade de Jujutsu; anda, soca e usa arma. Sai de técnica que "incapacita de usar técnica".
 26. Técnica que protege (armadura, escudo, orbe que anula ataques): ao Usar, fica ligada em quem usou pela duração da técnica (0 = até desligar) e anula, sem rolar, toda técnica de Jujutsu que acertar. Soco, arma e ação física passam. Se o texto diz que ela se desfaz ao anular, anula uma vez só. O dado dela é rolado e mostrado, mas não vira dano.
+27. Vampirismo (pedido do Marcos, 14/12/2026, vale mais que o texto da ficha do Gal): enquanto o alvo estiver preso pela técnica, quem prendeu recupera metade de todo PV que ele perder, venha de onde vier (golpe de qualquer um, veneno, PV tirado na mão). Conta o PV que saiu de fato; meio PV fica guardado pro próximo. O golpe que prende não cura. Técnica com Vampirismo e sem condição cura só do próprio golpe.

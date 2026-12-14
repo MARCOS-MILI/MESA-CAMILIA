@@ -368,7 +368,8 @@
      Campos da técnica (vazios = o site tenta achar no texto): cond (condição que aplica), condT (turnos; 0 = duração da técnica),
      contDado/contT/contNome (dano por turno), empurra (quadrados), precisa (condição que o alvo precisa ter), atk (atributo do acerto),
      uso ('ataque', 'protege' = anula técnica de Jujutsu que acertar quem usou, 'nada' = só gasta e avisa), protUsos (quantos ataques anula; 0 = sem limite)
-     e protT (turnos ligada; 0 = até desligar; vazio = duração da técnica). */
+     e protT (turnos ligada; 0 = até desligar; vazio = duração da técnica). vamp (%): quem usou recupera essa parte do PV que o alvo perder
+     (com condição, enquanto ela durar; sem condição, só do golpe). */
   var PALAVRAS_COND = [['imobiliz', 'imobilizado'], ['agarr', 'agarrado'], ['atordo', 'atordoado'], ['caíd', 'caido'], ['caid', 'caido'], ['derrub', 'caido'],
     ['anul', 'anulado'], ['incapacit', 'anulado'], ['ceg', 'cego'], ['envenen', 'envenenado'], ['sangr', 'sangrando'], ['queim', 'queimando'], ['amedront', 'amedrontado'], ['lent', 'lento']];
   function condDaPalavra(w) {
@@ -385,6 +386,7 @@
   var RX_UMA_VEZ = /desfeit|desfaz|se\s+quebra|some\s+depois/i;
   var RX_UTIL = /conjur|convoc|invoc|guard[ao]r?|portal|teleport|\bcur[ao]r?\b/i;
   var RX_FERE = /dano|golpe|ataca|acert|fere|ferir|corta|perfura|explo/i;
+  var RX_VAMP = /vampiris|roub[a-zà-ú]*\s+(?:a\s+)?vida|recuper[a-zà-ú]*\s[^.\n]*?(?:metade|\d+\s*%)[^.\n]*?dano/i;
   var RX_CONT = /(\d*d\d+)\s+(?:de\s+([a-zà-ú]+)\s+)?(?:de\s+dano\s+)?por\s+turno[^.]*?por\s+(\d+)\s+turnos/i;
   function maiuscula(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
   /* lê o texto da técnica (e o trecho da inata que ela cita, tipo "Sangue Predador: ...") */
@@ -393,6 +395,7 @@
     if ((m = txt.match(RX_COND)) && condDaPalavra(m[1])) r.cond = condDaPalavra(m[1]);
     if (!r.cond && RX_ANULA.test(txt)) r.cond = 'anulado';
     if ((m = txt.match(RX_PRECISA)) && condDaPalavra(m[1])) r.precisa = condDaPalavra(m[1]);
+    if (RX_VAMP.test(txt)) { m = txt.match(/(\d{1,3})\s*%[^.\n]*?dano|\b(metade|ter[cç]o|todo)\b[^.\n]*?dano/i); r.vamp = !m ? 50 : m[1] ? clamp(n(m[1]), 1, 100) : /ter/i.test(m[2]) ? 33 : /todo/i.test(m[2]) ? 100 : 50; }
     if ((m = txt.match(RX_EMPURRA))) r.empurra = Math.max(1, Math.min(10, /^q/i.test(m[2]) ? n(m[1]) : Math.ceil(n(m[1]) / 2)));
     var fontes = [txt], low = txt.toLowerCase();
     String((d && d.inata && d.inata.texto) || '').split(/\n+/).forEach(function (linha) {
@@ -421,7 +424,7 @@
     var atk = D.ATRIBUTOS.some(function (a) { return a.id === t.atk; }) ? t.atk : 'jujutsu';
     var USOS = ['ataque', 'protege', 'nada'], uso = USOS.indexOf(t.uso) >= 0 ? t.uso : (cond || cont || emp) ? 'ataque' : det.uso || (dado ? 'ataque' : 'nada');
     return { ataque: uso === 'ataque', uso: uso, dado: dado, cond: cond, condT: cond ? clamp(Math.round(n(t.condT)) || tc.duracao, 1, 20) : 0,
-      cont: cont, empurra: emp, precisa: precisa, atk: atk, protUsos: clamp(Math.round(n(v('protUsos'))), 0, 9),
+      cont: cont, empurra: emp, precisa: precisa, atk: atk, vamp: clamp(Math.round(n(v('vamp'))), 0, 100), protUsos: clamp(Math.round(n(v('protUsos'))), 0, 9),
       protT: v('protT') !== undefined && v('protT') !== '' ? clamp(Math.round(n(v('protT'))), 0, 20) : tc.duracao, duracao: tc.duracao };
   }
   /* condições que travam algo agora: {mover, agir, reagir, por: [ids]} */
@@ -444,6 +447,7 @@
       por('cond', 'aplica ' + nomeC(det.cond) + ' no alvo');
       por('precisa', 'só funciona em alvo ' + nomeC(det.precisa));
       por('empurra', 'empurra ' + det.empurra + ' quadrado' + (det.empurra > 1 ? 's' : ''));
+      por('vamp', 'Vampirismo, quem usa recupera ' + (det.vamp === 50 ? 'metade' : det.vamp + '%') + ' do PV que o alvo perder' + (det.cond ? ' enquanto estiver ' + nomeC(det.cond) : ''));
       por('uso', det.uso === 'protege' ? 'protege quem usa (anula técnica de Jujutsu que acertar' + (det.protUsos === 1 ? ', uma vez' : '') + ')' : 'não é ataque (só gasta e avisa a mesa)');
       ['protUsos', 'protT'].forEach(function (k) { if (det[k] !== undefined && (t[k] === undefined || t[k] === null)) auto.push({ k: p + k, v: det[k], txt: '' }); });
       if (det.contDado && (t.contDado === undefined || t.contDado === null)) {
