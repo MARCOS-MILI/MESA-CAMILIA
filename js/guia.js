@@ -49,9 +49,10 @@
       'Um toque faz tudo: rola o acerto (2d10 + atributo) contra a DT e, se **acertou**, já rola o dano. Em **Acerto com** você escolhe o atributo do soco ou da arma.',
       '**Técnica**: a técnica de ataque rola o acerto com Jujutsu e, se acertar, aplica o dano, a condição (Imobilizado por 4 turnos, por exemplo), o veneno por turno e o empurrão. A que precisa de alvo preso fica apagada até ele estar preso.',
       '**Físico**: **Empurrar** (1 quadrado, mais 1 a cada 5 acima da DT), **Agarrar** (ele fica Agarrado) e **Derrubar** (Caído por 1 turno).',
-      'O alvo ainda pode **Desviar** ou **Bloquear**. Se não conseguir, ou não responder em 25 segundos, o PV sai sozinho da ficha dele e a peça mostra que está preso.',
+      'O golpe entra **na hora**: o PV sai da ficha dele e a peça já mostra que está presa. Ele ainda tem 25 segundos pra **Desviar** ou **Bloquear**: se der, o golpe é desfeito.',
+      'Peça sem ficha (peça avulsa com foto) recebe a condição na própria peça, mas não tem PV. Pra ter PV, o mestre cria um NPC e põe a peça dele.',
       'Na ficha também dá: no cartão **Alvo**, escolha quem (só aparece quem está no mapa). **Ninguém** tira o alvo. Sem alvo, os botões só rolam os dados.',
-      'Se te acertarem, aparece **Desviar** (2d10 + Agilidade), **Bloquear** (2d10 + Físico) ou **Não reagir**. Precisa tirar igual ou mais que o ataque.'
+      'Se te acertarem, o golpe já entra e aparece **Desviar** (2d10 + Agilidade), **Bloquear** (2d10 + Físico) ou **Deixar assim**. Precisa tirar igual ou mais que o ataque; se der, desfaz.'
     ]],
     ['巡', 'Vez e rolagens', [
       'Durante o combate, o botão do canto de baixo, à esquerda, mostra a rodada e de quem é a vez. Na sua vez ele acende e o celular vibra.',
@@ -98,8 +99,8 @@
       '**Próximo turno** passa a vez. Também dá pra passar pelo botão da vez, em qualquer tela, até no mapa. **Encerrar** quando a luta acabar.',
       'Ao passar o turno, as condições que vieram de ataque perdem 1 turno e somem no fim, e o dano por turno (veneno, sangramento) rola sozinho na vez de quem está com ele.',
       'Em **Fichas ao vivo** você vê e mexe no PV, PEA e PE de todo mundo.',
-      'Quando um jogador acerta um NPC seu, aparece pra você **Desviar**, **Bloquear** ou **Não reagir** (no topo, ou grande no meio se estiver no mapa). Sem resposta em 25 segundos, o NPC leva e o PV sai sozinho.',
-      'Se o jogador acertado estiver sem o site aberto, o seu aparelho aplica o golpe nele depois de uns 40 segundos.',
+      'Quando um jogador acerta um NPC seu, o golpe entra na hora e aparece pra você **Desviar** ou **Bloquear** por 25 segundos (no topo, ou grande no meio se estiver no mapa): se der, desfaz.',
+      'Quando você ataca, o seu aparelho já aplica o golpe no alvo. Se um jogador acerta outro jogador que está sem o site aberto, o seu aparelho aplica em uns 8 segundos.',
       'Pra atacar com um NPC, toque no alvo no **mapa**: em **Quem age** escolha o NPC. Na vez de um NPC ele já vem escolhido.',
       'No cartão Alvo, **Outra DT** serve pra uma DT combinada, por exemplo DT 12 pra técnica.',
       '**Rolagem secreta**: no botão de dado, marque a opção e só você vê o resultado.',

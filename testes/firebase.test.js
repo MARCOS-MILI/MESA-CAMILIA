@@ -49,11 +49,11 @@ function falso(R) {
     if (c === 'rolagens') {
       if (depois === undefined) return mestre();
       if (antes !== undefined) return false;
-      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec'];
+      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap'];
       const txt = (k, max) => !(k in depois) || (typeof depois[k] === 'string' && depois[k].length <= max);
       const num = (k) => !(k in depois) || typeof depois[k] === 'number';
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
-        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp') && (!('tec' in depois) || typeof depois.tec === 'boolean');
+        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp') && (!('tec' in depois) || typeof depois.tec === 'boolean') && (!('ap' in depois) || typeof depois.ap === 'boolean');
     }
     if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
     if (c === 'pessoas') {
@@ -454,9 +454,10 @@ function falso(R) {
   ok(!(await m.isVisible('.palco-c [data-a="nao-reagir"]')), 'o mestre não reage pela ficha da jogadora');
   base = await db(m);
   const rGolpe = Object.values(base).filter((r) => r && r.acao === 'ataque' && r.alvoId === idAna).pop();
-  ok(rGolpe && rGolpe.dano > 0 && /\d/.test(rGolpe.danoTxt), 'o dano já vai junto com o ataque (' + (rGolpe && rGolpe.dano) + ')');
+  ok(rGolpe && rGolpe.dano > 0 && /\d/.test(rGolpe.danoTxt) && rGolpe.ap === true, 'o dano já vai junto com o ataque, e o mestre já aplicou (' + (rGolpe && rGolpe.dano) + ')');
+  const t0 = Date.now();
+  ok(await esperar(m, (a) => APP.c(a.id).atual.pv === a.pv, { id: idAna, pv: pvAna0 - rGolpe.dano }) && Date.now() - t0 < 5000, 'PV da Kaori cai na hora no aparelho do mestre, antes de ela reagir (' + (Date.now() - t0) + ' ms)');
   await j.click('.palco-c [data-a="nao-reagir"]'); await quadro(j);
-  ok(await esperar(m, (a) => APP.c(a.id).atual.pv === a.pv, { id: idAna, pv: pvAna0 - rGolpe.dano }), 'PV da Kaori cai no aparelho do mestre também');
   base = await db(m);
   const marcas = Object.keys(base['fichas/' + idAna].levou || {});
   ok(marcas.length === 1 && base['fichas/' + idAna].levou[marcas[0]].v === rGolpe.dano, 'a ficha guarda a marca do golpe');
@@ -466,6 +467,17 @@ function falso(R) {
   ok(Object.keys(base['fichas/' + idAna].levou || {}).length === 1 && await j.evaluate((a) => APP.c(a.id).atual.pv === a.pv, { id: idAna, pv: await m.evaluate((id) => APP.c(id).atual.pv, idAna) }), 'o mesmo golpe não tira PV duas vezes');
   ok(await esperar(m, () => /levou o golpe/.test((document.querySelector('.palco-c') || {}).textContent || '')), 'mestre vê que ela levou o golpe');
   await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' });
+  if (await j.isVisible('.palco-c')) { await j.click('.palco-c'); await j.waitForSelector('.palco-c', { state: 'detached' }); }
+
+  // peça sem ficha do mestre: a jogadora agarra e a condição aparece na peça pra ela na hora
+  const idGu = await m.evaluate(() => APP.banco.criarToken({ dono: APP.estado.user.uid, ficha: '', nome: 'Guerreiro', foto: '', tipo: 'peca', x: 2, y: 2, tam: 1, oculto: false, em: Date.now() }));
+  ok(await esperar(j, (k) => !!APP.estado.tokens[k], idGu), 'jogadora vê a peça avulsa do mestre');
+  await j.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await j.evaluate((a) => APP.atacar(a.ana, 'tk:' + a.tk, { tipo: 'fisica', id: 'agarrar' }), { ana: idAna, tk: idGu });
+  await j.evaluate(() => { Math.random = window.__r; });
+  ok(await esperar(j, (k) => { const t = APP.estado.tokens[k]; return !!(t && t.cond && t.cond.agarrado); }, idGu), 'o aparelho do mestre põe Agarrado na peça e a jogadora vê na hora');
+  await m.evaluate((k) => APP.banco.apagarToken(k), idGu);
+  if (await m.isVisible('.palco-c')) { await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' }); }
   if (await j.isVisible('.palco-c')) { await j.click('.palco-c'); await j.waitForSelector('.palco-c', { state: 'detached' }); }
 
   // Imobilizado: a jogadora não arrasta a própria peça
@@ -487,10 +499,11 @@ function falso(R) {
   await j.click('.tp-agir [data-v="golpe:punho"]'); await quadro(j);
   await j.evaluate(() => { Math.random = window.__r; });
   ok(await esperar(m, () => !!document.querySelector('.palco-c [data-a="nao-reagir"]')), 'o mestre pode reagir pelo NPC');
-  await m.click('.palco-c [data-a="nao-reagir"]'); await quadro(m);
   base = await db(m);
   const rSoco = Object.values(base).filter((r) => r && r.acao === 'ataque' && r.alvoId === idNpc && r.dano).pop();
-  ok(rSoco && await esperar(m, (a) => APP.c(a.id).atual.pv === a.pv, { id: idNpc, pv: pvNpc0 - rSoco.dano }), 'PV do NPC cai sozinho (' + (rSoco && rSoco.dano) + ')');
+  ok(rSoco && await esperar(m, (a) => APP.c(a.id).atual.pv === a.pv, { id: idNpc, pv: pvNpc0 - rSoco.dano }), 'PV do NPC cai na hora, sem esperar o mestre (' + (rSoco && rSoco.dano) + ')');
+  await m.click('.palco-c [data-a="nao-reagir"]'); await quadro(m);
+  ok(await m.evaluate((a) => APP.c(a.id).atual.pv === a.pv, { id: idNpc, pv: pvNpc0 - rSoco.dano }), 'deixar assim não tira de novo');
   ok(await esperar(j, () => /levou o golpe/.test((document.querySelector('.palco-c') || {}).textContent || '')), 'jogadora vê que o NPC levou o golpe');
   await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' });
   await j.click('.palco-c'); await j.waitForSelector('.palco-c', { state: 'detached' });

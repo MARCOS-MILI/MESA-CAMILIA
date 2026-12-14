@@ -323,6 +323,7 @@
     if (opt.cont) r.cont = String(opt.cont).slice(0, 40);
     if (opt.emp) r.emp = Math.max(0, Math.min(10, Math.round(Number(opt.emp) || 0)));
     if (opt.tec) r.tec = true;
+    if (opt.ap) r.ap = true;
     if (opt.alvo && opt.alvo.nome) {
       r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
       /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
@@ -348,9 +349,13 @@
   function mandar(r) {
     var negou = function (e) { return e && e.code === 'permission-denied'; };
     APP.banco.rolar(r).catch(function (e) {
-      /* regras de 14/12 sem o campo tec: manda sem ele (a proteção do alvo não fica sabendo que era técnica) */
-      if (negou(e) && r.tec) { var s = Object.assign({}, r); delete s.tec; return APP.banco.rolar(s); }
-      throw e;
+      /* regras sem os campos mais novos. Se quem atacou já aplicou (ap), vai sem nenhum campo do golpe,
+         pra ninguém aplicar de novo; senão, só sem tec e ap */
+      if (!negou(e) || !(r.tec || r.ap)) throw e;
+      var s = Object.assign({}, r), tira = r.ap ? ['tec', 'ap', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'] : ['tec'];
+      tira.forEach(function (k) { delete s[k]; });
+      if (r.ap && APP.golpeResumo && APP.golpeResumo(r)) s.texto = (s.texto + ' · ' + APP.golpeResumo(r)).slice(0, 300);
+      return APP.banco.rolar(s);
     }).catch(function (e) {
       if (!(negou(e) && Object.keys(r).length > BASE.length)) throw e;
       var v = {}; BASE.forEach(function (k) { v[k] = r[k]; });

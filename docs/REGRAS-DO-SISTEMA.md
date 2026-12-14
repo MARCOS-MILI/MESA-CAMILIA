@@ -91,6 +91,6 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 21. Empurrar: 1 quadrado, mais 1 a cada 5 acima da DT, até 4. Técnica que fala em metros empurra metade disso em quadrados (2 m por quadrado). Para na borda ou em outra peça.
 22. Agarrar dá Agarrado até se soltar. Derrubar dá Caído por 1 turno.
 23. Condição que vem de técnica dura os turnos dela (ou a duração da técnica). O dano por turno rola no começo do turno de quem está com ele, a partir da rodada seguinte ao golpe.
-24. O alvo tem 25 segundos pra reagir; sem resposta, leva.
+24. O golpe entra na hora; o alvo tem 25 segundos pra reagir e, se o Desviar ou o Bloquear der, o golpe é desfeito.
 25. Anulado (condição do site, não do livro): não usa técnica inata nem habilidade de Jujutsu; anda, soca e usa arma. Sai de técnica que "incapacita de usar técnica".
 26. Técnica que protege (armadura, escudo, orbe que anula ataques): ao Usar, fica ligada em quem usou pela duração da técnica (0 = até desligar) e anula, sem rolar, toda técnica de Jujutsu que acertar. Soco, arma e ação física passam. Se o texto diz que ela se desfaz ao anular, anula uma vez só. O dado dela é rolado e mostrado, mas não vira dano.

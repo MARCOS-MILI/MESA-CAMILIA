@@ -197,7 +197,7 @@
     var id = APP.fichaDe(el), f = APP.ficha(id), o = {}, tem = !!(f.d.cond && f.d.cond[k]);
     o['d.cond.' + k] = tem ? null : true;
     if (tem && f.d.condT && f.d.condT[k]) o['d.condT.' + k] = null;
-    APP.mexer(id, o);
+    APP.mexer(id, o); APP.enviar(id); if (APP.pecasJa) APP.pecasJa();
   };
   A.limax = function (x, y, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id);

@@ -348,7 +348,9 @@
       '<button class="tp-x" data-a="tab-sel-x" aria-label="Fechar">×</button></div>' +
       (st ? '<div class="tp-sts" data-f="' + h(t.ficha) + '">' + st + '</div>' : '') +
       (travada(t) ? '<p class="trava">Preso: não sai do lugar' + (APP.gm ? ' (o mestre ainda pode arrastar)' : '') + '.</p>' : '') +
-      (f && pode && APP.condHtml && APP.condHtml(t.ficha) ? '<div class="tp-cds" data-f="' + h(t.ficha) + '">' + APP.condHtml(t.ficha) + '</div>' : '') + agir +
+      (f && pode && APP.condHtml && APP.condHtml(t.ficha) ? '<div class="tp-cds" data-f="' + h(t.ficha) + '">' + APP.condHtml(t.ficha) + '</div>' : '') +
+      (!t.ficha && t.tipo !== 'obj' && APP.pecaCondHtml ? APP.pecaCondHtml(id, t) : '') +
+      (!t.ficha && t.tipo !== 'obj' && APP.gm ? '<p class="nota mini">Peça sem ficha: aceita condição, mas não tem PV. Pra ter PV, crie um NPC na Mesa e ponha a peça dele.</p>' : '') + agir +
       '<div class="tp-bts">' +
       (APP.gm && t.tipo === 'obj' ? '<input class="in mini" value="' + h(t.nome || '') + '" maxlength="40" placeholder="Nome (só você vê)" data-a-mudar="tk-nome" aria-label="Nome do objeto">' : '') +
       (pode ? '<button class="bt mini" data-a="tk-tam">Tamanho ' + tam(t) + '</button>' : '') +
@@ -836,6 +838,7 @@
   }
   APP.aoFichas = sincronizar;
   APP.aoTokens = sincronizar;
+  APP.pecasJa = sincronizarJa;
   window.addEventListener('resize', function () { if (APP.rota().tela === 'mapa') APP.render(); });
   /* no computador: + e − dão zoom, 0 centraliza, setas andam pelo mapa, Esc fecha o painel ou a névoa */
   document.addEventListener('keydown', function (e) {
