@@ -369,7 +369,10 @@
      contDado/contT/contNome (dano por turno), empurra (quadrados), precisa (condição que o alvo precisa ter), atk (atributo do acerto),
      uso ('ataque', 'protege' = anula técnica de Jujutsu que acertar quem usou, 'nada' = só gasta e avisa), protUsos (quantos ataques anula; 0 = sem limite)
      e protT (turnos ligada; 0 = até desligar; vazio = duração da técnica). vamp (%): quem usou recupera essa parte do PV que o alvo perder
-     (com condição, enquanto ela durar; sem condição, só do golpe). */
+     (com condição, enquanto ela durar; sem condição, só do golpe). area (raio em metros, 0 = um alvo) e centro ('eu' = em volta de quem usa,
+     'alvo' = no alvo escolhido); na área, empurra pra borda se o texto falar em borda. Proteção: anula ('tec' = só técnica de Jujutsu, 'tudo' = qualquer golpe)
+     e contra ('dano' ou id de condição: quem atacou leva o dado da técnica de volta). emSi/emSiT: condição em quem usa, ao usar.
+     contAte (id de condição): o dano por turno não conta turno, dura enquanto o alvo tiver essa condição (Espinhos nas correntes). */
   var PALAVRAS_COND = [['imobiliz', 'imobilizado'], ['agarr', 'agarrado'], ['atordo', 'atordoado'], ['caíd', 'caido'], ['caid', 'caido'], ['derrub', 'caido'],
     ['anul', 'anulado'], ['incapacit', 'anulado'], ['ceg', 'cego'], ['envenen', 'envenenado'], ['sangr', 'sangrando'], ['queim', 'queimando'], ['amedront', 'amedrontado'], ['lent', 'lento']];
   function condDaPalavra(w) {
@@ -381,22 +384,54 @@
   var RX_PRECISA = /(?:depend[eê]ncia\s*\(\s*alvo|s[oó]\s+(?:funciona|serve|pega)\s+(?:em|no|com)\s+(?:o\s+)?alvo)\s+([a-zà-ú]+)/i;
   var RX_EMPURRA = /empurr[a-zà-ú]*[^.]*?(\d+)\s*(m\b|metros?|quadrados?)/i;
   var RX_ANULA = /(?:incapacit|impede|impossibilit|bloquei)[a-zà-ú]*\s+(?:o\s+alvo\s+)?(?:de\s+)?(?:usar|utilizar)\s+(?:a\s+|sua\s+)?t[eé]cnica/i;
-  var RX_PROTEGE = /\b(?:protege|armadura|escudo)\b|anula[a-zà-ú]*\s+(?:quaisquer\s+|qualquer\s+|os\s+|o\s+)?(?:ataques?|golpes?)\b/i;
+  var RX_PROTEGE = /\b(?:protege|armadura|escudo|barreira)\b|anula[a-zà-ú]*\s+(?:quaisquer\s+|qualquer\s+|os\s+|o\s+|do\s+|dos\s+)?(?:ataques?|golpes?)\b|desvi[a-zà-ú]*\s+(?:de\s+)?(?:golpes|ataques|proj[eé]teis)|(?:dano|golpe|ataque)\s+(?:ser[aá]?\s+|é\s+)?anulad/i;
   var RX_ATE = /at[eé]\s+[^.]*?(?:desativ|deslig|esgot|cancel)/i;
   var RX_UMA_VEZ = /desfeit|desfaz|se\s+quebra|some\s+depois/i;
   var RX_UTIL = /conjur|convoc|invoc|guard[ao]r?|portal|teleport|\bcur[ao]r?\b/i;
   var RX_FERE = /dano|golpe|ataca|acert|fere|ferir|corta|perfura|explo/i;
+  var RX_AREA_M = /(?:campo|[aá]rea|raio|zona|c[ií]rculo|onda|explos[aã]o)[^.\n]{0,45}?(\d+)\s*(?:m\b|metros?)/i;
+  var RX_AREA = /\bem\s+[aá]rea\b|ataque\s+em\s+[aá]rea/i;
+  var RX_AREA_EU = /no\s+centro|centro\s+(?:dele|de\s+si)|(?:em\s+volta|ao\s+redor)\s+(?:dele|de\s+si|d[oe]\s+usu|de\s+quem\s+usa)|\baura\b/i;
+  var RX_JOGA = /arremess|lan[cç]a(?:r|do|dos)?\s+(?:o\s+|a\s+)?(?:alvo|inimigo|oponente|pessoa|longe)|joga(?:r|do)?\s+(?:o\s+|a\s+)?(?:alvo|inimigo|oponente|longe)|\btaca(?:r)?\b/i;
+  var RX_FOGO = /pe(?:g|gu)(?:a|ar|e|ou)\s+fogo|em\s+chamas|incendei/i;
+  var RX_CONTRA = /causador|quem\s+(?:o\s+|te\s+|lhe\s+)?(?:atac|acert|golpe)|o\s+atacante|devolv[ea]\s+o\s+(?:golpe|ataque)/i;
+  var RX_SI = /^[\s(.,:-]{0,4}(?:no|em|ao)\s+(?:pr[oó]prio\s+)?(?:[uú]s[uú][aá]rio|si\b|quem\s+usa|usu[aá]rio)/i;
   var RX_VAMP = /vampiris|roub[a-zà-ú]*\s+(?:a\s+)?vida|recuper[a-zà-ú]*\s[^.\n]*?(?:metade|\d+\s*%)[^.\n]*?dano/i;
   var RX_CONT = /(\d*d\d+)\s+(?:de\s+([a-zà-ú]+)\s+)?(?:de\s+dano\s+)?por\s+turno[^.]*?por\s+(\d+)\s+turnos/i;
+  /* "2d6 por turno" sem fim: dura a técnica, ou enquanto o alvo estiver preso (técnica que depende de condição, "permanente", "enquanto") */
+  var RX_CONT_SO = /(\d*d\d+)\s+(?:de\s+([a-zà-ú]+)\s+)?(?:de\s+dano\s+)?(?:por|a\s+cada|todo)\s+turno/i;
+  var RX_SEMPRE = /permanente|pra\s+sempre|para\s+sempre|enquanto\s+(?:o\s+alvo\s+)?(?:estiver|ficar|continuar)|cont[ií]nuo/i;
   function maiuscula(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
   /* lê o texto da técnica (e o trecho da inata que ela cita, tipo "Sangue Predador: ...") */
+  /* "Imobilização", "Sangramento (no usuário por 1 turno)": nome de condição solto na lista de efeitos (o do usuário vai pra emSi) */
+  function condSolta(ef, r) {
+    var achou = [];
+    PALAVRAS_COND.forEach(function (p) {
+      if (p[1] === 'anulado') return;
+      var m = new RegExp('(^|[^a-zà-ú])(' + p[0] + '[a-zà-ú]*)', 'i').exec(ef);
+      if (m) achou.push({ i: m.index + m[1].length, fim: m.index + m[0].length, c: p[1] });
+    });
+    achou.sort(function (a, b) { return a.i - b.i; }).forEach(function (a) {
+      var depois = ef.slice(a.fim, a.fim + 50), antes = ef.slice(Math.max(0, a.i - 25), a.i);
+      if (/alvo\s*$|depend[eê]ncia[^)]*$/i.test(antes)) return;
+      if (RX_SI.test(depois)) { if (!r.emSi) { r.emSi = a.c; var tt = depois.match(/por\s+(\d+)\s+turno/i); r.emSiT = tt ? clamp(n(tt[1]), 1, 20) : 1; } }
+      else if (!r.cond) r.cond = a.c;
+    });
+  }
   function detectar(t, d) {
     var txt = String((t && t.texto) || '') + ' ' + String((t && t.efeitos) || ''), r = {}, m;
     if ((m = txt.match(RX_COND)) && condDaPalavra(m[1])) r.cond = condDaPalavra(m[1]);
     if (!r.cond && RX_ANULA.test(txt)) r.cond = 'anulado';
+    condSolta(String((t && t.efeitos) || ''), r);
+    if (!r.cond && RX_FOGO.test(txt)) r.cond = 'queimando';
+    if (RX_CONTRA.test(txt)) { r.contra = /prensad|imobiliz|pres[oa]\b/i.test(txt) ? 'imobilizado' : /derrub|ca[ií]d/i.test(txt) ? 'caido' : 'dano'; if (r.cond === r.contra) delete r.cond; }
+    if ((m = txt.match(RX_AREA_M))) r.area = clamp(n(m[1]), 1, 60);
+    else if (RX_AREA.test(txt)) r.area = tecnica(t || {}).alcance;
+    if (r.area) r.centro = RX_AREA_EU.test(txt) ? 'eu' : 'alvo';
     if ((m = txt.match(RX_PRECISA)) && condDaPalavra(m[1])) r.precisa = condDaPalavra(m[1]);
     if (RX_VAMP.test(txt)) { m = txt.match(/(\d{1,3})\s*%[^.\n]*?dano|\b(metade|ter[cç]o|todo)\b[^.\n]*?dano/i); r.vamp = !m ? 50 : m[1] ? clamp(n(m[1]), 1, 100) : /ter/i.test(m[2]) ? 33 : /todo/i.test(m[2]) ? 100 : 50; }
     if ((m = txt.match(RX_EMPURRA))) r.empurra = Math.max(1, Math.min(10, /^q/i.test(m[2]) ? n(m[1]) : Math.ceil(n(m[1]) / 2)));
+    else if (RX_JOGA.test(txt)) r.empurra = 3;
     var fontes = [txt], low = txt.toLowerCase();
     String((d && d.inata && d.inata.texto) || '').split(/\n+/).forEach(function (linha) {
       var p = linha.match(/^\s*([^:]{3,40}):\s*(.+)$/);
@@ -405,12 +440,31 @@
     for (var i = 0; i < fontes.length; i++) {
       if ((m = fontes[i].match(RX_CONT)) && rolar(m[1])) { r.contDado = m[1]; r.contT = n(m[3]); r.contNome = maiuscula(m[2] || 'Dano por turno'); break; }
     }
+    if (!r.contDado && (m = txt.match(RX_CONT_SO)) && rolar(m[1])) {
+      var cp = r.precisa && D.CONDICOES.filter(function (c) { return c.id === r.precisa; })[0];
+      /* alvo preso leva +1 dado (a própria descrição costuma dizer) */
+      r.contDado = cp && cp.maisDado ? maisDados(m[1], 1) : m[1];
+      r.contNome = maiuscula(m[2] || String((t && t.nome) || '').split(':').pop().replace(/[.\s]+$/, '').trim().slice(0, 20) || 'Dano por turno');
+      if (r.precisa && (cp && cp.soltar || RX_SEMPRE.test(txt))) { r.contAte = r.precisa; r.contT = 0; }
+      else r.contT = tecnica(t || {}).duracao;
+    }
     /* sem nada pra pôr no alvo: técnica que protege, ou que só conjura/convoca */
-    if (!r.cond && !r.contDado && !r.empurra) {
-      if (RX_PROTEGE.test(txt)) { r.uso = 'protege'; if (RX_UMA_VEZ.test(txt)) r.protUsos = 1; if (RX_ATE.test(txt)) r.protT = 0; }
+    if (!r.cond && !r.contDado && !r.empurra && !r.area) {
+      if (RX_PROTEGE.test(txt) || r.contra) {
+        r.uso = 'protege'; r.anula = /jujutsu/i.test(txt) ? 'tec' : 'tudo';
+        if (RX_UMA_VEZ.test(txt) || r.contra) r.protUsos = 1;
+        if (RX_ATE.test(txt)) r.protT = 0; else if (/segundos?\b/i.test(txt)) r.protT = 1;
+      }
       else if (RX_UTIL.test(txt) && !RX_FERE.test(String((t && t.efeitos) || ''))) r.uso = 'nada';
     }
+    if (r.uso !== 'protege') delete r.contra;
     return r;
+  }
+  /* alcance de uma arma em metros (0 = corpo a corpo): "Alcance de 15 metros", ou arma de tiro sem número (20 m) */
+  function alcanceArma(it) {
+    var s = String((it && it.nome) || '') + ' ' + String((it && it.texto) || ''), m = s.match(/alcance\s+(?:de\s+)?(\d+)\s*(?:m\b|metros?)/i);
+    if (m) return clamp(n(m[1]), 1, 200);
+    return /pistola|rev[oó]lver|rifle|fuzil|espingarda|\barco\b|besta|arremess|disparo|tiro/i.test(s) ? 20 : 0;
   }
   function tecAlvo(t, d) {
     var det = detectar(t, d), tc = tecnica(t);
@@ -419,12 +473,20 @@
     var cond = String(v('cond') || ''), precisa = String(v('precisa') || ''), contDado = String(v('contDado') || '').trim();
     if (ids.indexOf(cond) < 0) cond = '';
     if (ids.indexOf(precisa) < 0) precisa = '';
-    var cont = contDado && rolar(contDado) ? { nome: String(v('contNome') || 'Dano por turno').slice(0, 20), dado: contDado, t: clamp(Math.round(n(v('contT')) || tc.duracao), 1, 20) } : null;
+    var contAte = String(v('contAte') || '');
+    if (ids.indexOf(contAte) < 0) contAte = '';
+    var cont = contDado && rolar(contDado) ? { nome: String(v('contNome') || 'Dano por turno').slice(0, 20), dado: contDado, t: contAte ? 0 : clamp(Math.round(n(v('contT')) || tc.duracao), 1, 20), ate: contAte } : null;
     var dado = t.dado && rolar(t.dado) ? String(t.dado) : '', emp = clamp(Math.round(n(v('empurra'))), 0, 10);
     var atk = D.ATRIBUTOS.some(function (a) { return a.id === t.atk; }) ? t.atk : 'jujutsu';
-    var USOS = ['ataque', 'protege', 'nada'], uso = USOS.indexOf(t.uso) >= 0 ? t.uso : (cond || cont || emp) ? 'ataque' : det.uso || (dado ? 'ataque' : 'nada');
+    var area = clamp(Math.round(n(v('area'))), 0, 60), txt = String(t.texto || '') + ' ' + String(t.efeitos || '');
+    var USOS = ['ataque', 'protege', 'nada'], uso = USOS.indexOf(t.uso) >= 0 ? t.uso : (cond || cont || emp || area) ? 'ataque' : det.uso || (dado ? 'ataque' : 'nada');
+    var emSi = String(v('emSi') || ''), contra = String(v('contra') || '');
+    if (ids.indexOf(emSi) < 0) emSi = '';
+    if (contra !== 'dano' && ids.indexOf(contra) < 0) contra = '';
     return { ataque: uso === 'ataque', uso: uso, dado: dado, cond: cond, condT: cond ? clamp(Math.round(n(t.condT)) || tc.duracao, 1, 20) : 0,
-      cont: cont, empurra: emp, precisa: precisa, atk: atk, vamp: clamp(Math.round(n(v('vamp'))), 0, 100), protUsos: clamp(Math.round(n(v('protUsos'))), 0, 9),
+      cont: cont, empurra: emp, precisa: precisa, atk: atk, vamp: clamp(Math.round(n(v('vamp'))), 0, 100),
+      area: area, centro: area ? (v('centro') === 'eu' ? 'eu' : 'alvo') : '', borda: !!area && /bordas?\b/i.test(txt),
+      anula: v('anula') === 'tudo' ? 'tudo' : 'tec', contra: uso === 'protege' ? contra : '', emSi: emSi, emSiT: emSi ? clamp(Math.round(n(v('emSiT'))) || 1, 1, 20) : 0, protUsos: clamp(Math.round(n(v('protUsos'))), 0, 9),
       protT: v('protT') !== undefined && v('protT') !== '' ? clamp(Math.round(n(v('protT'))), 0, 20) : tc.duracao, duracao: tc.duracao };
   }
   /* condições que travam algo agora: {mover, agir, reagir, por: [ids]} */
@@ -443,16 +505,24 @@
     var auto = [], avisos = [], nomeC = function (id) { var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; };
     lista(d.tecnicas).forEach(function (t) {
       var det = detectar(t, d), nm = t.nome || 'Técnica', p = 'tecnicas.' + t.id + '.';
-      function por(k, txt) { if (det[k] !== undefined && (t[k] === undefined || t[k] === null)) auto.push({ k: p + k, v: det[k], txt: nm + ': ' + txt }); }
+      function por(k, txt) { if (det[k] !== undefined && (t[k] === undefined || t[k] === null)) auto.push({ k: p + k, v: det[k], txt: txt ? nm + ': ' + txt : '' }); }
       por('cond', 'aplica ' + nomeC(det.cond) + ' no alvo');
       por('precisa', 'só funciona em alvo ' + nomeC(det.precisa));
       por('empurra', 'empurra ' + det.empurra + ' quadrado' + (det.empurra > 1 ? 's' : ''));
+      por('area', 'ataque em área, ' + det.area + ' m de raio' + (det.centro === 'eu' ? ' em volta de quem usa' : ' em volta do alvo'));
+      if (det.area) por('centro', '');
+      if (det.uso === 'protege') por('anula', '');
+      por('contra', 'quem atacou leva o dano de volta' + (det.contra && det.contra !== 'dano' ? ' e fica ' + nomeC(det.contra) : ''));
+      por('emSi', 'ao usar, quem usa fica ' + nomeC(det.emSi) + ' por ' + det.emSiT + ' turno' + (det.emSiT > 1 ? 's' : ''));
+      if (det.emSi) por('emSiT', '');
+      if (det.cond === 'queimando' && !det.contDado && !t.contDado) avisos.push(nm + ': deixa o alvo Queimando, mas sem dano por turno. Combine com o mestre e ponha em "Dano por turno".');
       por('vamp', 'Vampirismo, quem usa recupera ' + (det.vamp === 50 ? 'metade' : det.vamp + '%') + ' do PV que o alvo perder' + (det.cond ? ' enquanto estiver ' + nomeC(det.cond) : ''));
-      por('uso', det.uso === 'protege' ? 'protege quem usa (anula técnica de Jujutsu que acertar' + (det.protUsos === 1 ? ', uma vez' : '') + ')' : 'não é ataque (só gasta e avisa a mesa)');
+      por('uso', det.uso === 'protege' ? 'protege quem usa (anula ' + (det.anula === 'tudo' ? 'qualquer golpe' : 'técnica de Jujutsu') + ' que acertar' + (det.protUsos === 1 ? ', uma vez' : '') + ')' : 'não é ataque (só gasta e avisa a mesa)');
       ['protUsos', 'protT'].forEach(function (k) { if (det[k] !== undefined && (t[k] === undefined || t[k] === null)) auto.push({ k: p + k, v: det[k], txt: '' }); });
       if (det.contDado && (t.contDado === undefined || t.contDado === null)) {
-        auto.push({ k: p + 'contDado', v: det.contDado, txt: nm + ': ' + det.contNome + ' ' + det.contDado + ' por turno, ' + det.contT + ' turnos' });
+        auto.push({ k: p + 'contDado', v: det.contDado, txt: nm + ': ' + det.contNome + ' ' + det.contDado + ' por turno, ' + (det.contAte ? 'enquanto o alvo estiver ' + nomeC(det.contAte) : det.contT + ' turnos') });
         auto.push({ k: p + 'contT', v: det.contT, txt: '' }); auto.push({ k: p + 'contNome', v: det.contNome, txt: '' });
+        if (det.contAte) auto.push({ k: p + 'contAte', v: det.contAte, txt: '' });
       }
       if (/dano\s+(direto|cont[ií]nuo)/i.test(String(t.efeitos || '')) && !(t.dado && rolar(t.dado)) && !(t.contDado || det.contDado)) avisos.push(nm + ': tem efeito de dano, mas está sem Dado de dano.');
     });
@@ -479,6 +549,6 @@
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
-    detectar: detectar, tecAlvo: tecAlvo, travas: travas, conferir: conferir
+    detectar: detectar, tecAlvo: tecAlvo, travas: travas, conferir: conferir, alcanceArma: alcanceArma
   };
 })(typeof window !== 'undefined' ? window : globalThis);

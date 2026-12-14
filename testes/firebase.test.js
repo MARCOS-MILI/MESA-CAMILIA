@@ -447,10 +447,13 @@ function falso(R) {
 
   // ataque completo entre aparelhos: o NPC do mestre bate na Kaori; o aparelho dela pergunta a reação e tira o PV uma vez só
   const pvAna0 = await j.evaluate((id) => APP.c(id).atual.pv, idAna);
+  // golpe só alcança quem está do lado: o mestre põe o NPC junto da Kaori 
+  await m.evaluate((a) => { const t = APP.estado.tokens[a.ana]; return APP.banco.token(a.npc, { x: t.x + 1, y: t.y }); }, { ana: idTkAna, npc: idTkNpc });
+  await esperar(m, (a) => APP.estado.tokens[a.npc].x === APP.estado.tokens[a.ana].x + 1, { ana: idTkAna, npc: idTkNpc });
   await m.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
-  await m.evaluate((a) => APP.atacar(a.npc, a.ana, { tipo: 'golpe', qual: 'punho' }), { npc: idNpc, ana: idAna });
+  const atq1 = await m.evaluate((a) => !!APP.atacar(a.npc, a.ana, { tipo: 'golpe', qual: 'punho' }), { npc: idNpc, ana: idAna });
   await m.evaluate(() => { Math.random = window.__r; });
-  ok(await esperar(j, () => !!document.querySelector('.palco-c [data-a="nao-reagir"]')), 'jogadora vê o golpe chegando e pode reagir');
+  ok(await esperar(j, () => !!document.querySelector('.palco-c [data-a="nao-reagir"]')), 'jogadora vê o golpe chegando e pode reagir' + (atq1 ? '' : ' (' + await m.textContent('#toast') + ')'));
   ok(!(await m.isVisible('.palco-c [data-a="nao-reagir"]')), 'o mestre não reage pela ficha da jogadora');
   base = await db(m);
   const rGolpe = Object.values(base).filter((r) => r && r.acao === 'ataque' && r.alvoId === idAna).pop();
@@ -472,6 +475,8 @@ function falso(R) {
   // peça sem ficha do mestre: a jogadora agarra e a condição aparece na peça pra ela na hora
   const idGu = await m.evaluate(() => APP.banco.criarToken({ dono: APP.estado.user.uid, ficha: '', nome: 'Guerreiro', foto: '', tipo: 'peca', x: 2, y: 2, tam: 1, oculto: false, em: Date.now() }));
   ok(await esperar(j, (k) => !!APP.estado.tokens[k], idGu), 'jogadora vê a peça avulsa do mestre');
+  await m.evaluate((a) => { const t = APP.estado.tokens[a.ana]; return APP.banco.token(a.gu, { x: t.x, y: t.y + 1 }); }, { ana: idTkAna, gu: idGu });
+  await esperar(j, (a) => APP.estado.tokens[a.gu].y === APP.estado.tokens[a.ana].y + 1, { ana: idTkAna, gu: idGu });
   await j.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
   await j.evaluate((a) => APP.atacar(a.ana, 'tk:' + a.tk, { tipo: 'fisica', id: 'agarrar' }), { ana: idAna, tk: idGu });
   await j.evaluate(() => { Math.random = window.__r; });
@@ -485,6 +490,8 @@ function falso(R) {
   ok(await esperar(j, (id) => !!document.querySelector('.tk.presa[data-tk="' + id + '"] .tk-preso'), idTkAna), 'peça da jogadora mostra que está presa');
   const tkPreso = await j.evaluate((id) => ({ x: APP.estado.tokens[id].x, y: APP.estado.tokens[id].y }), idTkAna);
   const bPreso = await j.locator('.tk[data-tk="' + idTkAna + '"]').boundingBox();
+  await j.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 8000 }).catch(() => { }); await quadro(j);
+  const bPreso2 = await j.locator('.tk[data-tk="' + idTkAna + '"]').boundingBox(); Object.assign(bPreso, bPreso2);
   await j.mouse.move(bPreso.x + bPreso.width / 2, bPreso.y + bPreso.height / 2); await j.mouse.down();
   await j.mouse.move(bPreso.x + bPreso.width / 2 + 2 * 64, bPreso.y + bPreso.height / 2, { steps: 8 }); await j.mouse.up(); await j.waitForTimeout(300);
   base = await db(m);

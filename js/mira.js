@@ -1,0 +1,176 @@
+/* Alcance, área e mira no mapa.
+   Alcance de cada ação em quadrados (técnica: o alcance dela; arma de tiro: o do texto; soco, arma branca e ação física: do lado).
+   Tocar no próprio personagem abre "Agir com ele": escolhe a ação e o mapa acende quem dá pra atingir (no alcance, com a condição
+   que a técnica pede); tocar num aceso ataca. Técnica em área em volta de quem usa sai direto, em todo mundo dentro dela. */
+(function (g) {
+  'use strict';
+  var APP = g.APP, R = g.REGRAS, D = g.DADOS, A = APP.acoes, h = APP.h, n = R.n;
+
+  function eu() { return APP.estado.user ? APP.estado.user.uid : ''; }
+  function local() { return !!APP.banco && APP.banco.tipo === 'local'; }
+  function controla(id) { var f = APP.ficha(id); return !!f && APP.pode(f); }
+  function tam(t) { return Math.max(1, Math.min(4, Math.round(t.tam || 1))); }
+  function metrosQ() { var m = APP.mapaAtual ? APP.mapaAtual() : null; return Math.max(1, n(m && m.quad, 2)); }
+  /* metros em quadrados (pelo menos 1: do lado) e quadrados em metros */
+  APP.quadrados = function (m) { return m > 0 ? Math.max(1, Math.ceil(m / metrosQ() - 1e-9)) : 1; };
+  APP.metros = function (q) { return String(q * metrosQ()).replace('.', ',') + ' m'; };
+  /* distância em quadrados entre duas peças (1 = do lado; conta o tamanho da peça) */
+  function distT(a, b) {
+    var ax = Math.round(n(a.x)), ay = Math.round(n(a.y)), bx = Math.round(n(b.x)), by = Math.round(n(b.y)), na = tam(a), nb = tam(b);
+    var dx = Math.max(0, ax - (bx + nb - 1), bx - (ax + na - 1)), dy = Math.max(0, ay - (by + nb - 1), by - (ay + na - 1));
+    return Math.max(dx, dy);
+  }
+  APP.distancia = function (a, b) { var p = APP.pecaDe(a), q = APP.pecaDe(b); return p && q ? distT(p.t, q.t) : null; };
+
+  /* s: {tipo: 'golpe', qual, flash} | {tipo: 'tec', id} | {tipo: 'fisica', id} → {q, txt, area (quadrados), eu} */
+  APP.alcance = function (ator, s) {
+    var f = APP.ficha(ator), r = { q: 1, txt: 'corpo a corpo', area: 0, eu: false }; if (!f || !s) return r;
+    if (s.tipo === 'golpe' && s.qual && s.qual !== 'punho') {
+      var it = f.d.equip && f.d.equip[s.qual], m = R.alcanceArma(it);
+      if (m) { r.q = APP.quadrados(m); r.txt = m + ' m'; }
+    } else if (s.tipo === 'tec') {
+      var t = f.d.tecnicas && f.d.tecnicas[s.id]; if (!t) return r;
+      var info = R.tecAlvo(t, f.d), mt = R.tecnica(t).alcance;
+      r.q = APP.quadrados(mt); r.txt = r.q > 1 ? mt + ' m' : 'corpo a corpo';
+      if (info.area) { r.area = APP.quadrados(info.area); r.eu = info.centro === 'eu'; r.areaM = info.area; }
+    } else if (s.tipo === 'teste') r.q = 999;
+    return r;
+  };
+  /* quem está dentro da área: em volta de quem usa (centro null) ou do alvo escolhido. [{id, d}] */
+  APP.naArea = function (ator, centro, metros) {
+    var c = APP.pecaDe(centro || ator); if (!c) return [];
+    var q = APP.quadrados(metros);
+    return (APP.alvos(ator) || []).map(function (a) { var p = APP.pecaDe(a.id); return p ? { id: a.id, d: distT(c.t, p.t) } : null; })
+      .filter(function (x) { return x && x.d <= q; }).sort(function (a, b) { return a.d - b.d; });
+  };
+  /* por que não dá pra fazer isso nesse alvo agora ('' = dá) */
+  APP.longe = function (ator, aid, s) {
+    var al = APP.alcance(ator, s); if (al.eu) return '';
+    var d = APP.distancia(ator, aid); if (d === null || d <= al.q) return '';
+    return 'longe: ' + APP.metros(d) + ', alcance ' + al.txt;
+  };
+
+  /* ---------- agir com o próprio personagem ---------- */
+  function acaoDe(v) {
+    var p = String(v || '').split(':'), arg = p.slice(1).join(':');
+    if (p[0] === 'golpe') return { tipo: 'golpe', qual: arg || 'punho' };
+    if (p[0] === 'flash') return { tipo: 'golpe', qual: 'punho', flash: true };
+    if (p[0] === 'usar') return { tipo: 'tec', id: arg };
+    if (p[0] === 'fisica') return { tipo: 'fisica', id: arg };
+    return null;
+  }
+  function nomeAcao(fid, s) {
+    var f = APP.ficha(fid);
+    if (s.tipo === 'tec') return ((f.d.tecnicas || {})[s.id] || {}).nome || 'Técnica';
+    if (s.tipo === 'fisica') return (D.FISICAS.filter(function (a) { return a.id === s.id; })[0] || {}).nome || 'Ação';
+    if (s.flash) return 'Flash Negro';
+    return s.qual === 'punho' ? 'Soco' : (((f.d.equip || {})[s.qual] || {}).nome || 'Arma');
+  }
+  /* quem é "meu" no mapa: personagem do jogador; pro mestre, o NPC (no modo local, só o personagem) */
+  function padraoCom(t) {
+    var f = APP.ficha(t.ficha); if (!f) return false;
+    return (f.tipo === 'pj' && f.dono === eu()) || (APP.gm && f.tipo === 'npc' && !local());
+  }
+  APP.painelAgir = function (tk, t) {
+    if (t.tipo === 'obj' || !APP.agirHtml) return '';
+    var E = APP.estado, nele = APP.agirHtml(tk, t), com = t.ficha && controla(t.ficha);
+    if (!com) return nele;
+    var modo = E.agirModo && E.agirModoTk === tk ? E.agirModo : padraoCom(t) || !nele ? 'com' : 'nele';
+    if (!nele) modo = 'com';
+    var seg = nele ? '<div class="tp-modo seg">' + [['com', 'Agir com ' + APP.nome(APP.ficha(t.ficha), t.ficha)], ['nele', 'Agir nele']].map(function (b) {
+      return '<button class="seg-b' + (modo === b[0] ? ' on' : '') + '" data-a="agir-modo" data-v="' + b[0] + '" aria-pressed="' + (modo === b[0]) + '">' + h(b[1]) + '</button>';
+    }).join('') + '</div>' : '';
+    return seg + (modo === 'com' ? APP.meuAgirHtml(t.ficha) : nele);
+  };
+  A['agir-modo'] = function (v) { var E = APP.estado; E.agirModo = v; E.agirModoTk = APP.sel; E.agirAba = null; APP.render(); };
+
+  APP.meuAgirHtml = function (fid) {
+    var E = APP.estado, f = APP.ficha(fid), c = APP.c(fid), d = f.d, tv = R.travas(d), aba = E.agirAba || 'ataque', nome = APP.nome(f, fid);
+    var bt = function (v, cls, corpo, a) { return '<button class="' + cls + '" data-a="' + (a || 'mira') + '" data-v="' + h(v) + '">' + corpo + '</button>'; };
+    var html = '<div class="tp-agir tp-meu" data-f="' + h(fid) + '"><p class="tp-dt">Escolha o que <b>' + h(nome) + '</b> faz. Depois o mapa mostra em quem dá pra usar.</p>';
+    if (tv.agir) return html + '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não ataca nem usa técnica.</p></div>';
+    html += '<div class="tp-abas seg">' + [['ataque', 'Atacar'], ['tec', 'Técnica'], ['fisico', 'Físico']].map(function (a) {
+      return '<button class="seg-b' + (aba === a[0] ? ' on' : '') + '" data-a="agir-aba" data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + '</button>';
+    }).join('') + '</div>';
+    if (aba === 'ataque') {
+      var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
+      html += (APP.atkChips ? APP.atkChips(fid) : '') + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>') +
+        armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>'); }).join('') +
+        bt('flash:', 'bt flash', '<span>黒閃</span> Flash Negro <small>+' + c.flash + '</small>') + '</div>';
+    } else if (aba === 'tec' && tv.tec) {
+      html += '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu.</p>';
+    } else if (aba === 'tec') {
+      var tecs = R.lista(d.tecnicas);
+      html += tecs.length ? '<div class="tp-lista">' + tecs.map(function (t) {
+        var tc = c.tecnicas[t.id], info = R.tecAlvo(t, d), al = APP.alcance(fid, { tipo: 'tec', id: t.id }), o = [tc.pea + ' PEA'];
+        if (!info.ataque) {
+          o.push(info.uso === 'protege' ? 'protege ' + h(nome) : 'só avisa');
+          return bt(t.id, 'bt fan', h(t.nome || 'Técnica') + ' <small>' + o.join(' · ') + '</small>', 'usar');
+        }
+        if (info.dado) o.push(info.dado);
+        o.push(info.area ? 'área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '') : al.txt);
+        if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push(info.borda && info.area ? 'joga pra borda' : 'joga ' + info.empurra);
+        if (info.precisa) o.push('só em alvo ' + APP.nomeCond(info.precisa));
+        return bt('usar:' + t.id, 'bt', h(t.nome || 'Técnica') + ' <small>' + h(o.join(' · ')) + '</small>');
+      }).join('') + '</div><p class="nota mini">Área em volta de você sai na hora, em todo mundo dentro dela. As outras: escolha e toque no alvo aceso.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
+    } else {
+      html += '<div class="tp-lista">' + D.FISICAS.map(function (a) { return bt('fisica:' + a.id, 'bt', h(a.nome) + ' <small>corpo a corpo · ' + h(a.txt) + '</small>'); }).join('') + '</div>';
+    }
+    return html + '</div>';
+  };
+
+  /* modo mira: quem dá pra atingir com a ação escolhida */
+  function alvosMira() {
+    var M = APP.estado.mira; if (!M) return [];
+    var f = APP.ficha(M.ator), t = M.s.tipo === 'tec' && f && (f.d.tecnicas || {})[M.s.id], info = t ? R.tecAlvo(t, f.d) : null;
+    return (APP.alvos(M.ator) || []).map(function (a) {
+      var d = APP.distancia(M.ator, a.id), x = { id: a.id, tk: a.tk, nome: a.nome, d: d, ok: true, motivo: '' };
+      if (d === null || d > M.alc.q) { x.ok = false; x.motivo = a.nome + ' está longe' + (d === null ? '' : ': ' + APP.metros(d)) + '. O alcance é ' + M.alc.txt + '.'; }
+      else if (info && info.precisa && !(APP.temCond && APP.temCond(a.id, info.precisa))) { x.ok = false; x.motivo = M.nome + ' só funciona em alvo ' + APP.nomeCond(info.precisa) + '.'; }
+      return x;
+    });
+  }
+  APP.miraInfo = function () {
+    var M = APP.estado.mira; if (!M) return null;
+    if (!controla(M.ator) || !APP.pecaDe(M.ator)) { APP.estado.mira = null; return null; }
+    var por = {}; alvosMira().forEach(function (x) { por[x.tk] = x; });
+    var p = APP.pecaDe(M.ator);
+    return { ator: M.ator, tk: p.tk, t: p.t, q: M.alc.q, area: M.alc.area, por: por };
+  };
+  A.mira = function (v, x, el) {
+    var E = APP.estado, fid = APP.fichaDe(el), s = acaoDe(v); if (!s || !controla(fid)) return;
+    var alc = APP.alcance(fid, s);
+    if (alc.area && alc.eu) {
+      var r = APP.atacar(fid, null, s);
+      if (r) { E.mira = null; APP.sel = null; }
+      APP.render(); return;
+    }
+    E.mira = { ator: fid, s: s, alc: alc, nome: nomeAcao(fid, s) };
+    APP.sel = null; E.agirAba = null;
+    if (!alvosMira().some(function (a) { return a.ok; })) APP.toast('Ninguém no alcance de ' + E.mira.nome + ' (' + alc.txt + '). Chegue mais perto.');
+    APP.render();
+  };
+  A['mira-x'] = function () { APP.estado.mira = null; APP.render(); };
+  APP.miraBarHtml = function () {
+    var M = APP.estado.mira; if (!M) return '';
+    var l = alvosMira(), ok = l.filter(function (a) { return a.ok; });
+    return '<div class="mira-bar tab-ui" role="status" data-key="mira"><p><b>' + h(M.nome) + '</b> · ' + (M.alc.area ? 'área de ' + M.alc.areaM + ' m no alvo · ' : '') + 'alcance ' + h(M.alc.txt) + '<br>' +
+      (ok.length ? 'Toque em quem está aceso: ' + h(ok.map(function (a) { return a.nome; }).join(', ')) + '.' : 'Ninguém no alcance. Arraste ' + h(APP.nome(APP.ficha(M.ator), M.ator)) + ' pra mais perto.') + '</p>' +
+      '<button class="bt mini" data-a="mira-x">Cancelar</button></div>';
+  };
+  /* toque numa peça durante a mira: ataca se der, senão diz por quê */
+  APP.miraToque = function (tk) {
+    var E = APP.estado, M = E.mira; if (!M) return false;
+    if (!tk) return true;
+    var t = (E.tokens || {})[tk]; if (!t || t.tipo === 'obj') return true;
+    var aid = t.ficha || 'tk:' + tk;
+    if (aid === M.ator) { APP.toast('Toque em quem você quer atingir.'); return true; }
+    var a = alvosMira().filter(function (x) { return x.id === aid; })[0];
+    if (!a || !a.ok) { APP.toast(a ? a.motivo : 'Não dá pra atingir essa peça.'); return true; }
+    E.mira = null;
+    E.alvos = Object.assign({}, E.alvos); E.alvos[M.ator] = aid;
+    E.dtOutra = Object.assign({}, E.dtOutra); delete E.dtOutra[M.ator];
+    APP.atacar(M.ator, aid, M.s);
+    return true;
+  };
+})(window);

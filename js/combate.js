@@ -116,7 +116,8 @@
     /* Vampirismo só vai pro histórico (e pro aviso de quem cura), não cobre o golpe no meio da tela */
     novos = novos.filter(function (x) { return x.acao !== 'vamp'; });
     if (!novos.length) { APP.render(); return; }
-    var r = novos[0], meu = !!(APP.pendente && APP.pendente(r));
+    /* no meio da tela, o golpe que este aparelho tem que responder (área: vários de uma vez), senão o mais novo */
+    var r = novos.filter(function (x) { return APP.pendente && APP.pendente(x); })[0] || novos[0], meu = !!(APP.pendente && APP.pendente(r));
     if (APP.palco(r, { meu: meu, mais: novos.length - 1 })) { if (meu && navigator.vibrate) try { navigator.vibrate([60, 40, 60]); } catch (e) { } return; }
     var E = APP.estado, antes = E.pop && E.pop.r !== r ? E.pop.mais + 1 : 0;
     E.pop = { r: r, mais: novos.length - 1 + antes, meu: meu };
@@ -214,14 +215,15 @@
     ['corrente', /corrent|pris[aã]o|prend|amarr|grilh|algem/],
     ['espinho', /espinh|farp|agulh|estaca|perfur|lan[cç]a/],
     ['sangue', /sangu|sangr|hemo/],
-    ['fogo', /fogo|chama|queim|incend|brasa|explo/],
+    ['fogo', /fogo|chama|queim|incend|brasa|explo|katon/],
     ['gelo', /gelo|congel|frio|neve|geada/],
-    ['raio', /raio|el[eé]tric|trov|rel[aâ]mp|choque/],
+    ['raio', /raio|el[eé]tric|trov|rel[aâ]mp|choque|raiton/],
     ['veneno', /venen|t[oó]xic|[aá]cid|corros|podr/],
-    ['corte', /corte|cortar|l[aâ]mina|espada|katana|navalh|vento|tornado/],
+    ['corte', /corte|cortar|l[aâ]mina|espada|katana|navalh|vento|tornado|f[uū]u?ton/],
     ['sombra', /sombra|escurid|trevas|shikigami|invoca/],
     ['cura', /\bcura|curar|revers|regener/],
-    ['impacto', /esmag|soco|chute|golpe|impact|punho|pancad|empurr|martel/]
+    ['energia', /gravit/],
+    ['impacto', /esmag|soco|chute|golpe|impact|punho|pancad|empurr|martel|doton|terra|rocha|pedra/]
   ];
   APP.fxDe = function (r, o) {
     if (r.fx && TEMAS[r.fx]) return r.fx;
@@ -272,7 +274,7 @@
     var r = P.r, T = TEMAS[P.tema] || TEMAS.dado, res = '', cls = '';
     if (r.acao === 'ataque' && r.dt !== undefined) { res = (r.ok ? 'Acertou' : 'Errou') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
     else if (r.acao === 'reacao' && r.dt !== undefined) { res = (r.ok ? 'Conseguiu' : 'Não deu') + ' · contra ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
-    else if (r.acao === 'soltar' && r.dt !== undefined) { res = (r.ok ? 'Se soltou' : 'Continua preso') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
+    else if (r.acao === 'soltar' && r.dt !== undefined) { res = (r.ok ? (r.condT > 0 ? 'Soltou uma · falta ' + h(r.condT) : 'Se soltou') : 'Continua preso') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
     var selo = P.flash || P.tema === 'flash' ? '<span class="k">黒閃</span> Flash Negro' : r.critico ? 'Crítico' : P.falha || / · falha crítica/.test(r.texto) ? 'Falha crítica' : '';
     var quem = '<b>' + h(r.quem) + '</b>' + (r.alvo ? (r.acao === 'reacao' || r.acao === 'soltar' ? ' <span>contra</span> ' : ' <span>' + (r.acao === 'ataque' ? 'ataca' : 'em') + '</span> ') + '<b>' + h(r.alvo) + '</b>' : '');
     return '<div class="palco-c t-' + P.tema + (r.critico ? ' crit' : '') + cls + (P.meu ? ' meu' : '') + (P.sai ? ' sai' : '') + '" data-key="pl' + h(P.k) + '" data-a="palco-fechar" role="status">' +
@@ -323,7 +325,13 @@
     var alvoId = t.ficha || 'tk:' + tk, l = atores(alvoId); if (!l.length) return '';
     var E = APP.estado, ator = atorPadrao(l), f = APP.ficha(ator), c = APP.c(ator), d = f.d, dt = APP.dtDe(alvoId);
     var aba = E.agirAba || 'ataque', av = h(alvoId), tv = R.travas(d);
-    var bt = function (v, cls, corpo, off) { return '<button class="' + cls + '"' + (off ? ' disabled' : ' data-a="agir" data-v="' + h(v) + '" data-n="' + av + '"') + '>' + corpo + '</button>'; };
+    /* longe demais pra essa ação: fica apagada, com a distância */
+    var sDe = function (v) { var p = String(v).split(':'), a = p.slice(1).join(':'); return p[0] === 'golpe' ? { tipo: 'golpe', qual: a } : p[0] === 'flash' ? { tipo: 'golpe', qual: 'punho' } : p[0] === 'usar' ? { tipo: 'tec', id: a } : p[0] === 'fisica' ? { tipo: 'fisica', id: a } : null; };
+    var bt = function (v, cls, corpo, off) {
+      var s = sDe(v), lg = s && APP.longe ? APP.longe(ator, alvoId, s) : '';
+      if (lg) { off = true; corpo = corpo.replace(/<\/small>$/, ' · ' + h(lg) + '</small>'); if (corpo.indexOf('<small>') < 0) corpo += ' <small>' + h(lg) + '</small>'; }
+      return '<button class="' + cls + '"' + (off ? ' disabled' : ' data-a="agir" data-v="' + h(v) + '" data-n="' + av + '"') + '>' + corpo + '</button>';
+    };
     var html = '<div class="tp-agir" data-f="' + h(ator) + '">';
     if (l.length > 1) html += '<div class="tp-atores" role="group" aria-label="Quem age">' + l.map(function (fid) {
       return '<button class="chip' + (fid === ator ? ' on' : '') + '" data-a="agir-ator" data-v="' + h(fid) + '" data-key="ag' + h(fid) + '">' + h(APP.nome(APP.ficha(fid), fid)) + '</button>';
@@ -352,7 +360,7 @@
       html += tecs.length ? '<div class="tp-lista">' + tecs.map(function (t2) {
         var tc = c.tecnicas[t2.id], info = R.tecAlvo(t2, d), falta = info.precisa && !(APP.temCond && APP.temCond(alvoId, info.precisa));
         var o = [tc.pea + ' PEA'];
-        if (info.dado && info.ataque) o.push(info.dado); if (info.uso === 'protege') o.push('protege ' + (l.length > 1 ? 'quem usa' : 'você')); if (info.uso === 'nada') o.push('só avisa'); if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push('empurra ' + info.empurra);
+        if (info.dado && info.ataque) o.push(info.dado); if (info.area) o.push('área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '')); if (info.uso === 'protege') o.push('protege ' + (l.length > 1 ? 'quem usa' : 'você')); if (info.uso === 'nada') o.push('só avisa'); if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push('empurra ' + info.empurra);
         if (falta) o.push('só em alvo ' + APP.nomeCond(info.precisa));
         return bt('usar:' + t2.id, 'bt' + (info.ataque ? '' : ' fan'), h(t2.nome || 'Técnica') + ' <small>' + h(o.join(' · ')) + '</small>', falta);
       }).join('') + '</div><p class="nota mini">Técnica de ataque rola o acerto (Jujutsu) e, se acertar, aplica tudo no alvo. A que protege fica ligada em quem usou e anula técnica de Jujutsu que acertar. As outras só gastam e avisam a mesa.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';

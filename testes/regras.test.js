@@ -229,6 +229,23 @@ t('técnica: lê do texto a condição, o dano por turno da inata, quem ela prec
   assert.deepStrictEqual([vazio.cond, vazio.cont, vazio.ataque], ['', null, false]);
 });
 
+t('dano por turno sem fim: dura enquanto o alvo estiver preso (e o alvo preso leva +1 dado)', function () {
+  var d = ficha(function (x) {
+    x.tecnicas = {
+      a: { id: 'a', nome: '2º: Farpas', efeitos: 'Dano Contínuo', texto: 'Farpas giram: 2d6 por turno. Limitação: Dependência (alvo Imobilizado).', dado: '3d6' },
+      b: { id: 'b', nome: 'Brasa', efeitos: 'Dano Contínuo', texto: 'Queima: 1d6 por turno.', duracao: 2, dado: '1d6' }
+    };
+  });
+  var a = R.detectar(d.tecnicas.a, d);
+  assert.deepStrictEqual([a.precisa, a.contDado, a.contNome, a.contAte, a.contT], ['imobilizado', '3d6', 'Farpas', 'imobilizado', 0]);
+  var ta = R.tecAlvo(d.tecnicas.a, d);
+  assert.deepStrictEqual([ta.cont.dado, ta.cont.t, ta.cont.ate, ta.dado], ['3d6', 0, 'imobilizado', '3d6']);
+  var b = R.tecAlvo(d.tecnicas.b, d);
+  assert.deepStrictEqual([b.cont.dado, b.cont.ate, b.cont.t > 0], ['1d6', '', true]);
+  assert.ok(R.conferir(d).auto.some(function (x) { return x.k === 'tecnicas.a.contAte' && x.v === 'imobilizado'; }));
+  assert.ok(R.conferir(d).auto.some(function (x) { return /Farpas 3d6 por turno, enquanto o alvo estiver Imobilizado/.test(x.txt); }));
+});
+
 t('técnica que protege, que anula o Jujutsu do alvo e que só conjura', function () {
   var d = ficha(function (x) {
     x.tecnicas = {

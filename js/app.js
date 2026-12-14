@@ -46,17 +46,19 @@
     if (!APP.pode(f)) { APP.toast('Essa ficha não é sua.'); return; }
     Object.keys(caminhos).forEach(function (k) { B.por(f, k, caminhos[k]); });
     versao[id] = (versao[id] || 0) + 1;
-    /* o banco não aceita 'a.b' e 'a.b.c' na mesma escrita: o pai novo apaga os filhos da fila; o filho de um pai na fila já entrou nele
-       (o objeto da fila é o mesmo da ficha, que o B.por acabou de mexer) */
+    /* o banco não aceita 'a.b' e 'a.b.c' na mesma escrita: o pai novo apaga os filhos da fila; o filho de um pai na fila entra nele
+       (a fila passa a levar o pai como está agora na ficha, que o B.por acabou de mexer: vale também se o pai na fila era null) */
     var q = fila[id] = fila[id] || {};
     Object.keys(caminhos).forEach(function (k) {
       Object.keys(q).forEach(function (x) { if (x.indexOf(k + '.') === 0) delete q[x]; });
-      if (!Object.keys(q).some(function (x) { return k.indexOf(x + '.') === 0; })) q[k] = caminhos[k];
+      var pai = Object.keys(q).filter(function (x) { return k.indexOf(x + '.') === 0; })[0];
+      if (pai) { var v = noCaminho(f, pai); q[pai] = v === undefined ? null : v; } else q[k] = caminhos[k];
     });
     clearTimeout(tempo[id]);
     tempo[id] = setTimeout(function () { APP.enviar(id); }, 400);
     APP.render();
   };
+  function noCaminho(o, cam) { return cam.split('.').reduce(function (a, p) { return a && typeof a === 'object' ? a[p] : undefined; }, o); }
   APP.set = function (id, caminho, valor) { var o = {}; o['d.' + caminho] = valor; APP.mexer(id, o); };
   APP.enviar = function (id) {
     var c = fila[id]; delete fila[id]; clearTimeout(tempo[id]);
@@ -221,7 +223,7 @@
     var h = APP.h; if (!r.alvo) return '';
     if (r.acao === 'ataque') return '<em class="rol-a">contra ' + h(r.alvo) + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? 'acertou' : 'errou') + '</b>' : '') + '</em>';
     if (r.acao === 'reacao') return '<em class="rol-a">contra o ataque de ' + h(r.alvo) + (r.dt !== undefined ? ' (' + h(r.dt) + ') · <b>' + (r.ok ? 'conseguiu' : 'não conseguiu') + '</b>' : '') + '</em>';
-    if (r.acao === 'soltar') return '<em class="rol-a">pra sair do que ' + h(r.alvo) + ' fez' + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? 'se soltou' : 'continua preso') + '</b>' : '') + '</em>';
+    if (r.acao === 'soltar') return '<em class="rol-a">pra sair do que ' + h(r.alvo) + ' fez' + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? (r.condT > 0 ? 'soltou uma, falta ' + h(r.condT) : 'se soltou') : 'continua preso') + '</b>' : '') + '</em>';
     return '<em class="rol-a">em ' + h(r.alvo) + '</em>';
   };
   APP.feed = function (lista, limite) {
@@ -310,15 +312,17 @@
   };
 
   /* ---------- rolagens ---------- */
+  /* 'em' nunca repete neste aparelho: a marca do golpe (uid + em) tem que ser única, mesmo com várias rolagens no mesmo milissegundo */
+  var emAntes = 0;
   APP.rolagem = function (id, titulo, res, opt) {
     opt = opt || {};
-    var E = APP.estado, f = id ? APP.ficha(id) : null;
+    var E = APP.estado, f = id ? APP.ficha(id) : null, em = Math.max(Date.now(), emAntes + 1); emAntes = em;
     var r = {
       uid: E.user ? E.user.uid : 'local',
       quem: f ? (f.d.nome || 'Sem nome') : (E.user ? E.user.nome : 'Você'),
       ficha: id || '', titulo: String(titulo).slice(0, 80),
       texto: String(res.texto).slice(0, 300), total: Number(res.total) || 0,
-      em: Date.now(), critico: !!(res.critico || opt.flash)
+      em: em, critico: !!(res.critico || opt.flash)
     };
     if (res.falha) r.texto = (r.texto + ' · falha crítica').slice(0, 300);
     if (opt.acao) r.acao = String(opt.acao).slice(0, 12);

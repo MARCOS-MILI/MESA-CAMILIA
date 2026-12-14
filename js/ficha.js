@@ -197,6 +197,7 @@
     var id = APP.fichaDe(el), f = APP.ficha(id), o = {}, tem = !!(f.d.cond && f.d.cond[k]);
     o['d.cond.' + k] = tem ? null : true;
     if (tem && f.d.condT && f.d.condT[k]) o['d.condT.' + k] = null;
+    if (tem && APP.semLigados) APP.semLigados(f.d, k, o);
     APP.mexer(id, o); APP.enviar(id); if (APP.pecasJa) APP.pecasJa();
   };
   A.limax = function (x, y, el) {
@@ -303,12 +304,14 @@
       return;
     }
     var al = APP.alvoDe && APP.alvoDe(id);
+    if (APP.atacar && info.ataque && info.area && info.centro === 'eu') { APP.atacar(id, null, { tipo: 'tec', id: tid }); return; }
     if (al && APP.atacar && info.ataque) { APP.atacar(id, al.id, { tipo: 'tec', id: tid }); return; }
     var pg = pagarTec(id, tid), o = pg.o, extra = pg.extra, pv = pg.pv;
     var prot = info.uso === 'protege' && APP.protecaoLigar && APP.protecaoLigar(id, tid, o);
     APP.mexer(id, o);
     var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica', ef = efeitoTec(f, t);
-    if (prot) extra = (nome + ' ligada: anula técnica de Jujutsu que acertar' + (prot.protUsos === 1 ? ' (uma vez)' : '') + (prot.protT ? ', ' + prot.protT + ' turnos' : ', até desligar') + '. ' + extra).trim();
+    if (prot) extra = (nome + ' ligada: anula ' + (prot.anula === 'tudo' ? 'qualquer golpe' : 'técnica de Jujutsu') + ' que acertar' + (prot.protUsos === 1 ? ' (uma vez)' : '') + (prot.protT ? ', ' + prot.protT + ' turnos' : ', até desligar') +
+      (prot.contra ? ', e devolve em quem atacou' : '') + (prot.emSi ? '. Quem usa fica ' + APP.nomeCond(prot.emSi) + ' por ' + prot.emSiT + ' turno' + (prot.emSiT > 1 ? 's' : '') : '') + '. ' + extra).trim();
     if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, info.ataque ? opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef, fx: t.fx }) : { acao: 'uso', extra: extra, efeito: ef, fx: t.fx });
     else {
       APP.rolagem(id, nome, { total: 0, texto: extra }, opcoes(id, 'uso', { efeito: ef, quieto: true, fx: t.fx }));
@@ -401,7 +404,9 @@
       if (f.tipo === 'npc') gm += '<button class="bt fan" data-a="esconder-nome">' + (APP.mestre.nomes[id] ? 'Mostrar o nome real' : 'Esconder o nome (aparece "Desconhecido")') + '</button>';
       html += U.cartao('師', 'Mestre', gm);
     }
-    html += '<div class="linha bts fim"><button class="bt fan" data-a="exportar">Baixar arquivo da ficha</button><button class="bt perigo" data-a="apagar-ficha">Apagar ficha</button></div>';
+    html += '<div class="linha bts fim"><button class="bt fan" data-a="exportar">Baixar arquivo da ficha</button>' +
+      '<label class="bt fan arq">Carregar arquivo nesta ficha<input type="file" accept=".json,application/json" data-arquivo="carregar" hidden></label>' +
+      '<button class="bt perigo" data-a="apagar-ficha">Apagar ficha</button></div>';
     if (c.avisos.length) html += U.cartao('注', 'Conferir', U.avisos(c.avisos), 'aviso');
     return html;
   };
@@ -416,6 +421,28 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = (f.d.nome || 'ficha').replace(/[^\wÀ-ú -]+/g, '').trim() + ' ficha.json';
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+  /* troca o que está na ficha pelo arquivo (ficha pronta), sem mudar dono, peça no mapa nem o combate de agora (PV perdido, condições) */
+  var carregado = null;
+  A.carregar = function (arq, x, el) {
+    var id = APP.fichaDe(el); if (!arq || !id) return;
+    var leitor = new FileReader();
+    leitor.onload = function () {
+      var r;
+      try { r = R.importar(JSON.parse(leitor.result)); } catch (e) { APP.toast(e.message || 'Arquivo inválido.'); return; }
+      carregado = { id: id, d: r.d, avisos: r.avisos };
+      APP.abrir({ tipo: 'confirmar', titulo: 'Trocar esta ficha pelo arquivo?', texto: 'A ficha vira o que está no arquivo (' + (r.d.nome || 'sem nome') + '). Continuam: quem é o dono, a peça no mapa, PV e PEA gastos, condições e efeitos de agora.', acao: 'carregar-ok', v: id, botao: 'Trocar' });
+    };
+    leitor.readAsText(arq);
+  };
+  A['carregar-ok'] = function (id) {
+    APP.estado.folha = null;
+    var f = APP.ficha(id), c = carregado; carregado = null;
+    if (!f || !c || c.id !== id || !APP.pode(f)) return;
+    ['dano', 'cond', 'condT', 'efeitos', 'protecao'].forEach(function (k) { if (f.d[k] !== undefined) c.d[k] = f.d[k]; else delete c.d[k]; });
+    APP.mexer(id, { d: c.d }); APP.enviar(id); if (APP.pecasJa) APP.pecasJa();
+    if (c.avisos.length) APP.abrir({ tipo: 'avisos', titulo: 'Ficha trocada. Confira:', lista: c.avisos, ir: '#/f/' + id });
+    else APP.toast('Ficha trocada pelo arquivo.');
   };
   A['apagar-ficha'] = function (x, y, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id);
@@ -465,7 +492,7 @@
     var atrs = D.ATRIBUTOS.map(function (a) { return [a.id, a.nome]; });
     function val(k) { return t[k] !== undefined && t[k] !== null ? t[k] : (det[k] !== undefined ? det[k] : ''); }
     function achou(k) { return (t[k] === undefined || t[k] === null) && det[k] !== undefined; }
-    var lido = ['cond', 'precisa', 'empurra', 'contDado', 'uso', 'vamp'].filter(achou);
+    var lido = ['cond', 'precisa', 'empurra', 'contDado', 'contAte', 'uso', 'vamp', 'area', 'anula', 'contra', 'emSi'].filter(achou);
     var usos = [['', 'Automático'], ['ataque', 'Ataca o alvo'], ['protege', 'Protege quem usa'], ['nada', 'Só gasta e avisa']];
     var diz = info.uso === 'protege' ? 'esta técnica protege quem usou: fica ligada e anula técnica de Jujutsu que acertar ele' + (info.protUsos ? ' (' + (info.protUsos === 1 ? 'uma vez' : info.protUsos + ' vezes') + ')' : '') + (info.protT ? ', por ' + info.protT + ' turnos' : ', até desligar') + '.' :
       info.ataque ? 'com alvo escolhido, esta técnica vira ataque: rola o acerto e, se acertar, aplica isto sozinho na ficha dele.' : 'esta técnica só gasta e avisa a mesa.';
@@ -473,8 +500,10 @@
       '<p class="nota mini">Hoje ' + diz + (lido.length ? ' <b>Lido da descrição</b>: confira e mude se precisar.' : '') + '</p>' +
       '<div class="grade2">' + U.sel('O que faz', p + 'uso', t.uso || (det.uso && (t.uso === undefined || t.uso === null) ? det.uso : ''), usos) +
       (info.uso === 'protege' ? U.campo('Anula quantos ataques', p + 'protUsos', n(val('protUsos')), { num: true, min: 0, max: 9 }) : U.sel('Acerto com', p + 'atk', t.atk || 'jujutsu', atrs)) + '</div>' +
-      (info.uso === 'protege' ? '<div class="grade2">' + U.campo('Turnos ligada', p + 'protT', info.protT, { num: true, min: 0, max: 20 }) + '</div>' +
-        '<p class="nota mini">Anula quantos: 0 = sem limite. Turnos ligada: 0 = até desligar na ficha.</p>' : '') +
+      (info.uso === 'protege' ? '<div class="grade2">' + U.campo('Turnos ligada', p + 'protT', info.protT, { num: true, min: 0, max: 20 }) +
+        U.sel('Anula', p + 'anula', info.anula, [['tec', 'Só técnica de Jujutsu'], ['tudo', 'Qualquer golpe']]) + '</div>' +
+        '<div class="grade2">' + U.sel('Devolve em quem atacou', p + 'contra', info.contra, [['', 'Não'], ['dano', 'Só o dado de dano']].concat(conds.slice(1).map(function (x) { return [x[0], 'Dano e ' + x[1]]; }))) + '</div>' +
+        '<p class="nota mini">Anula quantos: 0 = sem limite. Turnos ligada: 0 = até desligar na ficha. Devolve: quando anula, quem atacou leva o dado desta técnica (e a condição) acertando sozinho.</p>' : '') +
       '<h4 class="sub">No alvo, quando acerta</h4>' +
       '<div class="grade2">' +
       U.sel('Condição que aplica', p + 'cond', val('cond'), conds) + '</div>' +
@@ -484,8 +513,14 @@
       '<div class="grade3">' + U.campo('Dano por turno', p + 'contDado', val('contDado'), { ph: 'ex.: 2d10' }) +
       U.campo('Por quantos turnos', p + 'contT', val('contT') === '' ? 0 : n(val('contT')), { num: true, min: 0, max: 20 }) +
       U.campo('Nome', p + 'contNome', val('contNome'), { ph: 'ex.: Veneno' }) + '</div>' +
+      '<div class="grade2">' + U.sel('Dano por turno dura', p + 'contAte', val('contAte'), [['', 'Os turnos acima']].concat(conds.slice(1).map(function (x) { return [x[0], 'Enquanto ' + x[1]]; }))) + '</div>' +
       '<div class="grade2">' + U.campo('Empurra (quadrados)', p + 'empurra', n(val('empurra')), { num: true, min: 0, max: 10 }) +
       U.campo('Rouba vida (%)', p + 'vamp', n(val('vamp')), { num: true, min: 0, max: 100 }) + '</div>' +
+      '<div class="grade2">' + U.campo('Área (raio em m)', p + 'area', n(val('area')), { num: true, min: 0, max: 60 }) +
+      U.sel('Centro da área', p + 'centro', info.centro || val('centro') || 'alvo', [['alvo', 'No alvo'], ['eu', 'Em volta de quem usa']]) + '</div>' +
+      '<div class="grade2">' + U.sel('Em quem usa, ao usar', p + 'emSi', val('emSi'), [['', 'Nada']].concat(conds.slice(1))) +
+      U.campo('Turnos', p + 'emSiT', n(val('emSiT')), { num: true, min: 0, max: 20 }) + '</div>' +
+      '<p class="nota mini">Área 0 = um alvo só. Com área, pega todo mundo dentro (cada um contra a própria DT) e, se o texto fala em borda, joga cada um até a borda.</p>' +
       '<p class="nota mini">Rouba vida: quem usou recupera essa parte de todo PV que o alvo perder (50 = metade). Com condição, vale enquanto ela durar, de qualquer dano.</p></div>';
   }
 

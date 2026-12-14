@@ -60,6 +60,12 @@
     var f = t.ficha && APP.ficha(t.ficha);
     return f ? g.REGRAS.travas(f.d).mover : t.preso === true;
   }
+  /* quantas vezes está preso (duas correntes = 2) */
+  function presoN(t) {
+    var f = t.ficha && APP.ficha(t.ficha), x = f ? f.d.condT || {} : t.cond || {}, m = 0;
+    Object.keys(x).forEach(function (k) { if (x[k] && Number(x[k].n) > m && (!f || (f.d.cond && f.d.cond[k]))) m = Number(x[k].n); });
+    return m;
+  }
   function tam(t) { return clamp(Math.round(t.tam || 1), 1, 4); }
   function assinatura(s) { s = s || ''; return s.length + ':' + s.slice(-24); }
   function erro(e) {
@@ -222,10 +228,23 @@
     var nome = nomeDe(t), foto = APP.img(t.foto), p = lugar(id, t, m), barra = '';
     if (c && !c.semPV) barra = '<i class="tk-pv"><i style="transform:scaleX(' + (c.pv > 0 ? clamp(c.atual.pv / c.pv, 0, 1) : 0).toFixed(3) + ')"></i></i>';
     var cls = 'tk tk-' + (t.tipo === 'npc' || t.tipo === 'pj' ? t.tipo : 'peca') + (APP.sel === id ? ' sel' : '') + (t.oculto ? ' oculto' : '') + (travada(t) ? ' presa' : '') +
-      (podeMover(t) ? ' meu' : '') + (APP.arrasto && APP.arrasto.id === id ? ' arr' : '') + (c && !c.semPV && c.atual.pv <= 0 ? ' caido' : '') + (levou(id) ? ' levou' : '') + (JUNTO[id] ? ' junto' : '');
+      (podeMover(t) ? ' meu' : '') + miraCls(id) + (APP.arrasto && APP.arrasto.id === id ? ' arr' : '') + (c && !c.semPV && c.atual.pv <= 0 ? ' caido' : '') + (levou(id) ? ' levou' : '') + (JUNTO[id] ? ' junto' : '');
     return '<div class="' + cls + '" data-tk="' + h(id) + '" data-key="tk' + h(id) + '" style="width:' + lado + 'px;height:' + lado + 'px;' + onde(id, p) + '">' +
       '<div class="tk-f">' + (foto ? '<img src="' + foto + '" alt="" draggable="false">' : '<span>' + h(nome.trim().charAt(0).toUpperCase() || '?') + '</span>') + '</div>' +
-      barra + (travada(t) ? '<i class="tk-preso" aria-label="Preso">縛</i>' : '') + '<b class="tk-n">' + h(nome) + '</b></div>';
+      barra + (travada(t) ? '<i class="tk-preso" aria-label="Preso">縛' + (presoN(t) > 1 ? '<small>' + presoN(t) + '</small>' : '') + '</i>' : '') + '<b class="tk-n">' + h(nome) + '</b></div>';
+  }
+  /* mira (mira.js): quem dá pra atingir acende, o resto apaga; em volta de quem age, o alcance */
+  var MIRA = null;
+  function miraCls(id) {
+    if (!MIRA) return '';
+    if (id === MIRA.tk) return ' mira-eu';
+    var x = MIRA.por[id]; return x ? (x.ok ? ' mira-ok' : ' mira-nao') : ' mira-nao';
+  }
+  function miraAnel(m) {
+    if (!MIRA || prep()) return '';
+    var c = casa(MIRA.t, m), q = Math.min(MIRA.q, 60), nt = tam(MIRA.t);
+    var x0 = Math.max(0, c.x - q), y0 = Math.max(0, c.y - q), x1 = Math.min(m.w, c.x + nt + q), y1 = Math.min(m.h, c.y + nt + q);
+    return '<div class="mira-anel" style="width:' + (x1 - x0) * C + 'px;height:' + (y1 - y0) * C + 'px;transform:translate3d(' + x0 * C + 'px,' + y0 * C + 'px,0)"></div>';
   }
   /* objeto do mestre (corpo, sangue, item): só a arte, embaixo das peças; nome só pro mestre ou quando tocado */
   function objeto(id, t, m) {
@@ -308,17 +327,18 @@
     if (!APP.gm) APP.nevoaModo = null;
     var pecas = lista().filter(function (o) { return aparece(o.t, m); });
     juntar(pecas, m);
-    return '<div class="tab' + (pr ? ' preparo' : '') + (APP.nevoaModo ? ' pintando' : '') + '" data-key="tab">' +
+    MIRA = !pr && APP.miraInfo ? APP.miraInfo() : null;
+    return '<div class="tab' + (pr ? ' preparo' : '') + (APP.nevoaModo ? ' pintando' : '') + (MIRA ? ' mirando' : '') + '" data-key="tab">' +
       '<div class="tab-mundo" style="width:' + W + 'px;height:' + H + 'px;transform:' + tf(v) + ';--z:' + v.z.toFixed(4) + '">' +
       '<img class="tab-fundo" src="' + m.url + '" alt="" draggable="false" width="' + W + '" height="' + H + '">' +
       (m.grade ? '<div class="tab-grade"></div>' : '') +
-      nevoaSvg(m) +
+      nevoaSvg(m) + miraAnel(m) +
       '<div class="tab-r">' + regua(m) + '</div>' +
       pecas.filter(function (o) { return o.t.tipo === 'obj'; }).concat(pecas.filter(function (o) { return o.t.tipo !== 'obj'; }))
         .map(function (o) { return peca(o.id, o.t, m); }).join('') +
       '<div class="tab-fx">' + (pr ? '' : fxMapa(m)) + '</div></div>' +
       barra(m) + (pr ? avisoPreparo(pr) : !APP.nevoaModo && APP.iniMapaHtml ? APP.iniMapaHtml() : '') +
-      (APP.nevoaModo ? barraNevoa() : painel(APP.sel && P[APP.sel])) + '</div>';
+      (APP.nevoaModo ? barraNevoa() : MIRA ? APP.miraBarHtml() : painel(APP.sel && P[APP.sel])) + '</div>';
   };
   function barra(m) {
     return '<div class="tab-bar tab-ui">' +
@@ -341,7 +361,7 @@
         '<button class="bt mini" data-a="st" data-v="' + r0 + '" data-n="1" aria-label="' + r0.toUpperCase() + ' mais 1">+</button></div>' +
         '<p class="tp-resto">' + resto.map(function (r) { return '<span class="mc-r ' + r + '">' + r.toUpperCase() + '</span> ' + c.atual[r] + '/' + c[r]; }).join(' · ') + '</p>';
     }
-    var foto = t.tipo === 'obj' ? O.url(t.obj) : APP.img(t.foto), agir = !prep() && APP.agirHtml ? APP.agirHtml(id, t) : '';
+    var foto = t.tipo === 'obj' ? O.url(t.obj) : APP.img(t.foto), agir = prep() ? '' : APP.painelAgir ? APP.painelAgir(id, t) : APP.agirHtml ? APP.agirHtml(id, t) : '';
     return '<div class="tab-sel tab-ui' + (agir ? ' com-agir' : '') + '" data-key="tsel' + h(id) + '" role="region" aria-label="Peça selecionada">' +
       '<div class="tp-cab"><div class="tp-f' + (t.tipo === 'obj' ? ' obj' : '') + '">' + (foto ? '<img src="' + foto + '" alt="">' : '<span>' + h(nomeDe(t).charAt(0).toUpperCase()) + '</span>') + '</div>' +
       '<b>' + h(nomeDe(t)) + '</b>' + (t.oculto ? '<span class="tag">escondida</span>' : '') +
@@ -438,7 +458,10 @@
     if (restam.length) return;
     var g0 = G; G = null;
     if (g0.tipo === 'nevoa') { salvarNevoa(); return; }
-    if (!g0.moveu) { APP.sel = g0.toque && APP.sel !== g0.toque ? g0.toque : null; APP.estado.agirAba = null; APP.render(); return; }
+    if (!g0.moveu) {
+      if (APP.estado.mira && APP.miraToque && APP.miraToque(g0.toque)) { APP.render(); return; }
+      APP.sel = g0.toque && APP.sel !== g0.toque ? g0.toque : null; APP.estado.agirAba = null; APP.render(); return;
+    }
     if (g0.tipo !== 'peca' || !APP.arrasto) return;
     var a = APP.arrasto, alvo = encaixe(a, APP.mapaAtual()), t = T()[a.id];
     APP.arrasto = null; clearTimeout(vivo.t); vivo.t = 0;
@@ -853,6 +876,7 @@
       aplicarVista(true);
     } else if (k === 'Escape') {
       if (APP.estado.palco && !APP.estado.palco.meu) A['palco-fechar']();
+      else if (APP.estado.mira) A['mira-x']();
       else if (APP.nevoaModo) A['nevoa-modo']();
       else if (APP.sel) A['tab-sel-x']();
       else return;

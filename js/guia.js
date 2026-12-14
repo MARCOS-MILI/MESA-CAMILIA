@@ -40,12 +40,16 @@
       '**Golpe**: escolha quanto PEA usar pra fortificar e toque no Soco ou na arma. O Flash Negro fica logo embaixo.',
       '**Condições**: toque pra marcar e desmarcar. As que vieram de um ataque mostram quantos turnos faltam e o que te impedem de fazer.',
       '**Imobilizado** não anda, não ataca e não reage. **Agarrado** só não anda. Tem o botão **Se soltar** (Físico contra a DT de quem prendeu, 12 se não tiver): se der, a condição sai na hora e todo mundo vê **Se soltou**; se não, **Continua preso**.',
-      'Veneno, sangramento e outros danos por turno aparecem embaixo das condições e rolam sozinhos quando o mestre passa o turno.',
+      'Preso duas vezes (duas correntes, por exemplo) aparece **2 vezes**: cada Se soltar que dá tira uma, e só sai de vez na última.',
+      'Veneno, sangramento e outros danos por turno aparecem embaixo das condições e rolam sozinhos quando o mestre passa o turno. O que diz **enquanto estiver Imobilizado** não acaba sozinho: sai quando a pessoa se solta.',
       '**Anulado** não usa técnica nem Jujutsu, mas anda, soca e usa arma.',
-      'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira.'
+      'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira. Se ela tem Drenagem, gasta PEA no começo da sua vez e desliga quando o PEA acaba.'
     ]],
     ['的', 'Atacar alguém', [
-      'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na peça** de quem você quer atacar.',
+      'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na sua peça**, escolha o que fazer (Prisão, soco, empurrar...) e depois **toque em quem**.',
+      'Ao escolher, quem dá pra acertar pisca, quem está longe fica apagado e aparece o quadrado do alcance. Técnica alcança 2 m mais 2 m por nível de Alcance; soco e arma de mão, só quem está do lado; arma de tiro, o alcance escrito nela (ou 20 m).',
+      'Técnica em área (com raio em metros) pega todo mundo dentro, cada um contra a própria DT. Se a área é em volta de você, sai na hora, sem escolher alvo.',
+      'Também dá pra tocar na peça de quem você quer atacar e usar as abas de lá.',
       'Aparece a **DT pra acertar** (a Velocidade dele, 0 se estiver Imobilizado) e três abas: **Atacar**, **Técnica** e **Físico**.',
       'Um toque faz tudo: rola o acerto (2d10 + atributo) contra a DT e, se **acertou**, já rola o dano. Em **Acerto com** você escolhe o atributo do soco ou da arma.',
       '**Técnica**: a técnica de ataque rola o acerto com Jujutsu e, se acertar, aplica o dano, a condição (Imobilizado por 4 turnos, por exemplo), o veneno por turno e o empurrão. A que precisa de alvo preso fica apagada até ele estar preso.',
@@ -69,7 +73,7 @@
       'No computador: arraste com o mouse, a rodinha dá zoom, as teclas **+**, **−** e **0** aproximam, afastam e centralizam, as setas andam e **Esc** fecha o painel.',
       'Toque na sua peça pra trocar a foto, o tamanho ou tirar do mapa. Você só mexe nas suas.',
       'Peça com o selo vermelho **縛** está presa (Imobilizado ou Agarrado): não sai do lugar até soltar.',
-      'Toque na peça de outro pra agir nele: atacar, usar técnica ou ação física. Sai um rastro de você até ele.',
+      'Toque na sua peça pra agir: escolha a ação e depois o alvo, que pisca se der pra acertar. Ou toque na peça de outro pra agir nele. Sai um rastro de você até ele.',
       'Em combate, a iniciativa aparece no canto de cima do mapa. Toque pra ver a ordem; tocar num nome leva até a peça.',
       'Onde o mapa está **preto**, o mestre escondeu: você não vê quem está lá, nem consegue atacar.'
     ]],
@@ -90,6 +94,7 @@
       'Mande o convite lá de baixo pros jogadores.',
       'Em **Mesa**, o cartão **Conferir fichas** mostra o que cada ficha precisa pro ataque automático (lido das técnicas) e o que vale olhar na mão. **Atualizar** preenche tudo de uma vez.',
       'Ficha pronta: mande o arquivo e o próprio jogador importa em **Fichas**, **Importar**. Assim a ficha fica no nome dele e ele consegue mexer.',
+      'Se a ficha já existe, abra ela, aba **Ficha**, lá embaixo **Carregar arquivo nesta ficha**: troca tudo pelo arquivo, mas o dono, a peça no mapa e o PV gasto continuam.',
       'Em **Mesa**, crie NPCs e maldições (**+ NPC**, **+ Maldição**). O NPC começa escondido dos jogadores.',
       'Na ficha do NPC: **Visível pros jogadores** mostra a ficha, e **Esconder o nome** faz ele aparecer como "Desconhecido" (o nome real fica só com você).',
       'Em **Mapa**, o botão **Mapas** guarda vários mapas prontos. **+ Novo mapa** abre um (Escola Jujutsu de Tóquio, Shibuya, metrô... ou uma foto sua) só pra você: ponha peças, objetos e névoa com calma.',

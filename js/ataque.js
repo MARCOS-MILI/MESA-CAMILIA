@@ -53,9 +53,15 @@
     if (n(r.emp)) l.push('empurra ' + n(r.emp) + ' quadrado' + (n(r.emp) > 1 ? 's' : ''));
     return l.join(' · ');
   };
+  /* "Nome|dado|turnos" ou "Nome|dado|0|condição" (dura enquanto o alvo tiver a condição, sem contar turno) */
   function contDe(s) {
     var p = String(s || '').split('|'); if (p.length < 3 || !R.rolar(p[1])) return null;
-    return { nome: p[0] || 'Dano por turno', dado: p[1], t: Math.max(1, Math.min(20, n(p[2]))) };
+    var ate = p[3] && condDe(p[3]) ? p[3] : '';
+    return { nome: p[0] || 'Dano por turno', dado: p[1], t: ate ? 0 : Math.max(1, Math.min(20, n(p[2]))), ate: ate };
+  }
+  function contTxt(c) {
+    var fim = c.ate ? '|0|' + c.ate : '|' + c.t, meio = '|' + c.dado + fim;
+    return String(c.nome || '').slice(0, Math.max(1, 40 - meio.length)) + meio;
   }
   function temEfeito(r) { return !!(r.danoTxt || r.cond || r.cont || n(r.emp)); }
   /* proteção ligada na ficha (Armadura, Orbe): {nome, t (turnos, 0 = até desligar), usos (0 = sem limite), o} */
@@ -64,12 +70,36 @@
     var l = R.lista(f.d.protecao); return l.length ? l[0] : null;
   }
   APP.protecao = protecao;
+  /* a proteção que vale contra este golpe: a de qualquer golpe (tudo) ou, se veio de técnica, qualquer uma */
+  function protecaoPara(aid, r) {
+    var f = APP.ficha(aid); if (!f) return null;
+    return R.lista(f.d.protecao).filter(function (p) { return p.tudo || r.tec; })[0] || null;
+  }
   APP.protecaoLigar = function (id, tid, o) {
     var f = APP.ficha(id), t = f && f.d.tecnicas && f.d.tecnicas[tid]; if (!t) return;
-    var info = R.tecAlvo(t, f.d);
-    o['d.protecao.' + tid] = { nome: String(t.nome || 'Proteção').slice(0, 40), t: info.protT, usos: info.protUsos, o: Date.now() };
+    var info = R.tecAlvo(t, f.d), p = { nome: String(t.nome || 'Proteção').slice(0, 40), t: info.protT, usos: info.protUsos, o: Date.now() };
+    if (info.anula === 'tudo') p.tudo = true;
+    if (info.contra) p.contra = { c: info.contra, dado: t.dado && R.rolar(t.dado) ? String(t.dado) : '' };
+    /* Drenagem: enquanto ligada, gasta PEA todo turno de quem usa; sem PEA, desliga */
+    var tc = (APP.c(id).tecnicas || {})[tid];
+    if (tc && n(tc.drenagem) > 0) p.dren = n(tc.drenagem);
+    o['d.protecao.' + tid] = p;
+    emSi(o, f, id, t, info);
     return info;
   };
+  /* Crucificação: a proteção anulou e quem atacou leva o dado da técnica (e a condição) de volta, acertando sozinho */
+  function contraAtaque(aid, r, pr) {
+    var f = APP.ficha(aid), c = APP.c(aid); if (!f || !c || !pr.contra || !r.ficha || r.ficha === aid) return;
+    var rd = pr.contra.dado && R.rolar(pr.contra.dado), cd = pr.contra.c !== 'dano' && condDe(pr.contra.c);
+    if (!rd && !cd) return;
+    var res = R.teste(c.attr.jujutsu, n(f.d.combate && f.d.combate.bonus));
+    res.texto = 'Contra-ataque (Jujutsu): ' + res.texto;
+    var opt = { acao: 'ataque', alvo: { id: r.ficha, nome: String(r.quem || 'Quem atacou').slice(0, 40), dt: 0 }, fx: 'impacto', tec: true, extra: pr.nome + ' devolve o golpe em ' + (r.quem || 'quem atacou') + '.' };
+    if (rd) { opt.dano = rd.total; opt.danoTxt = rd.texto; }
+    if (cd) { opt.cond = cd.id; opt.condT = 1; }
+    if (escreve(r.ficha)) opt.ap = true;
+    APP.rolagem(aid, pr.nome + ': contra-ataque', res, opt);
+  }
 
   /* ---------- atacar ---------- */
   function dtPara(ator, aid) {
@@ -80,10 +110,22 @@
   function pub(aid) { var a = (APP.alvos(null) || []).filter(function (x) { return x.id === aid; })[0]; return a ? a.pub : nomeF(aid); }
   /* s: {tipo: 'golpe', qual, flash} | {tipo: 'tec', id} | {tipo: 'fisica', id} */
   APP.atacar = function (ator, aid, s) {
-    var E = APP.estado, f = APP.ficha(ator), c = APP.c(ator); if (!f || !APP.pode(f) || !aid) return null;
+    var E = APP.estado, f = APP.ficha(ator), c = APP.c(ator); if (!f || !APP.pode(f) || !s) return null;
     var tv = R.travas(f.d);
     if (tv.agir) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não pode agir agora.'); return null; }
-    var lm = !!(f.d.combate && f.d.combate.limax), preso = temCond(aid, 'imobilizado');
+    var t0 = s.tipo === 'tec' && f.d.tecnicas && f.d.tecnicas[s.id], info0 = t0 ? R.tecAlvo(t0, f.d) : null;
+    var areaEu = !!(info0 && info0.area && info0.centro === 'eu');
+    if (!aid && !areaEu) return null;
+    /* alcance: longe não dá (área em volta de quem usa não precisa de alvo) */
+    var lg = aid && !areaEu && APP.longe ? APP.longe(ator, aid, s) : '';
+    if (lg) { APP.toast(nomeF(aid) + ' está ' + lg.replace(/^longe: /, 'a ') + '.'); return null; }
+    /* área: todo mundo dentro dela (menos quem usa), cada um contra a própria DT; um acerto e um dano pra todos */
+    var area = null;
+    if (info0 && info0.area && info0.ataque) {
+      area = APP.naArea ? APP.naArea(ator, areaEu ? null : aid, info0.area) : [];
+      if (!area.length) { APP.toast('Ninguém na área de ' + (t0.nome || 'Técnica') + ' (' + info0.area + ' m).'); return null; }
+    }
+    var lm = !!(f.d.combate && f.d.combate.limax), preso = !area && temCond(aid, 'imobilizado');
     var G = { titulo: 'Ataque', attr: 'fisico', expr: '', bonus: 0, dobrar: false, flash: false, extra: '', cond: '', condT: 0, cont: '', emp: 0, fx: '', efeito: '', fisica: '' };
     if (s.tipo === 'golpe') {
       var gp = APP.golpePrep(ator, s.qual, s.flash); if (!gp) return null;
@@ -92,46 +134,63 @@
       G.extra = gp.extra + (preso ? ' +1 dado: alvo Imobilizado.' : '');
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
-      var t = f.d.tecnicas && f.d.tecnicas[s.id]; if (!t) return null;
+      var t = t0; if (!t) return null;
       if (tv.tec) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não usa técnica agora.'); return null; }
-      var info = R.tecAlvo(t, f.d); if (!info.ataque) return null;
-      if (info.precisa && !temCond(aid, info.precisa)) { APP.toast((t.nome || 'Técnica') + ' só funciona em alvo ' + nomeCond(info.precisa) + '.'); return null; }
+      var info = info0; if (!info.ataque) return null;
+      if (info.precisa && !area && !temCond(aid, info.precisa)) { APP.toast((t.nome || 'Técnica') + ' só funciona em alvo ' + nomeCond(info.precisa) + '.'); return null; }
       var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
+      emSi(p.o, f, ator, t, info);
       APP.mexer(ator, p.o);
       G.titulo = t.nome || 'Técnica'; G.attr = info.atk; G.expr = info.dado; G.dobrar = lm; G.extra = p.extra;
-      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true; G.vamp = info.vamp;
-      if (info.cont) G.cont = [info.cont.nome, info.cont.dado, info.cont.t].join('|');
+      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true; G.vamp = info.vamp; G.borda = info.borda;
+      if (info.cont) G.cont = contTxt(info.cont);
     } else if (s.tipo === 'fisica') {
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
     } else return null;
-    var dt = dtPara(ator, aid), res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus));
-    var dtUsada = dt === null || dt === undefined ? 0 : dt;
-    var ok = res.falha ? false : res.critico ? true : res.total >= dtUsada;
+    var res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus));
     var nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === G.attr; })[0] || {}).curto || G.attr;
     res.texto = 'Acerto (' + nomeAt + '): ' + res.texto;
-    var opt = { acao: 'ataque', alvo: { id: aid, nome: pub(aid), dt: dtUsada }, fx: G.fx, efeito: G.efeito, extra: G.extra, flash: G.flash };
-    if (ok) {
-      if (G.expr) {
-        var rd = R.rolar(G.expr);
-        if (rd) {
-          var txt = rd.texto;
-          if (G.bonus) { rd.total += G.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + G.bonus + ' = ' + rd.total; }
-          if (G.dobrar) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
-          opt.dano = Math.max(0, rd.total); opt.danoTxt = txt;
-        }
+    var dano = null;
+    if (G.expr) {
+      var rd = R.rolar(G.expr);
+      if (rd) {
+        var txt = rd.texto;
+        if (G.bonus) { rd.total += G.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + G.bonus + ' = ' + rd.total; }
+        if (G.dobrar) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
+        dano = { v: Math.max(0, rd.total), txt: txt };
       }
-      if (G.fisica === 'empurrar') G.emp = Math.max(1, Math.min(4, 1 + Math.floor((res.total - dtUsada) / 5)));
-      if (G.cond) { opt.cond = G.cond; opt.condT = G.condT; }
-      if (G.cont) opt.cont = G.cont;
-      if (G.tec) opt.tec = true;
-      if (G.vamp) opt.vamp = G.vamp;
-      /* quem ataca e pode gravar no alvo (mestre, ou a ficha é dele) já aplica na hora; o aparelho do alvo só mostra a reação */
-      if (escreve(aid)) opt.ap = true;
-      if (G.emp) opt.emp = G.emp;
     }
-    return APP.rolagem(ator, G.titulo, res, opt);
+    var alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados(info0.area) : 0, nomes = [], ultimo = null;
+    alvos.forEach(function (x, i) {
+      var dt = dtPara(ator, x.id), dtUsada = dt === null || dt === undefined ? 0 : dt;
+      var ok = res.falha ? false : res.critico ? true : res.total >= dtUsada;
+      var opt = { acao: 'ataque', alvo: { id: x.id, nome: pub(x.id), dt: dtUsada }, fx: G.fx, efeito: G.efeito, extra: G.extra, flash: G.flash };
+      if (ok) {
+        if (dano) { opt.dano = dano.v; opt.danoTxt = dano.txt; }
+        var emp = G.fisica === 'empurrar' ? Math.max(1, Math.min(4, 1 + Math.floor((res.total - dtUsada) / 5))) : area && G.borda ? Math.max(1, Math.min(10, raioQ - x.d)) : G.emp;
+        if (G.cond) { opt.cond = G.cond; opt.condT = G.condT; }
+        if (G.cont) opt.cont = G.cont;
+        if (G.tec) opt.tec = true;
+        if (G.vamp) opt.vamp = G.vamp;
+        /* quem ataca e pode gravar no alvo (mestre, ou a ficha é dele) já aplica na hora; o aparelho do alvo só mostra a reação */
+        if (escreve(x.id)) opt.ap = true;
+        if (emp) opt.emp = emp;
+      }
+      nomes.push(pub(x.id) + (ok ? '' : ' (errou)'));
+      /* na área, só o último aparece grande no meio, com a lista de todos */
+      if (i < alvos.length - 1) { opt.quieto = true; opt.semPalco = true; }
+      else if (area) opt.extra = ('Área: ' + nomes.join(', ') + '. ' + (G.extra || '')).trim();
+      ultimo = APP.rolagem(ator, G.titulo, res, opt);
+    });
+    return ultimo;
   };
+  /* condição em quem usa (ex.: Sangrando 1 turno ao usar) */
+  function emSi(o, f, id, t, info) {
+    if (!info.emSi || !condDe(info.emSi)) return;
+    o['d.cond.' + info.emSi] = true;
+    o['d.condT.' + info.emSi] = { t: info.emSiT, de: String(f.d.nome || '').slice(0, 40), por: String(t.nome || 'Técnica').slice(0, 60), dt: 0 };
+  }
 
   /* ---------- resolver: quem manda na ficha do alvo aplica na hora e ainda pode reagir (se der, desfaz) ---------- */
   var pend = {}, feito = {};
@@ -157,7 +216,7 @@
       }
       return;
     }
-    var reage = aut && podeReagir(r.alvoId, k) && !(r.tec && protecao(r.alvoId));
+    var reage = aut && podeReagir(r.alvoId, k) && !protecaoPara(r.alvoId, r);
     if (aplica) aplicar(r, 'levou');
     if (!reage) return;
     pend[k] = { r: r, t: setTimeout(function () { if (pend[k]) { delete pend[k]; APP.render(); } }, 25000) };
@@ -168,7 +227,7 @@
   APP.reacaoHtml = function (r) {
     if (!r || r.acao !== 'ataque' || !r.ok || !r.alvoId) return '';
     var k = marca(r), f = APP.ficha(r.alvoId), p = !f && tokDe(r.alvoId), nome = f ? APP.nome(f, r.alvoId) : p ? p.t.nome || r.alvo : r.alvo, lv = levou(r.alvoId, k);
-    var st = !lv ? '' : n(lv.v) === -2 ? h(lv.p || 'A proteção') + ' de ' + h(nome) + ' anulou a técnica.' :
+    var st = !lv ? '' : n(lv.v) === -2 ? h(lv.p || 'A proteção') + ' de ' + h(nome) + ' anulou o golpe.' :
       h(nome) + (n(lv.v) < 0 ? ' se livrou do golpe.' : ' levou o golpe' + (n(lv.v) > 0 ? ': −' + n(lv.v) + ' PV' : '') + (lv.c ? ', ' + h(nomeCond(lv.c)) : '') + '.');
     if (!pend[k] || !f) return st ? '<p class="nota reagiu">' + st + '</p>' : feito[k] ? '<p class="nota reagiu">' + h(nome) + ' já reagiu.</p>' : '';
     var c = APP.c(r.alvoId), res = APP.golpeResumo(r), ja = lv && n(lv.v) >= 0;
@@ -203,12 +262,14 @@
     if (!f || !APP.pode(f) || levou(aid, k)) return;
     if (!temEfeito(r)) return;
     var c = APP.c(aid), o = {}, msg = [], nome = APP.nome(f, aid);
-    var pr = como !== 'desviou' && r.tec ? protecao(aid) : null;
+    var pr = como !== 'desviou' ? protecaoPara(aid, r) : null;
     o['levou.' + k] = pr ? { em: n(r.em), v: -2, p: pr.nome } : { em: n(r.em), v: como === 'desviou' ? -1 : n(r.dano) };
     podar(f, o);
     if (pr) {
       if (n(pr.usos) === 1) o['d.protecao.' + pr.id] = null; else if (n(pr.usos) > 1) o['d.protecao.' + pr.id + '.usos'] = n(pr.usos) - 1;
-      gravar(aid, o); APP.toast(nome + ': ' + pr.nome + ' anulou ' + (r.titulo || 'a técnica') + '.'); APP.efeito('gasto'); return;
+      gravar(aid, o); APP.toast(nome + ': ' + pr.nome + ' anulou ' + (r.titulo || 'o golpe') + '.'); APP.efeito('gasto');
+      if (pr.contra) contraAtaque(aid, r, pr);
+      return;
     }
     if (como === 'desviou') {
       gravar(aid, o); APP.toast(nome + ' se livrou do golpe.'); return;
@@ -226,17 +287,19 @@
       if (vp) { lv.vf = vp.fid; lv.vq = vp.q; msg.push(vp.nome + ' recupera ' + vp.q + ' PV'); }
     } else lv.v = 0;
     if (r.cond && condDe(r.cond)) {
+      var nv = novaCond(r, d.cond && d.cond[r.cond] ? (d.condT || {})[r.cond] || {} : null);
       if (!(d.cond && d.cond[r.cond])) lv.c = r.cond;
+      else if (n(nv.n) > 1) { lv.cc = r.cond; lv.cx = (d.condT || {})[r.cond] || { t: 0 }; }
       o['d.cond.' + r.cond] = true;
-      o['d.condT.' + r.cond] = { t: Math.max(0, Math.min(20, n(r.condT))), de: String(r.quem || '').slice(0, 40), por: String(r.titulo || '').slice(0, 60), dt: n(r.total) };
-      if (n(r.vamp) && r.ficha) { o['d.condT.' + r.cond].fid = String(r.ficha).slice(0, 40); o['d.condT.' + r.cond].vamp = n(r.vamp); }
-      msg.push(nomeCond(r.cond) + (n(r.condT) ? ' por ' + n(r.condT) + ' turnos' : ''));
+      o['d.condT.' + r.cond] = nv;
+      msg.push(condMsg(r.cond, nv));
     }
     var ct = contDe(r.cont);
     if (ct) {
       lv.e = R.novoId();
       o['d.efeitos.' + lv.e] = { nome: ct.nome, dado: ct.dado, t: ct.t, de: String(r.quem || '').slice(0, 40), desde: rodada(), o: Date.now() };
-      msg.push(ct.nome + ' ' + ct.dado + ' por turno');
+      if (ct.ate) o['d.efeitos.' + lv.e].ate = ct.ate;
+      msg.push(ct.nome + ' ' + ct.dado + ' por turno' + (ct.ate ? ' enquanto ' + nomeCond(ct.ate) : ''));
     }
     var pc = n(r.emp) && APP.empurrar && APP.pecaDe && APP.pecaDe(aid);
     if (pc) { lv.px = n(pc.t.x); lv.py = n(pc.t.y); }
@@ -244,6 +307,24 @@
     if (pc) { var e = APP.empurrar(aid, r.ficha, n(r.emp)); if (e) msg.push('empurrado ' + e + ' quadrado' + (e > 1 ? 's' : '')); }
     APP.toast(nome + ': ' + (msg.join(' · ') || 'levou o golpe') + '.');
     APP.efeito('dano');
+  }
+  /* condição do golpe. Já preso de novo (condição que dá pra soltar): soma uma camada (n), e cada Se soltar tira uma.
+     Turnos: o maior dos dois (0 = até soltar). DT: a maior. Vampirismo de antes continua. */
+  function novaCond(r, x0) {
+    var nv = { t: Math.max(0, Math.min(20, n(r.condT))), de: String(r.quem || '').slice(0, 40), por: String(r.titulo || '').slice(0, 60), dt: n(r.total) };
+    if (n(r.vamp) && r.ficha) { nv.fid = String(r.ficha).slice(0, 40); nv.vamp = n(r.vamp); }
+    if (!x0) return nv;
+    if (condDe(r.cond).soltar) {
+      nv.n = Math.min(9, (n(x0.n) || 1) + 1);
+      nv.dt = Math.max(n(x0.dt), nv.dt);
+      nv.t = !n(x0.t) || !nv.t ? 0 : Math.max(n(x0.t), nv.t);
+    }
+    if (!nv.fid && x0.fid) { nv.fid = x0.fid; nv.vamp = n(x0.vamp); }
+    if (x0.vr) nv.vr = n(x0.vr);
+    return nv;
+  }
+  function condMsg(c, nv) {
+    return nomeCond(c) + (n(nv.n) > 1 ? ' ' + n(nv.n) + ' vezes (precisa se soltar ' + n(nv.n) + ' vezes)' : '') + (n(nv.t) ? ' por ' + n(nv.t) + ' turnos' : '');
   }
   /* peça sem ficha: condição, peça presa e empurrão ficam na peça; PV não tem onde sair */
   function aplicarPeca(r, p, k) {
@@ -254,10 +335,12 @@
     o['levou.' + k] = { em: n(r.em), v: n(r.dano) };
     Object.keys(t.levou || {}).sort(function (a, b) { return n(t.levou[a].em) - n(t.levou[b].em); }).slice(0, -11).forEach(function (x) { o['levou.' + x] = null; });
     if (r.cond && condDe(r.cond)) {
-      var ja = t.cond && t.cond[r.cond];
-      o['cond.' + r.cond] = { t: Math.max(0, Math.min(20, n(r.condT))), de: String(r.quem || '').slice(0, 40), por: String(r.titulo || '').slice(0, 60), dt: n(r.total), dtAntes: ja ? n(ja.dtAntes) : typeof t.dt === 'number' ? t.dt : null };
+      var ja = t.cond && t.cond[r.cond], nc = novaCond(r, ja || null);
+      delete nc.fid; delete nc.vamp; delete nc.vr;
+      nc.dtAntes = ja ? (typeof ja.dtAntes === 'number' ? ja.dtAntes : null) : typeof t.dt === 'number' ? t.dt : null;
+      o['cond.' + r.cond] = nc;
       if (r.cond === 'imobilizado') { o.preso = true; o.dt = 0; }
-      msg.push(nomeCond(r.cond) + (n(r.condT) ? ' por ' + n(r.condT) + ' turnos' : ''));
+      msg.push(condMsg(r.cond, nc));
     }
     Object.keys(o).forEach(function (x) { APP.banco && por(t, x, o[x]); });
     APP.banco.token(p.tk, o).catch(function () { });
@@ -277,14 +360,17 @@
     var pode = APP.gm || t.dono === eu();
     return '<ul class="cds">' + l.map(function (c) {
       var x = t.cond[c] || {};
-      return '<li class="cd-i" data-key="tc' + h(c) + '"><div><b>' + h(nomeCond(c)) + '</b>' + (n(x.t) ? ' <span class="tag">' + n(x.t) + ' turno' + (n(x.t) > 1 ? 's' : '') + '</span>' : '') +
+      return '<li class="cd-i" data-key="tc' + h(c) + '"><div><b>' + h(nomeCond(c)) + '</b>' + (n(x.n) > 1 ? ' <span class="tag">' + n(x.n) + ' vezes</span>' : '') + (n(x.t) ? ' <span class="tag">' + n(x.t) + ' turno' + (n(x.t) > 1 ? 's' : '') + '</span>' : '') +
         (x.por ? '<small>por ' + h(x.por) + (x.de ? ', de ' + h(x.de) : '') + '</small>' : '') + '</div>' +
         (pode ? '<button class="bt mini menos" data-a="tk-cond-tirar" data-v="' + h(c) + '" data-n="' + h(tk) + '" aria-label="Tirar">×</button>' : '') + '</li>';
     }).join('') + '</ul>';
   };
-  function tirarCondPeca(tk, c) {
+  /* tira uma camada (o × do mestre); tudo = acabou o tempo */
+  function tirarCondPeca(tk, c, tudo) {
     var t = (APP.estado.tokens || {})[tk]; if (!t || !t.cond || !t.cond[c]) return;
-    var o = {}; o['cond.' + c] = null;
+    var o = {};
+    if (!tudo && n(t.cond[c].n) > 1) { o['cond.' + c + '.n'] = n(t.cond[c].n) - 1; por(t, 'cond.' + c + '.n', o['cond.' + c + '.n']); APP.banco.token(tk, o).catch(function () { }); return; }
+    o['cond.' + c] = null;
     if (c === 'imobilizado') { o.preso = false; var d0 = t.cond[c].dtAntes; o.dt = typeof d0 === 'number' ? d0 : null; }
     Object.keys(o).forEach(function (x) { por(t, x, o[x]); });
     APP.banco.token(tk, o).catch(function () { });
@@ -296,7 +382,7 @@
       var t = T[tk]; if (t.ficha || !t.cond || !(APP.gm || t.dono === eu())) return;
       Object.keys(t.cond).forEach(function (c) {
         var x = t.cond[c]; if (!x || !n(x.t)) return;
-        if (n(x.t) <= 1) tirarCondPeca(tk, c);
+        if (n(x.t) <= 1) tirarCondPeca(tk, c, true);
         else { var o = {}; o['cond.' + c + '.t'] = n(x.t) - 1; por(t, 'cond.' + c + '.t', n(x.t) - 1); APP.banco.token(tk, o).catch(function () { }); }
       });
     });
@@ -319,7 +405,8 @@
     var dp = lv.dp !== undefined ? n(lv.dp) : n(lv.v);
     if (dp > 0 && !c.semPV) o['d.dano.pv'] = Math.max(0, n(f.d.dano && f.d.dano.pv) - dp);
     if (lv.pm) o['d.cond.premorte'] = null;
-    if (lv.c) { o['d.cond.' + lv.c] = null; o['d.condT.' + lv.c] = null; }
+    if (lv.c) { o['d.cond.' + lv.c] = null; o['d.condT.' + lv.c] = null; semLigados(f.d, lv.c, o); }
+    if (lv.cc && lv.cx) o['d.condT.' + lv.cc] = lv.cx;
     if (lv.e) o['d.efeitos.' + lv.e] = null;
     gravar(aid, o);
     if (lv.vf && n(lv.vq) > 0 && escreve(lv.vf)) curarPV(lv.vf, -n(lv.vq));
@@ -381,20 +468,31 @@
   /* ---------- turnos: condições acabam e o dano por turno rola (o mestre, no Próximo turno) ---------- */
   function tiqueFicha(id, rod) {
     var f = APP.ficha(id); if (!f || !APP.pode(f)) return;
-    var d = f.d, o = {}, fim = [], total = 0, textos = [], temas = [];
+    var d = f.d, o = {}, fim = [], total = 0, textos = [], temas = [], sai = {};
     Object.keys(d.condT || {}).forEach(function (k) {
       var x = d.condT[k]; if (!x || !n(x.t) || !(d.cond && d.cond[k])) return;
       var t = n(x.t) - 1;
-      if (t <= 0) { o['d.cond.' + k] = null; o['d.condT.' + k] = null; fim.push(nomeCond(k)); } else o['d.condT.' + k + '.t'] = t;
+      if (t <= 0) { o['d.cond.' + k] = null; o['d.condT.' + k] = null; fim.push(nomeCond(k)); sai[k] = true; } else o['d.condT.' + k + '.t'] = t;
     });
+    var c0 = APP.c(id), dren = 0, drenTxt = [];
     Object.keys(d.protecao || {}).forEach(function (k) {
-      var x = d.protecao[k]; if (!x || !n(x.t)) return;
+      var x = d.protecao[k]; if (!x) return;
+      if (n(x.dren) > 0 && c0) {
+        if (c0.atual.pea - dren < n(x.dren)) { o['d.protecao.' + k] = null; fim.push((x.nome || 'Proteção') + ' (acabou a energia)'); return; }
+        dren += n(x.dren); drenTxt.push((x.nome || 'Proteção') + ' −' + n(x.dren) + ' PEA');
+      }
+      if (!n(x.t)) return;
       if (n(x.t) <= 1) { o['d.protecao.' + k] = null; fim.push(x.nome || 'Proteção'); } else o['d.protecao.' + k + '.t'] = n(x.t) - 1;
     });
+    if (dren) { o['d.dano.pea'] = R.mudar(d, c0, 'pea', -dren, true).dano; APP.toast(APP.nome(f, id) + ': ' + drenTxt.join(', ') + ' (drenagem).'); }
     Object.keys(d.efeitos || {}).forEach(function (k) {
-      var e = d.efeitos[k]; if (!e || n(e.desde) >= rod) return;
+      var e = d.efeitos[k]; if (!e) return;
+      /* o que dura enquanto o alvo está preso (Espinhos nas correntes) acaba junto com a condição */
+      if (e.ate && (!(d.cond && d.cond[e.ate]) || sai[e.ate])) { o['d.efeitos.' + k] = null; fim.push(e.nome); return; }
+      if (n(e.desde) >= rod) return;
       var rr = R.rolar(e.dado); if (!rr) return;
       total += rr.total; textos.push(e.nome + ': ' + rr.texto); temas.push(e.nome);
+      if (e.ate) return;
       var t = n(e.t) - 1;
       if (t <= 0) { o['d.efeitos.' + k] = null; fim.push(e.nome); } else o['d.efeitos.' + k + '.t'] = t;
     });
@@ -430,19 +528,23 @@
       if (!(d.cond && d.cond[cd.id])) return;
       var x = (d.condT || {})[cd.id] || {}, tv = cd.trava || {};
       var trava = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : tv.tec ? 'não usa técnica nem Jujutsu' : '', tv.reagir ? 'não reage' : '', cd.dt0 ? 'acerto nele é automático' : '', cd.maisDado ? 'dano nele +1 dado' : ''].filter(Boolean);
-      l.push('<li class="cd-i" data-key="cd' + cd.id + '"><div><b>' + h(cd.nome) + '</b>' + (n(x.t) ? ' <span class="tag">' + n(x.t) + ' turno' + (n(x.t) > 1 ? 's' : '') + '</span>' : '') +
+      l.push('<li class="cd-i" data-key="cd' + cd.id + '"><div><b>' + h(cd.nome) + '</b>' + (n(x.n) > 1 ? ' <span class="tag cam">' + n(x.n) + ' vezes</span>' : '') + (n(x.t) ? ' <span class="tag">' + n(x.t) + ' turno' + (n(x.t) > 1 ? 's' : '') + '</span>' : '') +
         (x.por ? '<small>por ' + h(x.por) + (x.de ? ', de ' + h(x.de) : '') + '</small>' : '') +
+        (n(x.n) > 1 ? '<small>Preso ' + n(x.n) + ' vezes: precisa se soltar ' + n(x.n) + ' vezes.</small>' : '') +
         (trava.length ? '<small class="cd-trava">' + h(trava.join(' · ')) + '</small>' : '') + '</div>' +
-        (cd.soltar ? '<button class="bt mini" data-a="soltar" data-v="' + cd.id + '">Se soltar <small>Físico contra ' + (n(x.dt) || DT_SOLTAR) + '</small></button>' : '') + '</li>');
+        (cd.soltar ? botaoSoltar(cd.id, x) : '') + '</li>');
     });
     R.lista(d.efeitos).forEach(function (e) {
-      l.push('<li class="cd-i ef" data-key="ef' + h(e.id) + '"><div><b>' + h(e.nome) + '</b> <span class="tag">' + h(e.dado) + ' por turno · ' + n(e.t) + ' turno' + (n(e.t) > 1 ? 's' : '') + '</span>' +
+      l.push('<li class="cd-i ef" data-key="ef' + h(e.id) + '"><div><b>' + h(e.nome) + '</b> <span class="tag">' + h(e.dado) + ' por turno' + (e.ate ? '' : ' · ' + n(e.t) + ' turno' + (n(e.t) > 1 ? 's' : '')) + '</span>' +
+        (e.ate ? '<small>Enquanto estiver ' + h(nomeCond(e.ate)) + '. Sai junto quando soltar.</small>' : '') +
         (e.de ? '<small>de ' + h(e.de) + (n(e.desde) ? ', começa na rodada ' + (n(e.desde) + 1) : '') + '</small>' : '') + '</div>' +
         '<button class="bt mini" data-a="efeito-rolar" data-v="' + h(e.id) + '">Rolar</button><button class="bt mini menos" data-a="efeito-tirar" data-v="' + h(e.id) + '" aria-label="Tirar">×</button></li>');
     });
     R.lista(d.protecao).forEach(function (p) {
       l.push('<li class="cd-i pr" data-key="pr' + h(p.id) + '"><div><b>' + h(p.nome) + '</b> <span class="tag">' + (n(p.t) ? n(p.t) + ' turno' + (n(p.t) > 1 ? 's' : '') : 'até desligar') + '</span>' +
-        '<small>Anula técnica de Jujutsu que acertar' + (n(p.usos) ? ' (' + (n(p.usos) === 1 ? 'uma vez' : n(p.usos) + ' vezes') + ')' : '') + '.</small></div>' +
+        '<small>Anula ' + (p.tudo ? 'qualquer golpe' : 'técnica de Jujutsu') + ' que acertar' + (n(p.usos) ? ' (' + (n(p.usos) === 1 ? 'uma vez' : n(p.usos) + ' vezes') + ')' : '') +
+        (p.contra ? '; quem atacou leva ' + h(p.contra.dado || 'o golpe') + ' de volta' + (p.contra.c !== 'dano' ? ' e fica ' + h(nomeCond(p.contra.c)) : '') : '') + '.' +
+        (n(p.dren) ? ' Gasta ' + n(p.dren) + ' PEA por turno; sem PEA, desliga.' : '') + '</small></div>' +
         '<button class="bt mini" data-a="protecao-tirar" data-v="' + h(p.id) + '">Desligar</button></li>');
     });
     return l.length ? '<ul class="cds">' + l.join('') + '</ul><p class="nota mini">No combate, o Próximo turno do mestre conta os turnos e rola o dano por turno sozinho.</p>' : '';
@@ -451,19 +553,33 @@
     var f = APP.ficha(id), tv = R.travas(f.d); if (!tv.por.length) return '';
     var o = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : tv.tec ? 'não usa técnica' : '', tv.reagir ? 'não reage' : ''].filter(Boolean).join(', ');
     var sol = tv.por.filter(function (k) { var cd = condDe(k); return cd && cd.soltar; })[0], ct = sol && (f.d.condT || {})[sol] || {};
-    return '<p class="trava" data-key="trava"><b>' + h(tv.por.map(nomeCond).join(' e ')) + '</b>: ' + h(o) + '.' +
-      (sol ? ' <button class="bt mini" data-a="soltar" data-v="' + sol + '">Se soltar <small>Físico contra ' + (n(ct.dt) || DT_SOLTAR) + '</small></button>' : '') + '</p>';
+    return '<p class="trava" data-key="trava"><b>' + h(tv.por.map(nomeCond).join(' e ')) + '</b>' + (n(ct.n) > 1 ? ' (' + n(ct.n) + ' vezes)' : '') + ': ' + h(o) + '.' +
+      (sol ? ' ' + botaoSoltar(sol, ct) : '') + '</p>';
   };
+  function botaoSoltar(k, x) {
+    return '<button class="bt mini" data-a="soltar" data-v="' + k + '">Se soltar' + (n(x.n) > 1 ? ' (falta ' + n(x.n) + ')' : '') + ' <small>Físico contra ' + (n(x.dt) || DT_SOLTAR) + '</small></button>';
+  }
+  /* o que só dura enquanto o alvo tem a condição (Espinhos nas correntes) sai junto com ela */
+  function semLigados(d, k, o) {
+    Object.keys(d.efeitos || {}).forEach(function (e) { if (d.efeitos[e] && d.efeitos[e].ate === k) o['d.efeitos.' + e] = null; });
+  }
+  APP.semLigados = semLigados;
   /* Se soltar: teste contra a DT de quem prendeu (12 se não ficou anotada). Todo mundo vê "se soltou" ou "continua preso" */
   var DT_SOLTAR = 12;
   A.soltar = function (k, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cd = condDe(k); if (!f || !APP.pode(f) || !cd || !cd.soltar) return;
-    var ct = (f.d.condT || {})[k] || {}, dt = n(ct.dt) || DT_SOLTAR, nome = APP.nome(f, id);
-    var r = APP.rolarTeste(id, 'Se soltar (' + cd.nome + ')', c.attr[cd.soltar], n(f.d.combate && f.d.combate.bonus),
-      { acao: 'soltar', fx: 'corrente', de: null, alvo: { id: '', nome: String(ct.de || ct.por || cd.nome).slice(0, 40), dt: dt } });
+    var ct = (f.d.condT || {})[k] || {}, dt = n(ct.dt) || DT_SOLTAR, nome = APP.nome(f, id), cam = n(ct.n) || 1;
+    /* preso mais de uma vez: cada acerto tira uma (a rolagem leva quantas faltam em cond/condT) */
+    var opt = { acao: 'soltar', fx: 'corrente', de: null, alvo: { id: '', nome: String(ct.de || ct.por || cd.nome).slice(0, 40), dt: dt } };
+    if (cam > 1) { opt.cond = k; opt.condT = cam - 1; }
+    var r = APP.rolarTeste(id, 'Se soltar (' + cd.nome + (cam > 1 ? ', ' + cam + ' vezes' : '') + ')', c.attr[cd.soltar], n(f.d.combate && f.d.combate.bonus), opt);
     if (!r) return;
-    if (r.ok) {
-      var o = {}; o['d.cond.' + k] = null; o['d.condT.' + k] = null; gravar(id, o);
+    var o = {};
+    if (r.ok && cam > 1) {
+      o['d.condT.' + k + '.n'] = cam - 1; gravar(id, o);
+      APP.toast(nome + ' se soltou de uma: ainda está ' + cd.nome + ', falta ' + (cam - 1) + '.');
+    } else if (r.ok) {
+      o['d.cond.' + k] = null; o['d.condT.' + k] = null; semLigados(f.d, k, o); gravar(id, o);
       APP.toast(nome + ' conseguiu se soltar: não está mais ' + cd.nome + '.');
     } else APP.toast('Não deu: ' + nome + ' continua ' + cd.nome + ' (precisava de ' + dt + ').');
     APP.render();
@@ -472,7 +588,7 @@
     var id = APP.fichaDe(el), f = APP.ficha(id), e = f && (f.d.efeitos || {})[eid]; if (!e) return;
     var c = APP.c(id), rr = R.rolar(e.dado); if (!rr) return;
     var o = {}, t = n(e.t) - 1;
-    if (t <= 0) o['d.efeitos.' + eid] = null; else o['d.efeitos.' + eid + '.t'] = t;
+    if (!e.ate) { if (t <= 0) o['d.efeitos.' + eid] = null; else o['d.efeitos.' + eid + '.t'] = t; }
     var vp = null;
     if (!c.semPV) {
       var m = R.mudar(f.d, c, 'pv', -rr.total, false); o['d.dano.pv'] = m.dano; if (m.eventos.indexOf('premorte') >= 0) o['d.cond.premorte'] = true;
