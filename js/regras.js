@@ -364,6 +364,80 @@
     return { rodada: r, turno: t, ordem: c.ordem || [] };
   }
 
+  /* ---------- o que a técnica faz no alvo ----------
+     Campos da técnica (vazios = o site tenta achar no texto): cond (condição que aplica), condT (turnos; 0 = duração da técnica),
+     contDado/contT/contNome (dano por turno), empurra (quadrados), precisa (condição que o alvo precisa ter), atk (atributo do acerto). */
+  var PALAVRAS_COND = [['imobiliz', 'imobilizado'], ['agarr', 'agarrado'], ['atordo', 'atordoado'], ['caíd', 'caido'], ['caid', 'caido'], ['derrub', 'caido'],
+    ['ceg', 'cego'], ['envenen', 'envenenado'], ['sangr', 'sangrando'], ['queim', 'queimando'], ['amedront', 'amedrontado'], ['lent', 'lento']];
+  function condDaPalavra(w) {
+    w = String(w || '').toLowerCase();
+    for (var i = 0; i < PALAVRAS_COND.length; i++) if (w.indexOf(PALAVRAS_COND[i][0]) === 0) return PALAVRAS_COND[i][1];
+    return '';
+  }
+  var RX_COND = /\b(?:aplica|aplicar|deixa(?:\s+o\s+alvo)?)\s+(?:a\s+)?(?:condi[cç][aã]o\s+)?(?:de\s+)?([a-zà-ú]+)/i;
+  var RX_PRECISA = /(?:depend[eê]ncia\s*\(\s*alvo|s[oó]\s+(?:funciona|serve|pega)\s+(?:em|no|com)\s+(?:o\s+)?alvo)\s+([a-zà-ú]+)/i;
+  var RX_EMPURRA = /empurr[a-zà-ú]*[^.]*?(\d+)\s*(m\b|metros?|quadrados?)/i;
+  var RX_CONT = /(\d*d\d+)\s+(?:de\s+([a-zà-ú]+)\s+)?(?:de\s+dano\s+)?por\s+turno[^.]*?por\s+(\d+)\s+turnos/i;
+  function maiuscula(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+  /* lê o texto da técnica (e o trecho da inata que ela cita, tipo "Sangue Predador: ...") */
+  function detectar(t, d) {
+    var txt = String((t && t.texto) || '') + ' ' + String((t && t.efeitos) || ''), r = {}, m;
+    if ((m = txt.match(RX_COND)) && condDaPalavra(m[1])) r.cond = condDaPalavra(m[1]);
+    if ((m = txt.match(RX_PRECISA)) && condDaPalavra(m[1])) r.precisa = condDaPalavra(m[1]);
+    if ((m = txt.match(RX_EMPURRA))) r.empurra = Math.max(1, Math.min(10, /^q/i.test(m[2]) ? n(m[1]) : Math.ceil(n(m[1]) / 2)));
+    var fontes = [txt], low = txt.toLowerCase();
+    String((d && d.inata && d.inata.texto) || '').split(/\n+/).forEach(function (linha) {
+      var p = linha.match(/^\s*([^:]{3,40}):\s*(.+)$/);
+      if (p && low.indexOf(p[1].trim().toLowerCase()) >= 0) fontes.push(p[2]);
+    });
+    for (var i = 0; i < fontes.length; i++) {
+      if ((m = fontes[i].match(RX_CONT)) && rolar(m[1])) { r.contDado = m[1]; r.contT = n(m[3]); r.contNome = maiuscula(m[2] || 'Dano por turno'); break; }
+    }
+    return r;
+  }
+  function tecAlvo(t, d) {
+    var det = detectar(t, d), tc = tecnica(t);
+    function v(k) { return t[k] !== undefined && t[k] !== null ? t[k] : det[k]; }
+    var ids = D.CONDICOES.map(function (c) { return c.id; });
+    var cond = String(v('cond') || ''), precisa = String(v('precisa') || ''), contDado = String(v('contDado') || '').trim();
+    if (ids.indexOf(cond) < 0) cond = '';
+    if (ids.indexOf(precisa) < 0) precisa = '';
+    var cont = contDado && rolar(contDado) ? { nome: String(v('contNome') || 'Dano por turno').slice(0, 20), dado: contDado, t: clamp(Math.round(n(v('contT')) || tc.duracao), 1, 20) } : null;
+    var dado = t.dado && rolar(t.dado) ? String(t.dado) : '', emp = clamp(Math.round(n(v('empurra'))), 0, 10);
+    var atk = D.ATRIBUTOS.some(function (a) { return a.id === t.atk; }) ? t.atk : 'jujutsu';
+    return { ataque: !!(dado || cond || cont || emp), dado: dado, cond: cond, condT: cond ? clamp(Math.round(n(t.condT)) || tc.duracao, 1, 20) : 0,
+      cont: cont, empurra: emp, precisa: precisa, atk: atk };
+  }
+  /* condições que travam algo agora: {mover, agir, reagir, por: [ids]} */
+  function travas(d) {
+    var r = { mover: false, agir: false, reagir: false, por: [] };
+    D.CONDICOES.forEach(function (c) {
+      if (!c.trava || !(d && d.cond && d.cond[c.id])) return;
+      ['mover', 'agir', 'reagir'].forEach(function (k) { if (c.trava[k]) r[k] = true; });
+      r.por.push(c.id);
+    });
+    return r;
+  }
+  /* o que dá pra atualizar sozinho na ficha (campo vazio que o texto preenche) e o que vale conferir */
+  function conferir(d) {
+    var auto = [], avisos = [], nomeC = function (id) { var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; };
+    lista(d.tecnicas).forEach(function (t) {
+      var det = detectar(t, d), nm = t.nome || 'Técnica', p = 'tecnicas.' + t.id + '.';
+      function por(k, txt) { if (det[k] !== undefined && (t[k] === undefined || t[k] === null)) auto.push({ k: p + k, v: det[k], txt: nm + ': ' + txt }); }
+      por('cond', 'aplica ' + nomeC(det.cond) + ' no alvo');
+      por('precisa', 'só funciona em alvo ' + nomeC(det.precisa));
+      por('empurra', 'empurra ' + det.empurra + ' quadrado' + (det.empurra > 1 ? 's' : ''));
+      if (det.contDado && (t.contDado === undefined || t.contDado === null)) {
+        auto.push({ k: p + 'contDado', v: det.contDado, txt: nm + ': ' + det.contNome + ' ' + det.contDado + ' por turno, ' + det.contT + ' turnos' });
+        auto.push({ k: p + 'contT', v: det.contT, txt: '' }); auto.push({ k: p + 'contNome', v: det.contNome, txt: '' });
+      }
+      if (/dano\s+(direto|cont[ií]nuo)/i.test(String(t.efeitos || '')) && !(t.dado && rolar(t.dado)) && !(t.contDado || det.contDado)) avisos.push(nm + ': tem efeito de dano, mas está sem Dado de dano.');
+    });
+    lista(d.equip).forEach(function (it) { if (/arma|espada|katana|faca|lâmina|lança|machado|bast[aã]o|pistola|rev[oó]lver/i.test(it.nome || '') && !(it.dado && rolar(it.dado))) avisos.push((it.nome || 'Arma') + ': sem dado de dano (a Bolsa tem o campo).'); });
+    if (!d.nome) avisos.push('Ficha sem nome.');
+    return { auto: auto, avisos: avisos };
+  }
+
   function exportar(d, tipo) { return { camellia: 1, tipo: tipo || 'pj', d: d }; }
   function importar(o) {
     var d = o && obj(o.d) ? o.d : o && obj(o.dados) ? o.dados : o;
@@ -381,6 +455,7 @@
   g.REGRAS = {
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
-    exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp
+    exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
+    detectar: detectar, tecAlvo: tecAlvo, travas: travas, conferir: conferir
   };
 })(typeof window !== 'undefined' ? window : globalThis);

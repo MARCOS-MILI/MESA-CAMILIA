@@ -131,19 +131,19 @@
         }).join('') + '</div></div>';
     }).join('');
     var lm = c.lib >= 4 ? '<button class="chip lm' + (cb.limax ? ' on' : '') + '" data-a="limax">解放 Liberação Máxima' + (cb.limax ? ': ligada' : '') + '</button>' : '';
-    var html = U.cartao('命', 'Status', '<div class="sts">' + st + '</div>' + lm, 'status');
+    var html = (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
 
     var conds = D.CONDICOES.map(function (k) {
       return '<button class="chip' + (d.cond && d.cond[k.id] ? ' on' : '') + '" data-a="cond" data-v="' + k.id + '">' + k.nome + '</button>';
     }).join('');
-    html += U.cartao('縛', 'Condições', '<div class="chips">' + conds + '</div>' + U.campo('Outras', 'condExtra', d.condExtra, { ph: 'ex.: veneno 2 turnos' }), '', U.q('g:cond', 'cada condição'));
+    html += U.cartao('縛', 'Condições', (APP.condHtml ? APP.condHtml(id) : '') + '<div class="chips">' + conds + '</div>' + U.campo('Outras', 'condExtra', d.condExtra, { ph: 'ex.: veneno 2 turnos' }), '', U.q('g:cond', 'cada condição'));
 
     var tests = D.ATRIBUTOS.map(function (at) {
       return '<button class="at-bt" data-a="teste" data-v="' + at.id + '"><small>' + at.curto + '</small><b>' + c.attr[at.id] + '</b></button>';
     }).join('');
     if (APP.abas.alvo) html += APP.abas.alvo(id);
     var al = APP.alvoDe && APP.alvoDe(id);
-    html += U.cartao('試', al ? 'Atacar ' + h(al.nome) : 'Testes', '<div class="at-bts">' + tests + '</div>' +
+    html += U.cartao('試', al ? 'Testes contra ' + h(al.nome) : 'Testes', '<div class="at-bts">' + tests + '</div>' +
       '<div class="linha fim"><span class="nota">2d10 + atributo + bônus. 20 natural é crítico.</span>' + U.campo('Bônus', 'combate.bonus', n(cb.bonus), { num: true, cls: 'curto' }) + '</div>');
 
     var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
@@ -194,8 +194,10 @@
     APP.mexer(F.id, o); A.fechar();
   };
   A.cond = function (k, x, el) {
-    var id = APP.fichaDe(el), f = APP.ficha(id);
-    APP.set(id, 'cond.' + k, f.d.cond && f.d.cond[k] ? null : true);
+    var id = APP.fichaDe(el), f = APP.ficha(id), o = {}, tem = !!(f.d.cond && f.d.cond[k]);
+    o['d.cond.' + k] = tem ? null : true;
+    if (tem && f.d.condT && f.d.condT[k]) o['d.condT.' + k] = null;
+    APP.mexer(id, o);
   };
   A.limax = function (x, y, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id);
@@ -219,17 +221,27 @@
     if (!c.fort) return true;
     return APP.status(id, 'pea', -c.fort, true);
   }
-  function golpe(id, qual, flash) {
-    var f = APP.ficha(id), c = APP.c(id), lm = !!(f.d.combate && f.d.combate.limax);
+  /* o golpe sem rolar: dado, nome, bônus do Flash Negro e texto (o ataque.js usa no ataque completo) */
+  function golpePrep(id, qual, flash) {
+    var f = APP.ficha(id), c = APP.c(id);
     var expr = c.desarmado, nome = 'Soco';
     if (qual && qual !== 'punho') {
-      var it = f.d.equip && f.d.equip[qual]; if (!it) return;
+      var it = f.d.equip && f.d.equip[qual]; if (!it) return null;
       expr = R.maisDados(it.dado, Math.floor(c.fort / 9)); nome = it.nome || 'Arma';
     }
-    if (!pagarFort(id, c)) return;
     var extra = c.fort ? 'Fortificado com ' + c.fort + ' PEA.' : '';
     if (flash) extra = 'Flash Negro: (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = +' + c.flash + '. ' + extra;
-    APP.rolarExpr(id, (flash ? 'Flash Negro: ' : '') + nome, expr, opcoes(id, 'dano', { flash: flash, bonus: flash ? c.flash : 0, dobrar: lm, extra: extra.trim(), de: null }));
+    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? c.flash : 0, extra: extra.trim() };
+  }
+  APP.golpePrep = golpePrep;
+  APP.pagarFort = pagarFort;
+  APP.efeitoTec = efeitoTec;
+  function golpe(id, qual, flash) {
+    var al = APP.alvoDe && APP.alvoDe(id);
+    if (al && APP.atacar) { APP.atacar(id, al.id, { tipo: 'golpe', qual: qual, flash: flash }); return; }
+    var f = APP.ficha(id), c = APP.c(id), lm = !!(f.d.combate && f.d.combate.limax), gp = golpePrep(id, qual, flash);
+    if (!gp || !pagarFort(id, c)) return;
+    APP.rolarExpr(id, gp.nome, gp.expr, opcoes(id, 'dano', { flash: flash, bonus: gp.bonus, dobrar: lm, extra: gp.extra, de: null }));
   }
   A.golpe = function (qual, x, el) { golpe(APP.fichaDe(el), qual, false); };
   A.flash = function (x, y, el) { golpe(APP.fichaDe(el), 'punho', true); };
@@ -263,18 +275,10 @@
     var falta = c.pea - (c.atual.pea - tc.pea);
     return Math.max(0, Math.min(lim, falta, Math.floor((c.atual.pv - 1) / por)));
   }
-  A.usar = function (tid, x, el) {
-    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[tid], tc = c.tecnicas[tid];
-    if (!t) return;
-    var o = {}, erro = pagar(c, tc, {});
-    if (erro) { APP.toast(erro); return; }
-    if (n(t.trocaPV) > 0) {
-      var mx = trocaMax(t, c, tc);
-      if (!mx) { APP.toast(c.atual.pv <= 1 ? 'Com 1 PV não dá pra trocar.' : 'O PEA já está cheio.'); return; }
-      APP.abrir({ tipo: 'troca', id: id, t: tid, q: mx });
-      return;
-    }
-    pagar(c, tc, o);
+  /* paga a técnica (PEA, PE e o PV que ela custa). Devolve {erro} ou {o, extra, pv} pro APP.mexer */
+  function pagarTec(id, tid) {
+    var f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[tid], tc = c.tecnicas[tid], o = {};
+    var erro = pagar(c, tc, o); if (erro) return { erro: erro };
     var extra = 'Gastou ' + tc.pea + ' PEA e ' + tc.pe + ' PE.', pv = t.pvCusto ? R.rolar(t.pvCusto) : null;
     if (pv && pv.total > 0) {
       var r = R.mudar(f.d, c, 'pv', -pv.total, false);
@@ -282,6 +286,25 @@
       if (r.eventos.indexOf('premorte') >= 0) o['d.cond.premorte'] = true;
       extra += ' Perdeu ' + pv.total + ' PV' + (/d/.test(pv.expr) ? ' (' + pv.texto + ')' : '') + '.';
     }
+    return { o: o, extra: extra, pv: pv };
+  }
+  APP.pagarTec = pagarTec;
+  A.usar = function (tid, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[tid], tc = c.tecnicas[tid];
+    if (!t) return;
+    var erro = pagar(c, tc, {});
+    if (erro) { APP.toast(erro); return; }
+    if (n(t.trocaPV) > 0) {
+      var mx = trocaMax(t, c, tc);
+      if (!mx) { APP.toast(c.atual.pv <= 1 ? 'Com 1 PV não dá pra trocar.' : 'O PEA já está cheio.'); return; }
+      APP.abrir({ tipo: 'troca', id: id, t: tid, q: mx });
+      return;
+    }
+    var al = APP.alvoDe && APP.alvoDe(id);
+    if (al && APP.atacar && R.tecAlvo(t, f.d).ataque) { APP.atacar(id, al.id, { tipo: 'tec', id: tid }); return; }
+    var tv = R.travas(f.d);
+    if (tv.agir) { APP.toast(APP.nome(f, id) + ' está ' + APP.nomeCond(tv.por[0]) + ': não pode usar técnica agora.'); return; }
+    var pg = pagarTec(id, tid), o = pg.o, extra = pg.extra, pv = pg.pv;
     APP.mexer(id, o);
     var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica', ef = efeitoTec(f, t);
     if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef, fx: t.fx }));
@@ -433,6 +456,28 @@
   function abrirNovo(itId) { var x = APP.novoItem === itId; if (x) APP.novoItem = null; return x ? ' open' : ''; }
   U.abrirNovo = abrirNovo;
 
+  /* o que a técnica faz em quem ela acerta. Campo vazio = o site lê da descrição (e mostra o que achou) */
+  function noAlvo(t, d, p) {
+    var det = R.detectar(t, d), info = R.tecAlvo(t, d), tc = R.tecnica(t);
+    var conds = [['', 'Nenhuma']].concat(D.CONDICOES.filter(function (x) { return !x.auto; }).map(function (x) { return [x.id, x.nome]; }));
+    var atrs = D.ATRIBUTOS.map(function (a) { return [a.id, a.nome]; });
+    function val(k) { return t[k] !== undefined && t[k] !== null ? t[k] : (det[k] !== undefined ? det[k] : ''); }
+    function achou(k) { return (t[k] === undefined || t[k] === null) && det[k] !== undefined; }
+    var lido = ['cond', 'precisa', 'empurra', 'contDado'].filter(achou);
+    return '<div class="no-alvo"><h4 class="sub">No alvo, quando acerta</h4>' +
+      '<p class="nota mini">Com alvo escolhido, ' + (info.ataque ? 'esta técnica vira ataque: rola o acerto e, se acertar, aplica isto sozinho na ficha dele.' : 'esta técnica só gasta e avisa a mesa (não tem dano, condição, dano por turno nem empurrão).') +
+      (lido.length ? ' <b>Lido da descrição</b>: confira e mude se precisar.' : '') + '</p>' +
+      '<div class="grade2">' + U.sel('Acerto com', p + 'atk', t.atk || 'jujutsu', atrs) +
+      U.sel('Condição que aplica', p + 'cond', val('cond'), conds) + '</div>' +
+      '<div class="grade2">' + U.campo('Turnos da condição', p + 'condT', n(t.condT), { num: true, min: 0, max: 20 }) +
+      U.sel('Só funciona em alvo', p + 'precisa', val('precisa'), [['', 'Qualquer um']].concat(conds.slice(1))) + '</div>' +
+      '<p class="nota mini">Turnos em 0 = a duração da técnica (' + tc.duracao + ').</p>' +
+      '<div class="grade3">' + U.campo('Dano por turno', p + 'contDado', val('contDado'), { ph: 'ex.: 2d10' }) +
+      U.campo('Por quantos turnos', p + 'contT', val('contT') === '' ? 0 : n(val('contT')), { num: true, min: 0, max: 20 }) +
+      U.campo('Nome', p + 'contNome', val('contNome'), { ph: 'ex.: Veneno' }) + '</div>' +
+      U.campo('Empurra (quadrados)', p + 'empurra', n(val('empurra')), { num: true, min: 0, max: 10 }) + '</div>';
+  }
+
   /* ---------- aba Técnicas ---------- */
   APP.abas.tecnicas = function (id, f, c, d) {
     var html = U.cartao('生', 'Técnica inata', U.campo('Nome', 'inata.nome', d.inata.nome, { ph: 'nome da técnica' }) + U.area('Como funciona', 'inata.texto', d.inata.texto));
@@ -461,6 +506,7 @@
         U.campo('Máx. de PEA por uso', p + 'trocaMax', n(t.trocaMax), { num: true, min: 0, max: 999 }) + '</div>' +
         '<p class="nota mini">Troca em 0 = não troca. Com troca, o botão Usar pergunta quanto PEA recuperar e tira o PV sozinho, sempre deixando 1 PV.</p>' +
         U.area('Descrição', p + 'texto', t.texto) +
+        noAlvo(t, d, p) +
         U.sel('Efeito no mapa', p + 'fx', t.fx || '', FX_OPS) +
         '<p class="nota mini">No automático o site escolhe pelo nome e pela descrição da técnica.</p>' +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="tecnicas.' + h(t.id) + '" data-n="' + h(t.nome) + '">Apagar técnica</button></div></details>';

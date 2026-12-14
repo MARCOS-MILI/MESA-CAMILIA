@@ -41,6 +41,7 @@
 
     /* condições */
     'c-imobilizado': { t: 'Imobilizado', x: 'Velocidade e deslocamento zero, não age. Todo dano nele é indefensável, inevitável e ganha +1 dado. No começo da rodada ele testa Físico pra se soltar.' },
+    'c-agarrado': { t: 'Agarrado', x: 'Preso pelo corpo de alguém: a peça não sai do lugar. Testa Físico pra se soltar. Vem da ação física Agarrar.', geral: true },
     'c-atordoado': { t: 'Atordoado', x: 'Zonzo: perde ações ou age mal enquanto durar.', geral: true },
     'c-caido': { t: 'Caído', x: 'No chão. Levantar gasta ação e fica mais fácil de acertar.', geral: true },
     'c-cego': { t: 'Cego', x: 'Não enxerga: erra mais e não vê os ataques vindo.', geral: true },
@@ -73,7 +74,7 @@
     'l-outras': { t: 'Outras limitações', x: 'Personalizada: um custo ou condição que o mestre aprova (ex.: perder PV). Instável: pode sair do controle e pegar aliados. Dependência: só funciona se outra coisa já aconteceu. Cada uma libera +1 efeito.' }
   };
   var GRUPOS = {
-    cond: { t: 'Condições', k: ['c-imobilizado', 'c-atordoado', 'c-caido', 'c-cego', 'c-envenenado', 'c-sangrando', 'c-queimando', 'c-amedrontado', 'c-lento', 'c-desmaiado', 'c-premorte'] },
+    cond: { t: 'Condições', k: ['c-imobilizado', 'c-agarrado', 'c-atordoado', 'c-caido', 'c-cego', 'c-envenenado', 'c-sangrando', 'c-queimando', 'c-amedrontado', 'c-lento', 'c-desmaiado', 'c-premorte'] },
     golpe: { t: 'Golpe', k: ['g-soco', 'g-fortificar', 'g-flash', 'g-limax', 'g-cura', 'g-reacao'] },
     tec: { t: 'Técnicas', k: ['t-base', 't-alcance', 't-melhoria', 't-max', 't-reversao'] },
     lim: { t: 'Limitações', k: ['l-custo', 'l-exaustao', 'l-drenagem', 'l-recarga', 'l-outras'] }

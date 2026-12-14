@@ -93,8 +93,10 @@
     ] }
   ];
 
+  /* trava: o que a condição impede de verdade no site (mover a peça, agir, reagir). dt0: acerto nele é automático; maisDado: dano nele +1 dado */
   var CONDICOES = [
-    { id: 'imobilizado', nome: 'Imobilizado' },
+    { id: 'imobilizado', nome: 'Imobilizado', trava: { mover: true, agir: true, reagir: true }, dt0: true, maisDado: true, soltar: 'fisico' },
+    { id: 'agarrado', nome: 'Agarrado', trava: { mover: true }, soltar: 'fisico' },
     { id: 'atordoado', nome: 'Atordoado' },
     { id: 'caido', nome: 'Caído' },
     { id: 'cego', nome: 'Cego' },
@@ -103,8 +105,15 @@
     { id: 'queimando', nome: 'Queimando' },
     { id: 'amedrontado', nome: 'Amedrontado' },
     { id: 'lento', nome: 'Lento' },
-    { id: 'desmaiado', nome: 'Desmaiado', auto: true },
+    { id: 'desmaiado', nome: 'Desmaiado', auto: true, trava: { mover: true, agir: true, reagir: true } },
     { id: 'premorte', nome: 'Pré-Morte', auto: true }
+  ];
+
+  /* ações físicas: acerto com Físico contra a DT do alvo; se acertar (e ele não desviar nem bloquear), acontece o efeito */
+  var FISICAS = [
+    { id: 'empurrar', nome: 'Empurrar', txt: 'Joga o alvo 1 quadrado pra trás, mais 1 a cada 5 acima da DT (até 4).' },
+    { id: 'agarrar', nome: 'Agarrar', cond: 'agarrado', txt: 'O alvo fica Agarrado: não sai do lugar até se soltar com Físico.' },
+    { id: 'derrubar', nome: 'Derrubar', cond: 'caido', condT: 1, txt: 'O alvo fica Caído por 1 turno.' }
   ];
 
   var LIMITACOES = [
@@ -138,7 +147,7 @@
 
   g.DADOS = {
     ATRIBUTOS: ATRIBUTOS, ESPECIES: ESPECIES, GRAUS: GRAUS, GRAUS_MALDICAO: GRAUS_MALDICAO,
-    PECULIARIDADES: PECULIARIDADES, MAESTRIAS: MAESTRIAS, CONDICOES: CONDICOES, LIMITACOES: LIMITACOES,
+    PECULIARIDADES: PECULIARIDADES, MAESTRIAS: MAESTRIAS, CONDICOES: CONDICOES, FISICAS: FISICAS, LIMITACOES: LIMITACOES,
     SHIKIGAMI: SHIKIGAMI, MECHA: MECHA,
     LIMITE_NATURAL: 4, TROCA: { pv: 10, pea: 10, pe: 2 }
   };

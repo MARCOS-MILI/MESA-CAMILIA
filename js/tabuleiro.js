@@ -54,6 +54,12 @@
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function uid() { return APP.estado.user ? APP.estado.user.uid : ''; }
   function podeMover(t) { return !!t && (APP.gm || t.dono === uid()); }
+  /* condição que trava o movimento (Imobilizado, Agarrado, Desmaiado): pela ficha, ou pela peça se não dá pra ler a ficha */
+  function travada(t) {
+    if (!t || t.tipo === 'obj') return false;
+    var f = t.ficha && APP.ficha(t.ficha);
+    return f ? g.REGRAS.travas(f.d).mover : t.preso === true;
+  }
   function tam(t) { return clamp(Math.round(t.tam || 1), 1, 4); }
   function assinatura(s) { s = s || ''; return s.length + ':' + s.slice(-24); }
   function erro(e) {
@@ -215,11 +221,11 @@
     var n = tam(t), lado = n * C, f = t.ficha ? APP.ficha(t.ficha) : null, c = f && APP.pode(f) ? APP.c(t.ficha) : null;
     var nome = nomeDe(t), foto = APP.img(t.foto), p = lugar(id, t, m), barra = '';
     if (c && !c.semPV) barra = '<i class="tk-pv"><i style="transform:scaleX(' + (c.pv > 0 ? clamp(c.atual.pv / c.pv, 0, 1) : 0).toFixed(3) + ')"></i></i>';
-    var cls = 'tk tk-' + (t.tipo === 'npc' || t.tipo === 'pj' ? t.tipo : 'peca') + (APP.sel === id ? ' sel' : '') + (t.oculto ? ' oculto' : '') +
+    var cls = 'tk tk-' + (t.tipo === 'npc' || t.tipo === 'pj' ? t.tipo : 'peca') + (APP.sel === id ? ' sel' : '') + (t.oculto ? ' oculto' : '') + (travada(t) ? ' presa' : '') +
       (podeMover(t) ? ' meu' : '') + (APP.arrasto && APP.arrasto.id === id ? ' arr' : '') + (c && !c.semPV && c.atual.pv <= 0 ? ' caido' : '') + (levou(id) ? ' levou' : '') + (JUNTO[id] ? ' junto' : '');
     return '<div class="' + cls + '" data-tk="' + h(id) + '" data-key="tk' + h(id) + '" style="width:' + lado + 'px;height:' + lado + 'px;' + onde(id, p) + '">' +
       '<div class="tk-f">' + (foto ? '<img src="' + foto + '" alt="" draggable="false">' : '<span>' + h(nome.trim().charAt(0).toUpperCase() || '?') + '</span>') + '</div>' +
-      barra + '<b class="tk-n">' + h(nome) + '</b></div>';
+      barra + (travada(t) ? '<i class="tk-preso" aria-label="Preso">縛</i>' : '') + '<b class="tk-n">' + h(nome) + '</b></div>';
   }
   /* objeto do mestre (corpo, sangue, item): só a arte, embaixo das peças; nome só pro mestre ou quando tocado */
   function objeto(id, t, m) {
@@ -340,7 +346,9 @@
       '<div class="tp-cab"><div class="tp-f' + (t.tipo === 'obj' ? ' obj' : '') + '">' + (foto ? '<img src="' + foto + '" alt="">' : '<span>' + h(nomeDe(t).charAt(0).toUpperCase()) + '</span>') + '</div>' +
       '<b>' + h(nomeDe(t)) + '</b>' + (t.oculto ? '<span class="tag">escondida</span>' : '') +
       '<button class="tp-x" data-a="tab-sel-x" aria-label="Fechar">×</button></div>' +
-      (st ? '<div class="tp-sts" data-f="' + h(t.ficha) + '">' + st + '</div>' : '') + agir +
+      (st ? '<div class="tp-sts" data-f="' + h(t.ficha) + '">' + st + '</div>' : '') +
+      (travada(t) ? '<p class="trava">Preso: não sai do lugar' + (APP.gm ? ' (o mestre ainda pode arrastar)' : '') + '.</p>' : '') +
+      (f && pode && APP.condHtml && APP.condHtml(t.ficha) ? '<div class="tp-cds" data-f="' + h(t.ficha) + '">' + APP.condHtml(t.ficha) + '</div>' : '') + agir +
       '<div class="tp-bts">' +
       (APP.gm && t.tipo === 'obj' ? '<input class="in mini" value="' + h(t.nome || '') + '" maxlength="40" placeholder="Nome (só você vê)" data-a-mudar="tk-nome" aria-label="Nome do objeto">' : '') +
       (pode ? '<button class="bt mini" data-a="tk-tam">Tamanho ' + tam(t) + '</button>' : '') +
@@ -371,6 +379,10 @@
     return pecas.filter(function (id) { return podeMover(P[id]); })[0] || pecas[0] || ids[0] || null;
   }
 
+  /* o mapa nunca rola: o foco num botão do painel (ou o teclado) podia empurrar a tela pro lado */
+  document.addEventListener('scroll', function (e) {
+    var t = e.target; if (t && t.classList && t.classList.contains('tab') && (t.scrollLeft || t.scrollTop)) { t.scrollLeft = 0; t.scrollTop = 0; }
+  }, true);
   document.addEventListener('pointerdown', function (e) {
     var tab = e.target.closest && e.target.closest('.tab');
     if (!tab || e.target.closest('.tab-ui') || !APP.vista) return;
@@ -386,8 +398,8 @@
       return;
     }
     if (APP.nevoaModo && APP.gm) { G = { tipo: 'nevoa', moveu: true }; pintar(e.clientX, e.clientY); return; }
-    var id = tocada(e), t = id && T()[id];
-    G = { tipo: t && podeMover(t) ? 'peca' : 'pan', id: id, toque: t ? id : null, p0: pt(e), v0: copia(APP.vista), moveu: false };
+    var id = tocada(e), t = id && T()[id], presa = t && podeMover(t) && !APP.gm && travada(t);
+    G = { tipo: t && podeMover(t) && !presa ? 'peca' : 'pan', id: id, toque: t ? id : null, p0: pt(e), v0: copia(APP.vista), moveu: false, presa: presa };
     if (G.tipo === 'peca') { G.de = casa(t, APP.mapaAtual()); vivo.id = id; vivo.x = G.de.x; vivo.y = G.de.y; }
   });
   window.addEventListener('pointermove', function (e) {
@@ -404,6 +416,7 @@
     if (G.tipo === 'nevoa') { pintar(e.clientX, e.clientY); return; }
     var dx = e.clientX - G.p0.x, dy = e.clientY - G.p0.y;
     if (!G.moveu && dx * dx + dy * dy < 49) return;
+    if (!G.moveu && G.presa) APP.toast(nomeDe(T()[G.id] || {}) + ' está preso: não sai do lugar.');
     G.moveu = true;
     if (G.tipo === 'pan') { APP.vista = { x: G.v0.x + dx, y: G.v0.y + dy, z: G.v0.z }; pedirQuadro(true); return; }
     if (!T()[G.id]) { G = null; cancelarArrasto(); return; }
@@ -767,6 +780,31 @@
         return '<button class="molde" data-a="cena-nova" data-v="' + mo.id + '" data-key="nm' + mo.id + '"><img src="' + M.url(mo.id) + '" alt=""><span>' + h(mo.nome) + '</span></button>';
       }).join('') + '</div>' +
       '<label class="bt fan arq grande">Usar uma foto<input type="file" accept="image/*" data-arquivo="cena-nova-foto" hidden></label>';
+  };
+
+  /* ---------- empurrão: o alvo anda pra longe de quem empurrou, até bater na borda ou em outra peça ---------- */
+  function mesaDims() {
+    var m = APP.estado.mapa || {};
+    if (m.molde === 'proprio') return { w: clamp(Math.round(m.w || 24), 4, 80), h: clamp(Math.round(m.h || 18), 4, 80) };
+    var mo = M.por(m.molde) || M.lista[0]; return { w: mo.w, h: mo.h };
+  }
+  APP.empurrar = function (aid, de, q) {
+    var pa = APP.pecaDe(aid), pd = de && APP.pecaDe(de); if (!pa || !podeMover(pa.t)) return 0;
+    var m = mesaDims(), t = pa.t, n = tam(t), a0 = casa(t, m), d0 = pd ? casa(pd.t, m) : { x: a0.x, y: a0.y - 1 };
+    var dx = Math.sign(a0.x - d0.x), dy = Math.sign(a0.y - d0.y); if (!dx && !dy) dy = 1;
+    var TK = APP.estado.tokens || {}, oc = Object.keys(TK).filter(function (k) { return k !== pa.tk && TK[k].tipo !== 'obj'; })
+      .map(function (k) { var c = casa(TK[k], m); return { x: c.x, y: c.y, n: tam(TK[k]) }; });
+    var x = a0.x, y = a0.y, foi = 0;
+    for (var i = 0; i < q; i++) {
+      var nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx > m.w - n || ny > m.h - n) break;
+      if (oc.some(function (o) { return nx < o.x + o.n && o.x < nx + n && ny < o.y + o.n && o.y < ny + n; })) break;
+      x = nx; y = ny; foi++;
+    }
+    if (!foi) return 0;
+    t.x = x; t.y = y; APP.render();
+    APP.banco.token(pa.tk, { x: x, y: y }).catch(erro);
+    return foi;
   };
 
   /* ---------- peça acompanha a ficha (nome e foto) ---------- */

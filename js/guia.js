@@ -11,26 +11,44 @@
       '**Usar sem login** salva só no seu aparelho e o mestre não vê nada. Serve só pra testar.',
       'Pra virar aplicativo: no Chrome, três pontinhos e "Adicionar à tela inicial". No iPhone, Compartilhar e "Adicionar à Tela de Início".'
     ]],
-    ['体', 'Sua ficha', [
-      'Em **Fichas**, toque em **+ Nova ficha**. Se o mestre te mandou o arquivo da sua ficha, toque em **Importar** e escolha o arquivo.',
+    ['体', 'Fazer a ficha do zero', [
+      'Em **Fichas**, toque em **+ Nova ficha**. Se o mestre te mandou o arquivo da sua ficha, toque em **Importar** e pule pra parte "Já tenho ficha".',
+      '**Quem é**: nome, foto, espécie, grau e peculiaridade. Cada escolha mostra embaixo o que ela dá. Na dúvida do grau, pergunte pro mestre.',
+      '**Atributos**: use o − e o +. O contador de **PA** mostra quanto falta gastar. O site já calcula PV, PEA, PE e Velocidade em **Totais**.',
+      '**Técnicas**: em **Técnica inata**, escreva o que a sua técnica faz. Depois **+ Nova técnica** pra cada habilidade: nome, efeitos, duração, limitações e **Dado de dano** (2d8, 3d6+2...). O custo de PEA sai sozinho.',
+      'Técnica que prende, envenena ou empurra: abra **No alvo, quando acerta** e escolha a condição, os turnos, o dano por turno ou quantos quadrados empurra. Se você escrever na descrição ("Aplica Imobilizado", "2d10 de veneno por turno, por 4 turnos"), o site já preenche.',
+      'Habilidade que só funciona em alvo preso: em **Só funciona em alvo**, escolha a condição. O botão só acende quando o alvo estiver assim.',
+      '**Maestria** e **Bolsa** (armas com dado de dano) por último. Os cartões **Conferir** de cada aba avisam o que está faltando ou passou do limite.',
       'Tudo salva sozinho, e o mestre vê a sua ficha ao vivo.',
       'Pra mudar nome, espécie, grau ou atributos, use o botão **Editar ficha** no topo. **Pronto** volta pro combate.',
       'As abas: **Combate** (o que se usa no jogo), **Ficha** (quem é, atributos, repertório), **Técnicas**, **Maestria**, **Extras** (shikigami e mecha) e **Bolsa** (equipamento).',
       'Todo **?** explica a regra. Na Maestria, toque no nível pra ver o que ele faz.',
       'No fim da aba Ficha, **Baixar arquivo da ficha** guarda uma cópia no celular.'
     ]],
+    ['新', 'Já tenho ficha: o que atualizar', [
+      'Abra a sua ficha. Se aparecer o cartão **Ficha pra atualizar** no topo do Combate, toque em **Atualizar ficha**: o site preenche sozinho o que leu nas suas técnicas.',
+      'Depois confira em **Técnicas**, no bloco **No alvo, quando acerta** de cada uma: condição, turnos, dano por turno e empurrão. "Lido da descrição" quer dizer que veio do seu texto.',
+      'Técnica de dano sem **Dado de dano**? Preencha, senão o ataque acerta mas não tira PV.',
+      'Arma na **Bolsa** precisa do dado de dano pra aparecer no ataque.',
+      'Ponha a **foto** na aba Ficha: ela vira a sua peça no mapa.'
+    ]],
     ['戦', 'No combate', [
       '**PV, PEA e PE**: use os botões −5, −1, +1 e +5, ou toque no número pra digitar quanto.',
       '**Usar** na técnica já tira o PEA, o PE e o PV que ela custa, e rola o dano se tiver. Se não tiver PEA, ele avisa (sempre sobra 1).',
       '**Golpe**: escolha quanto PEA usar pra fortificar e toque no Soco ou na arma. O Flash Negro fica logo embaixo.',
-      '**Condições**: toque pra marcar e desmarcar.'
+      '**Condições**: toque pra marcar e desmarcar. As que vieram de um ataque mostram quantos turnos faltam e o que te impedem de fazer.',
+      '**Imobilizado** não anda, não ataca e não reage. **Agarrado** só não anda. Tem o botão **Se soltar** (Físico contra a DT de quem prendeu).',
+      'Veneno, sangramento e outros danos por turno aparecem embaixo das condições e rolam sozinhos quando o mestre passa o turno.'
     ]],
     ['的', 'Atacar alguém', [
       'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na peça** de quem você quer atacar.',
-      'Aparece a **DT pra acertar** (a Velocidade dele) e três abas: **Ataque** (2d10 + atributo, diz se **acertou** ou **errou**), **Dano** (soco, arma, Flash Negro) e **Técnica**.',
-      'Acertou? O painel já pula pro Dano. A rolagem aparece **grande no meio do mapa** pra todo mundo, com efeito pelo tipo da habilidade.',
-      'Na ficha também dá: no cartão **Alvo**, escolha quem (só aparece quem está no mapa). **Ninguém** tira o alvo.',
-      'Se te acertarem, aparece **Desviar** (2d10 + Agilidade) ou **Bloquear** (2d10 + Físico). Precisa tirar igual ou mais que o ataque.'
+      'Aparece a **DT pra acertar** (a Velocidade dele, 0 se estiver Imobilizado) e três abas: **Atacar**, **Técnica** e **Físico**.',
+      'Um toque faz tudo: rola o acerto (2d10 + atributo) contra a DT e, se **acertou**, já rola o dano. Em **Acerto com** você escolhe o atributo do soco ou da arma.',
+      '**Técnica**: a técnica de ataque rola o acerto com Jujutsu e, se acertar, aplica o dano, a condição (Imobilizado por 4 turnos, por exemplo), o veneno por turno e o empurrão. A que precisa de alvo preso fica apagada até ele estar preso.',
+      '**Físico**: **Empurrar** (1 quadrado, mais 1 a cada 5 acima da DT), **Agarrar** (ele fica Agarrado) e **Derrubar** (Caído por 1 turno).',
+      'O alvo ainda pode **Desviar** ou **Bloquear**. Se não conseguir, ou não responder em 25 segundos, o PV sai sozinho da ficha dele e a peça mostra que está preso.',
+      'Na ficha também dá: no cartão **Alvo**, escolha quem (só aparece quem está no mapa). **Ninguém** tira o alvo. Sem alvo, os botões só rolam os dados.',
+      'Se te acertarem, aparece **Desviar** (2d10 + Agilidade), **Bloquear** (2d10 + Físico) ou **Não reagir**. Precisa tirar igual ou mais que o ataque.'
     ]],
     ['巡', 'Vez e rolagens', [
       'Durante o combate, o botão do canto de baixo, à esquerda, mostra a rodada e de quem é a vez. Na sua vez ele acende e o celular vibra.',
@@ -45,7 +63,8 @@
       'Arraste fora das peças pra andar pelo mapa. Pinça ou os botões + e − dão zoom.',
       'No computador: arraste com o mouse, a rodinha dá zoom, as teclas **+**, **−** e **0** aproximam, afastam e centralizam, as setas andam e **Esc** fecha o painel.',
       'Toque na sua peça pra trocar a foto, o tamanho ou tirar do mapa. Você só mexe nas suas.',
-      'Toque na peça de outro pra agir nele: atacar, dar dano ou usar técnica. Sai um rastro de você até ele.',
+      'Peça com o selo vermelho **縛** está presa (Imobilizado ou Agarrado): não sai do lugar até soltar.',
+      'Toque na peça de outro pra agir nele: atacar, usar técnica ou ação física. Sai um rastro de você até ele.',
       'Em combate, a iniciativa aparece no canto de cima do mapa. Toque pra ver a ordem; tocar num nome leva até a peça.',
       'Onde o mapa está **preto**, o mestre escondeu: você não vê quem está lá, nem consegue atacar.'
     ]],
@@ -64,6 +83,7 @@
     ]],
     ['帳', 'Antes da sessão', [
       'Mande o convite lá de baixo pros jogadores.',
+      'Em **Mesa**, o cartão **Conferir fichas** mostra o que cada ficha precisa pro ataque automático (lido das técnicas) e o que vale olhar na mão. **Atualizar** preenche tudo de uma vez.',
       'Ficha pronta: mande o arquivo e o próprio jogador importa em **Fichas**, **Importar**. Assim a ficha fica no nome dele e ele consegue mexer.',
       'Em **Mesa**, crie NPCs e maldições (**+ NPC**, **+ Maldição**). O NPC começa escondido dos jogadores.',
       'Na ficha do NPC: **Visível pros jogadores** mostra a ficha, e **Esconder o nome** faz ele aparecer como "Desconhecido" (o nome real fica só com você).',
@@ -73,8 +93,10 @@
     ['戦', 'Combate', [
       'Em **Mesa**, na **Iniciativa**: **Todos os jogadores** põe todo mundo, e **+ Iniciativa** no cartão de cada NPC põe ele. **Ordenar** arruma pela Velocidade.',
       '**Próximo turno** passa a vez. Também dá pra passar pelo botão da vez, em qualquer tela, até no mapa. **Encerrar** quando a luta acabar.',
+      'Ao passar o turno, as condições que vieram de ataque perdem 1 turno e somem no fim, e o dano por turno (veneno, sangramento) rola sozinho na vez de quem está com ele.',
       'Em **Fichas ao vivo** você vê e mexe no PV, PEA e PE de todo mundo.',
-      'Quando um jogador acerta um NPC seu, aparece pra você **Desviar** ou **Bloquear** (no topo, ou grande no meio se estiver no mapa).',
+      'Quando um jogador acerta um NPC seu, aparece pra você **Desviar**, **Bloquear** ou **Não reagir** (no topo, ou grande no meio se estiver no mapa). Sem resposta em 25 segundos, o NPC leva e o PV sai sozinho.',
+      'Se o jogador acertado estiver sem o site aberto, o seu aparelho aplica o golpe nele depois de uns 40 segundos.',
       'Pra atacar com um NPC, toque no alvo no **mapa**: em **Quem age** escolha o NPC. Na vez de um NPC ele já vem escolhido.',
       'No cartão Alvo, **Outra DT** serve pra uma DT combinada, por exemplo DT 12 pra técnica.',
       '**Rolagem secreta**: no botão de dado, marque a opção e só você vê o resultado.',

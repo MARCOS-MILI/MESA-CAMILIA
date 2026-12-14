@@ -49,10 +49,11 @@ function falso(R) {
     if (c === 'rolagens') {
       if (depois === undefined) return mestre();
       if (antes !== undefined) return false;
-      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx'];
+      const ks = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'];
       const txt = (k, max) => !(k in depois) || (typeof depois[k] === 'string' && depois[k].length <= max);
+      const num = (k) => !(k in depois) || typeof depois[k] === 'number';
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
-        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12);
+        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp');
     }
     if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
     if (c === 'pessoas') {
@@ -406,6 +407,7 @@ function falso(R) {
   await j.click('.tk[data-tk="' + idTkNpc + '"]'); await quadro(j);
   ok(await j.isVisible('.tp-agir') && /Desconhecido/.test(await j.textContent('.tab-sel')) && !/Sukuna/.test(await j.textContent('.tab-sel')), 'jogador toca no NPC e vê o que pode fazer nele');
   ok(!(await j.isVisible('[data-a="tk-tirar"]')), 'jogador age no NPC mas não mexe na peça dele');
+  await j.click('.tp-agir .tp-teste summary'); await quadro(j);
   await j.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
   await j.click('.tp-agir .at-bt[data-v="teste:agilidade"]'); await quadro(j);
   await j.evaluate(() => { Math.random = window.__r; });
@@ -442,6 +444,57 @@ function falso(R) {
   ok(await esperar(m, (id) => !!document.querySelector('.tk[data-tk="' + id + '"]') && !!document.querySelector('.tab-nevoa.gm'), idTkNpc), 'mestre vê através da névoa');
   await m.evaluate(() => APP.banco.mapa({ nevoa: null }));
   ok(await esperar(j, (id) => !!document.querySelector('.tk[data-tk="' + id + '"]') && !document.querySelector('.tab-nevoa'), idTkNpc), 'tirar a névoa mostra a peça de novo');
+
+  // ataque completo entre aparelhos: o NPC do mestre bate na Kaori; o aparelho dela pergunta a reação e tira o PV uma vez só
+  const pvAna0 = await j.evaluate((id) => APP.c(id).atual.pv, idAna);
+  await m.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await m.evaluate((a) => APP.atacar(a.npc, a.ana, { tipo: 'golpe', qual: 'punho' }), { npc: idNpc, ana: idAna });
+  await m.evaluate(() => { Math.random = window.__r; });
+  ok(await esperar(j, () => !!document.querySelector('.palco-c [data-a="nao-reagir"]')), 'jogadora vê o golpe chegando e pode reagir');
+  ok(!(await m.isVisible('.palco-c [data-a="nao-reagir"]')), 'o mestre não reage pela ficha da jogadora');
+  base = await db(m);
+  const rGolpe = Object.values(base).filter((r) => r && r.acao === 'ataque' && r.alvoId === idAna).pop();
+  ok(rGolpe && rGolpe.dano > 0 && /\d/.test(rGolpe.danoTxt), 'o dano já vai junto com o ataque (' + (rGolpe && rGolpe.dano) + ')');
+  await j.click('.palco-c [data-a="nao-reagir"]'); await quadro(j);
+  ok(await esperar(m, (a) => APP.c(a.id).atual.pv === a.pv, { id: idAna, pv: pvAna0 - rGolpe.dano }), 'PV da Kaori cai no aparelho do mestre também');
+  base = await db(m);
+  const marcas = Object.keys(base['fichas/' + idAna].levou || {});
+  ok(marcas.length === 1 && base['fichas/' + idAna].levou[marcas[0]].v === rGolpe.dano, 'a ficha guarda a marca do golpe');
+  await j.evaluate((id) => { const r = Object.values(APP.estado.rolagens || {}).find((x) => x && x.alvoId === id && x.acao === 'ataque' && x.dano); APP.resolver(r); }, idAna);
+  await j.waitForTimeout(600);
+  base = await db(m);
+  ok(Object.keys(base['fichas/' + idAna].levou || {}).length === 1 && await j.evaluate((a) => APP.c(a.id).atual.pv === a.pv, { id: idAna, pv: await m.evaluate((id) => APP.c(id).atual.pv, idAna) }), 'o mesmo golpe não tira PV duas vezes');
+  ok(await esperar(m, () => /levou o golpe/.test((document.querySelector('.palco-c') || {}).textContent || '')), 'mestre vê que ela levou o golpe');
+  await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' });
+  if (await j.isVisible('.palco-c')) { await j.click('.palco-c'); await j.waitForSelector('.palco-c', { state: 'detached' }); }
+
+  // Imobilizado: a jogadora não arrasta a própria peça
+  await m.evaluate((id) => APP.mexer(id, { 'd.cond.imobilizado': true }), idAna);
+  ok(await esperar(j, (id) => !!document.querySelector('.tk.presa[data-tk="' + id + '"] .tk-preso'), idTkAna), 'peça da jogadora mostra que está presa');
+  const tkPreso = await j.evaluate((id) => ({ x: APP.estado.tokens[id].x, y: APP.estado.tokens[id].y }), idTkAna);
+  const bPreso = await j.locator('.tk[data-tk="' + idTkAna + '"]').boundingBox();
+  await j.mouse.move(bPreso.x + bPreso.width / 2, bPreso.y + bPreso.height / 2); await j.mouse.down();
+  await j.mouse.move(bPreso.x + bPreso.width / 2 + 2 * 64, bPreso.y + bPreso.height / 2, { steps: 8 }); await j.mouse.up(); await j.waitForTimeout(300);
+  base = await db(m);
+  ok(base['tokens/' + idTkAna].x === tkPreso.x && base['tokens/' + idTkAna].y === tkPreso.y && /preso/.test(await j.textContent('#toast')), 'presa, a peça não sai do lugar e avisa');
+  await m.evaluate((id) => APP.mexer(id, { 'd.cond.imobilizado': null }), idAna);
+  ok(await esperar(j, (id) => !document.querySelector('.tk.presa[data-tk="' + id + '"]'), idTkAna), 'solta, a peça volta ao normal');
+
+  // a jogadora soca o NPC: quem aplica é o aparelho do mestre
+  const pvNpc0 = await m.evaluate((id) => APP.c(id).atual.pv, idNpc);
+  await j.click('.tk[data-tk="' + idTkNpc + '"]'); await quadro(j);
+  await j.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await j.click('.tp-agir [data-v="golpe:punho"]'); await quadro(j);
+  await j.evaluate(() => { Math.random = window.__r; });
+  ok(await esperar(m, () => !!document.querySelector('.palco-c [data-a="nao-reagir"]')), 'o mestre pode reagir pelo NPC');
+  await m.click('.palco-c [data-a="nao-reagir"]'); await quadro(m);
+  base = await db(m);
+  const rSoco = Object.values(base).filter((r) => r && r.acao === 'ataque' && r.alvoId === idNpc && r.dano).pop();
+  ok(rSoco && await esperar(m, (a) => APP.c(a.id).atual.pv === a.pv, { id: idNpc, pv: pvNpc0 - rSoco.dano }), 'PV do NPC cai sozinho (' + (rSoco && rSoco.dano) + ')');
+  ok(await esperar(j, () => /levou o golpe/.test((document.querySelector('.palco-c') || {}).textContent || '')), 'jogadora vê que o NPC levou o golpe');
+  await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' });
+  await j.click('.palco-c'); await j.waitForSelector('.palco-c', { state: 'detached' });
+  await j.click('[data-a="tab-sel-x"]');
 
   // mapas salvos: só o mestre lê; ele prepara a escola com um corpo e põe na mesa
   const negCena = await j.evaluate(async () => Promise.all(['cena', 'peca', 'fundo'].map((k) => firebase.firestore().collection('mestre').where('k', '==', k).get().then(() => 'leu', (e) => e.code))));

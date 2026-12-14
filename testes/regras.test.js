@@ -209,5 +209,44 @@ t('arma pesada com Físico menor que 5 tira 2 de velocidade', function () {
   assert.strictEqual(c.vel, 9);
 });
 
+t('técnica: lê do texto a condição, o dano por turno da inata, quem ela precisa e o empurrão', function () {
+  var d = ficha(function (x) {
+    x.inata = { texto: 'Correntes de sangue.\nSangue Predador: o veneno causa 2d10 de veneno por turno, por 4 turnos, enquanto preso.' };
+    x.tecnicas = {
+      a: { id: 'a', nome: 'Prisão', texto: 'Aplica Imobilizado. As correntes prendem e o Sangue Predador entra.', duracao: 4 },
+      b: { id: 'b', nome: 'Espinhos', texto: 'Limitação: Dependência (alvo Imobilizado pela Prisão).', dado: '3d8' },
+      c: { id: 'c', nome: 'Onda', texto: 'Empurra o alvo 6 metros pra trás.', dado: '2d6' }
+    };
+  });
+  var a = R.detectar(d.tecnicas.a, d);
+  assert.deepStrictEqual([a.cond, a.contDado, a.contT, a.contNome], ['imobilizado', '2d10', 4, 'Veneno']);
+  assert.strictEqual(R.detectar(d.tecnicas.b, d).precisa, 'imobilizado');
+  assert.strictEqual(R.detectar(d.tecnicas.c, d).empurra, 3);
+  var ta = R.tecAlvo(d.tecnicas.a, d);
+  assert.deepStrictEqual([ta.ataque, ta.cond, ta.cont && ta.cont.dado, ta.atk], [true, 'imobilizado', '2d10', 'jujutsu']);
+  d.tecnicas.a.cond = ''; d.tecnicas.a.contDado = '';
+  var vazio = R.tecAlvo(d.tecnicas.a, d);
+  assert.deepStrictEqual([vazio.cond, vazio.cont, vazio.ataque], ['', null, false]);
+});
+
+t('condição trava: Imobilizado não anda nem age; Agarrado só não anda', function () {
+  assert.deepStrictEqual(R.travas(ficha()), { mover: false, agir: false, reagir: false, por: [] });
+  var im = R.travas(ficha(function (x) { x.cond = { imobilizado: true }; }));
+  assert.deepStrictEqual([im.mover, im.agir, im.reagir, im.por], [true, true, true, ['imobilizado']]);
+  var ag = R.travas(ficha(function (x) { x.cond = { agarrado: true }; }));
+  assert.deepStrictEqual([ag.mover, ag.agir, ag.reagir], [true, false, false]);
+});
+
+t('conferir ficha: preenche o que o texto diz e não mexe no que já foi escolhido', function () {
+  var d = ficha(function (x) {
+    x.nome = 'Teste';
+    x.tecnicas = { a: { id: 'a', nome: 'Prisão', texto: 'Aplica Imobilizado.' }, b: { id: 'b', nome: 'Laço', texto: 'Aplica Imobilizado.', cond: '' } };
+  });
+  var r = R.conferir(d);
+  assert.deepStrictEqual(r.auto.map(function (x) { return x.k + '=' + x.v; }), ['tecnicas.a.cond=imobilizado']);
+  assert.deepStrictEqual(r.avisos, []);
+  assert.ok(R.conferir(ficha()).avisos.some(function (x) { return /sem nome/.test(x); }));
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

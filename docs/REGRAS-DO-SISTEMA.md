@@ -81,3 +81,14 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 14. Flash Negro: o "PEA" da conta é o PEA usado para fortificar o golpe.
 15. Liberação Máxima dobra o custo em PEA e PE e o total do dano.
 16. Os números base de Corpo Amaldiçoado e Maldição não vieram na passagem: a ficha usa zero e avisa para conferir no livro e usar os Ajustes.
+
+## Suposições do ataque automático (14/12/2026)
+
+17. Técnica de ataque acerta com Jujutsu (dá pra trocar na técnica, em "Acerto com"). Soco e arma acertam com Físico, ou o atributo escolhido em "Acerto com".
+18. Bloquear com sucesso anula o golpe inteiro, igual a Desviar (dano, condição e empurrão). Se o mestre quiser que o bloqueio só reduza, é preciso combinar a conta.
+19. Alvo Imobilizado: DT 0 e +1 dado no dano do golpe. Não anda, não age e não reage enquanto durar. Agarrado só não anda.
+20. Se soltar: Físico contra o total do ataque que prendeu.
+21. Empurrar: 1 quadrado, mais 1 a cada 5 acima da DT, até 4. Técnica que fala em metros empurra metade disso em quadrados (2 m por quadrado). Para na borda ou em outra peça.
+22. Agarrar dá Agarrado até se soltar. Derrubar dá Caído por 1 turno.
+23. Condição que vem de técnica dura os turnos dela (ou a duração da técnica). O dano por turno rola no começo do turno de quem está com ele, a partir da rodada seguinte ao golpe.
+24. O alvo tem 25 segundos pra reagir; sem resposta, leva.

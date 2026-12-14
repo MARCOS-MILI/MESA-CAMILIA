@@ -226,7 +226,7 @@
       return '<li class="rol' + (r.critico ? ' crit' : '') + (r.secreta ? ' secreta' : '') + (r.acao === 'ataque' || r.acao === 'reacao' ? (r.ok ? ' deu' : ' naodeu') : '') + '" data-key="' + h(r.id || r.em) + '">' +
         APP.rolTot(r) +
         '<div class="rol-txt"><b>' + h(r.quem) + '</b> <span>' + h(r.titulo) + '</span>' + (r.secreta ? ' <i>secreta</i>' : '') +
-        APP.rolAlvo(r) + '<small>' + h(r.texto) + '</small>' + (r.efeito ? '<small class="rol-ef">' + h(r.efeito) + '</small>' : '') + '</div><time>' + hora + '</time></li>';
+        APP.rolAlvo(r) + (APP.golpeResumo && APP.golpeResumo(r) ? '<small class="rol-g">' + h(APP.golpeResumo(r)) + '</small>' : '') + '<small>' + h(r.texto) + (r.danoTxt ? ' · Dano: ' + h(r.danoTxt) : '') + '</small>' + (r.efeito ? '<small class="rol-ef">' + h(r.efeito) + '</small>' : '') + '</div><time>' + hora + '</time></li>';
     }).join('') + '</ol>';
   };
 
@@ -246,7 +246,8 @@
         (F.flash ? '<p class="res-flash"><span class="k">黒閃</span> Flash Negro</p>' : r.critico ? '<p class="res-flash">Crítico</p>' : F.falha ? '<p class="res-flash falha">Falha crítica</p>' : '') +
         '<p class="res-tot" data-key="t' + h(r.em) + '">' + (r.acao === 'uso' ? '<span class="k">術</span>' : h(r.total)) + '</p>' +
         (r.alvo ? '<p class="res-alvo' + (r.dt !== undefined ? (r.ok ? ' deu' : ' naodeu') : '') + '">' + APP.rolAlvo(r) + '</p>' : '') +
-        '<p class="res-txt">' + h(r.texto) + '</p>' +
+        (APP.golpeResumo && APP.golpeResumo(r) ? '<p class="res-g">' + h(APP.golpeResumo(r)) + '</p>' : '') +
+        '<p class="res-txt">' + h(r.texto) + (r.danoTxt ? '<br>Dano: ' + h(r.danoTxt) : '') + '</p>' +
         (r.efeito ? '<p class="res-ef">' + h(r.efeito) + '</p>' : '') +
         (F.extra ? '<p class="res-extra">' + h(F.extra) + '</p>' : '') +
         (APP.reacaoHtml ? APP.reacaoHtml(r) : '') +
@@ -316,6 +317,11 @@
     if (opt.acao) r.acao = String(opt.acao).slice(0, 12);
     if (opt.efeito) r.efeito = String(opt.efeito).slice(0, 300);
     if (opt.fx) r.fx = String(opt.fx).slice(0, 12);
+    /* ataque completo: o que acontece no alvo se ele não se livrar (ataque.js aplica) */
+    if (opt.danoTxt) { r.dano = Math.max(0, Math.round(Number(opt.dano) || 0)); r.danoTxt = String(opt.danoTxt).slice(0, 120); }
+    if (opt.cond) { r.cond = String(opt.cond).slice(0, 20); r.condT = Math.max(0, Math.min(20, Math.round(Number(opt.condT) || 0))); }
+    if (opt.cont) r.cont = String(opt.cont).slice(0, 40);
+    if (opt.emp) r.emp = Math.max(0, Math.min(10, Math.round(Number(opt.emp) || 0)));
     if (opt.alvo && opt.alvo.nome) {
       r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
       /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
@@ -326,7 +332,10 @@
     else if (APP.banco) mandar(r);
     E.ultima = r;
     /* no mapa a rolagem aparece grande no meio (combate.js), sem abrir a folha */
-    if (APP.palco && APP.palco(Object.assign({ secreta: secreta }, r), { falha: !!res.falha, flash: !!opt.flash, extra: opt.extra || '' })) return r;
+    /* ataque que acertou: quem manda no alvo reage ou leva (ataque.js) */
+    var resolver = function () { if (r.acao === 'ataque' && APP.resolver) APP.resolver(Object.assign({ secreta: secreta }, r), true); };
+    if (APP.palco && APP.palco(Object.assign({ secreta: secreta }, r), { falha: !!res.falha, flash: !!opt.flash, extra: opt.extra || '' })) { resolver(); return r; }
+    resolver();
     if (opt.quieto) { APP.render(); return r; }
     APP.estado.folha = { tipo: 'rolagem', r: Object.assign({ secreta: secreta }, r), flash: !!opt.flash, critico: r.critico, falha: !!res.falha, extra: opt.extra || '', de: opt.de };
     APP.efeito(r.critico ? 'flash' : 'rolar');
@@ -340,8 +349,9 @@
       if (!(e && e.code === 'permission-denied' && Object.keys(r).length > BASE.length)) throw e;
       var v = {}; BASE.forEach(function (k) { v[k] = r[k]; });
       var a = r.alvo ? (r.acao === 'ataque' || r.acao === 'reacao' ? ' · contra ' + r.alvo : ' · em ' + r.alvo) + (r.dt !== undefined ? ', DT ' + r.dt + ': ' + (r.ok ? 'deu' : 'não deu') : '') : '';
-      v.texto = (v.texto + a).slice(0, 300);
-      if (APP.gm && !avisouRegras) { avisouRegras = true; APP.toast('Cole as regras novas no console do Firebase: a rolagem foi sem alvo e efeito.'); }
+      var gl = APP.golpeResumo ? APP.golpeResumo(r) : '';
+      v.texto = (v.texto + a + (gl ? ' · ' + gl : '')).slice(0, 300);
+      if (APP.gm && !avisouRegras) { avisouRegras = true; APP.toast('Cole as regras novas no console do Firebase: a rolagem foi sem alvo e sem dano, e o dano não entra sozinho nos outros aparelhos.'); }
       return APP.banco.rolar(v);
     }).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); });
   }

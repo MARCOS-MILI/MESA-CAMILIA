@@ -17,10 +17,11 @@ const FICHA = {
   camellia: 1, tipo: 'pj',
   d: {
     nome: 'Teste Mestiço', especie: 'mestico', grau: 0, ear: true, especAv: true,
+    inata: { nome: 'Correntes', texto: 'Correntes de sangue.\nSangue Predador: quem encosta leva 2d10 de veneno por turno, por 4 turnos, começando 1 rodada depois.' },
     attr: { jujutsu: 4, fisico: 2, agilidade: 2, intelecto: 1, carisma: 1 },
     tecnicas: [
-      { nome: 'Prisão', nEfeitos: 3, alcance: 1, duracao: 1, lim: { custo: 1, outras: 2 }, pvCusto: '1d6', texto: 'Correntes prendem o alvo.' },
-      { nome: 'Espinhos', nEfeitos: 2, lim: { outras: 1 }, dado: '2d6' },
+      { nome: 'Prisão', nEfeitos: 3, alcance: 1, duracao: 1, lim: { custo: 1, outras: 2 }, pvCusto: '1d6', texto: 'Aplica Imobilizado. Correntes prendem o alvo e o Sangue Predador entra em ação.' },
+      { nome: 'Espinhos', nEfeitos: 2, lim: { outras: 1 }, dado: '2d6', texto: 'Limitação: Dependência (alvo Imobilizado pela Prisão).' },
       { nome: 'Esmagamento', nEfeitos: 2, lim: { outras: 1 }, dado: '2d10' },
       { nome: 'Sangria', nEfeitos: 1, lim: { outras: 1 }, peaFixo: 0, trocaPV: 3, trocaMax: 20 }
     ]
@@ -58,7 +59,8 @@ async function rodar(largura) {
 
   // como usar
   await clicar(p, '.inicio .guia-l'); await p.waitForSelector('.guia');
-  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 7, 'como usar abre na parte do jogador');
+  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 8, 'como usar abre na parte do jogador');
+  ok(/Fazer a ficha do zero/.test(await txt('.guia')) && /Já tenho ficha/.test(await txt('.guia')) && /Atualizar ficha/.test(await txt('.guia')), 'guia explica fazer a ficha e atualizar a antiga');
   await larguraOk('como usar (jogador)');
   await clicar(p, '.guia-seg a[href$="/mestre"]');
   ok(/Quem é mestre/.test(await txt('#tela')) && (await p.inputValue('#convite')).includes(srv.url), 'parte do mestre tem o convite com o endereço do site');
@@ -100,7 +102,7 @@ async function rodar(largura) {
   const pvP = await num('pv');
   const usoP = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).find((r) => r.titulo === 'Prisão'));
   ok(pvP >= 17 && pvP <= 22 && usoP && usoP.acao === 'uso' && /Perdeu \d PV/.test(usoP.texto) && /-14 PEA/.test(await txt('#toast')), 'Prisão tira 1d6 PV sozinha e vai pra mesa (' + pvP + ')');
-  ok(usoP && usoP.efeito === 'Correntes prendem o alvo.', 'o uso da técnica leva o efeito pra mesa ver');
+  ok(usoP && /^Aplica Imobilizado\. Correntes prendem/.test(usoP.efeito), 'o uso da técnica leva o efeito pra mesa ver');
   ok(/perde 1d6 PV/.test(await txt('.usar')) && /3 PV = 1 PEA/.test(await txt('.usar')), 'lista de técnicas mostra o custo em PV e a troca');
   await clicar(p, '.usar li:nth-child(3) [data-a="usar"]');
   await p.waitForSelector('.folha.aberta .res-tot');
@@ -276,7 +278,7 @@ async function rodar(largura) {
   await clicar(p, '.alvo-c[data-v="' + ids.npc + '"]');
   const velNpc = await p.evaluate((i) => APP.c(i).vel, ids.npc);
   ok(Number((await txt('.dt-l b')).trim()) === velNpc && /velocidade/.test(await txt('.dt-l small')), 'alvo mostra a DT = velocidade dele (' + velNpc + ')');
-  ok(/Atacar/.test(await txt('.cartao:has(.at-bts) .tit')), 'com alvo, os testes viram ataque');
+  ok(/Testes contra/.test(await txt('.cartao:has(.at-bts) .tit')), 'com alvo, os testes viram ataque');
   await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.5; });
   await clicar(p, '.at-bt[data-v="fisico"]');
   const fis = await p.evaluate((i) => APP.c(i).attr.fisico, ids.pj);
@@ -358,15 +360,24 @@ async function rodar(largura) {
   await p.waitForTimeout(150); await quadro(p);
   ok(await p.evaluate(() => Object.values(APP.estado.tokens).some((t) => t.tipo === 'peca' && t.nome === 'Carro')) && await p.locator('.tk').count() === 2, 'peça avulsa entra no mapa');
 
-  // agir pelo mapa: tocar no NPC, atacar, rolar dano e usar técnica, com a rolagem grande no meio
+  // agir pelo mapa: tocar no NPC e atacar; acertou, o dano, a condição e o veneno entram sozinhos na ficha dele
   await clicar(p, '[data-a="tab-pecas"]');
   await clicar(p, '.pc >> nth=0');
   await p.waitForSelector('.tk-npc');
   ok(await p.evaluate(() => { const t = Object.values(APP.estado.tokens).find((x) => x.tipo === 'npc'); return t && t.dt === APP.c(t.ficha).vel && t.preso === false; }), 'peça do NPC leva a DT pra acertar');
+  const tkNpc = await p.evaluate(() => Object.keys(APP.estado.tokens).find((k) => APP.estado.tokens[k].tipo === 'npc'));
+  await p.evaluate(([a, b, pj]) => Promise.all([APP.banco.token(a, { x: 4, y: 4 }), APP.banco.token(b, { x: 6, y: 4 }), APP.set(pj, 'dano', { pv: 0, pea: 0, pe: 0 })]), [tk, tkNpc, ids.pj]);
+  await p.evaluate((b) => { const s = document.querySelector('.tab').getBoundingClientRect(); APP.vista = { x: s.width / 2 - 6 * 64, y: 160 - 4 * 64, z: 1 }; APP.render(); }, tkNpc);
+  await quadro(p); await p.waitForTimeout(300);
+  const npcDb = async () => (await p.evaluate(() => JSON.parse(localStorage.getItem('cam:db')))).fichas[ids.npc];
+  const pvNpc = () => p.evaluate((i) => APP.c(i).atual.pv, ids.npc);
+  const pv0 = await pvNpc();
   await clicar(p, '.tk-npc');
   ok(await p.isVisible('.tab-sel .tp-agir') && /DT pra acertar/.test(await txt('.tp-dt')), 'tocar no NPC mostra o que dá pra fazer nele');
+  ok(await p.locator('.tp-abas .seg-b').count() === 3 && /Atacar/.test(await txt('.tp-abas')) && /Físico/.test(await txt('.tp-abas')), 'abas Atacar, Técnica e Físico');
   await larguraOk('Mapa com agir');
   await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await clicar(p, '.tp-teste summary');
   await clicar(p, '.tp-agir .at-bt[data-v="teste:fisico"]');
   await p.waitForSelector('.palco-c');
   ok(/Ataque com Físico/.test(await txt('.palco-c')) && /Acertou/.test(await txt('.pl-res')) && !(await p.isVisible('.folha-corpo')), 'ataque pelo mapa aparece grande no meio, sem abrir a folha');
@@ -374,19 +385,71 @@ async function rodar(largura) {
   await larguraOk('Palco no mapa');
   const atM = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).sort((a, b) => b.em - a.em)[0]);
   ok(atM.acao === 'ataque' && atM.alvoId === ids.npc && atM.ok === true, 'ataque pelo mapa vai pra mesa com o alvo');
-  ok(await p.isVisible('.tp-abas .seg-b.on[data-v="dano"]'), 'acertou: o painel já pula pro dano');
+  ok(await p.isVisible('.palco-c .reage [data-a="reagir"]'), 'o NPC (do mestre) pode reagir no meio da tela');
+  await clicar(p, '.palco-c [data-a="nao-reagir"]');
   await clicar(p, '.tp-agir [data-v="golpe:punho"]');
   await p.waitForFunction(() => /Soco/.test((document.querySelector('.palco-c:not(.sai)') || {}).textContent || ''));
-  ok(await p.isVisible('.palco-c.t-impacto'), 'soco tem efeito de impacto');
+  const soco = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).sort((a, b) => b.em - a.em)[0]);
+  const socoMax = await p.evaluate((i) => { const c = APP.c(i), q = Number(c.desarmado.split('d')[0]); return q * 4 * (APP.ficha(i).d.combate.limax ? 2 : 1); }, ids.pj);
+  ok(await p.isVisible('.palco-c.t-impacto') && new RegExp(socoMax + ' de dano').test(await txt('.pl-dano')), 'soco rola acerto e dano juntos, com efeito de impacto (' + await txt('.pl-dano') + ')');
+  ok(soco.acao === 'ataque' && soco.ok && soco.dano === socoMax && /d4/.test(soco.danoTxt), 'o golpe vai pra mesa com o dano (' + soco.dano + ', ' + soco.danoTxt + ')');
+  ok(/Se não der/.test(await txt('.palco-c .reage')), 'a reação mostra o que ele leva se não der');
+  await clicar(p, '.palco-c [data-a="nao-reagir"]'); await p.waitForTimeout(500);
+  ok(await pvNpc() === Math.max(0, pv0 - socoMax) && Object.keys((await npcDb()).levou || {}).length === 1, 'não reagiu: o dano sai sozinho do PV do NPC (' + pv0 + ' para ' + (await pvNpc()) + ')');
   await clicar(p, '.tp-abas [data-v="tec"]');
+  ok(await p.isVisible('.tp-agir .bt[disabled]:has-text("Espinhos")') && /só em alvo Imobilizado/.test(await txt('.tp-agir')), 'técnica que depende do alvo preso fica travada');
   await clicar(p, '.tp-agir .bt:has-text("Prisão")');
   await p.waitForFunction(() => /Prisão/.test((document.querySelector('.palco-c:not(.sai)') || {}).textContent || ''));
   ok(await p.isVisible('.palco-c.t-corrente') && /Correntes prendem/.test(await txt('.pl-ef')), 'Prisão aparece com efeito de correntes e o texto dela');
+  ok(/Imobilizado 4 turnos/.test(await txt('.pl-dano')) && /Veneno 2d10 por 4 turnos/.test(await txt('.pl-dano')), 'Prisão mostra Imobilizado e o veneno do Sangue Predador');
+  await clicar(p, '.palco-c [data-a="nao-reagir"]'); await p.waitForTimeout(500);
+  let nd = await npcDb();
+  ok(nd.d.cond.imobilizado === true && nd.d.condT.imobilizado.t === 4 && /Prisão/.test(nd.d.condT.imobilizado.por), 'o NPC fica Imobilizado por 4 turnos, marcado de onde veio');
+  ok(Object.values(nd.d.efeitos || {}).some((e) => e.nome === 'Veneno' && e.dado === '2d10' && e.t === 4), 'o veneno entra na ficha dele');
+  await p.waitForFunction(() => Object.values(APP.estado.tokens).find((x) => x.tipo === 'npc').preso === true, null, { timeout: 3000 }).catch(() => { });
+  ok(await p.evaluate(() => Object.values(APP.estado.tokens).find((x) => x.tipo === 'npc').preso === true) && await p.locator('.tk-npc.presa .tk-preso').count() === 1, 'a peça mostra que está presa');
+  const pvP0 = await pvNpc();
+  await clicar(p, '.tp-agir .bt:has-text("Espinhos")'); await p.waitForTimeout(500);
+  ok(!(await p.isVisible('.palco-c .reage [data-a="reagir"]')) && await pvNpc() === Math.max(0, pvP0 - 12), 'preso: não reage e o dano entra na hora (' + pvP0 + ' para ' + Math.max(0, pvP0 - 12) + ')');
+  ok(/Imobilizado: não se move/.test(await p.evaluate((i) => { const f = APP.ficha(i); return 'Imobilizado: ' + (REGRAS.travas(f.d).mover ? 'não se move' : ''); }, ids.npc)), 'Imobilizado trava o movimento');
+  ok(await p.evaluate((i) => APP.atacar(i.npc, i.pj, { tipo: 'golpe', qual: 'punho' }) === null, ids) && /não pode agir/.test(await txt('#toast')), 'Imobilizado não ataca');
+  await clicar(p, '.tp-abas [data-v="fisico"]');
+  ok(await p.locator('.tp-agir [data-v^="fisica:"]').count() === 3, 'ações físicas: empurrar, agarrar e derrubar');
+  await clicar(p, '.tp-agir [data-v="fisica:empurrar"]'); await p.waitForTimeout(500);
+  ok(await p.evaluate((b) => APP.estado.tokens[b].x > 6 && APP.estado.tokens[b].y === 4, tkNpc), 'empurrar joga a peça pra longe de quem empurrou');
+  // turnos: no Próximo turno o veneno rola e a condição perde um turno
+  const pvV = await pvNpc();
+  await p.evaluate((npc) => { for (let i = 0; i < 6; i++) { const c = APP.estado.combate; if (c.rodada >= 3 && c.ordem[c.turno].id === npc) break; APP.acoes['ini-prox'](); } }, ids.npc);
+  await p.waitForTimeout(600);
+  nd = await npcDb();
+  const ven = Object.values(nd.d.efeitos || {})[0];
+  ok(ven && ven.t === 3 && await pvNpc() === Math.max(0, pvV - 20), 'Próximo turno: o veneno rola sozinho (2d10) e conta um turno');
+  ok(nd.d.condT.imobilizado.t < 4, 'Próximo turno: o Imobilizado perde turno');
+  ok(await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).some((r) => /Sofreu Veneno/.test(r.titulo))), 'o veneno aparece nas rolagens');
   ok(await p.evaluate(() => APP.fxDe({ titulo: 'Espinhos' }) === 'espinho' && APP.fxDe({ titulo: 'Sangria' }) === 'sangue' && APP.fxDe({ titulo: 'Esmagamento', acao: 'dano' }) === 'impacto' && APP.fxDe({ titulo: 'X', fx: 'gelo' }) === 'gelo'), 'tema do efeito sai do nome da habilidade');
   await p.evaluate(() => { Math.random = window.__r; });
   await clicar(p, '.palco-c');
   await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { });
   ok(!(await p.isVisible('.palco-c')), 'tocar no aviso grande fecha');
+  // a ficha do NPC mostra o que está travado e por quê
+  await p.goto(srv.url + '#/f/' + ids.npc + '/combate'); await p.waitForSelector('.cds');
+  ok(/Imobilizado/.test(await txt('.ficha .trava')) && /não ataca nem usa técnica/.test(await txt('.ficha .trava')) && /por Prisão/.test(await txt('.ficha .cds')) && /Veneno/.test(await txt('.ficha .cds')), 'a ficha dele mostra a condição, de onde veio e o veneno');
+  await larguraOk('Condições com turnos');
+  await p.evaluate((i) => APP.mexer(i, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.efeitos': null, 'd.dano.pv': 0 }), ids.npc);
+  // fichas antigas: o site lê a descrição das técnicas e atualiza com um toque
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha[data-f="' + ids.pj + '"] .cartao.atualizar', { timeout: 3000 }).catch(() => { });
+  ok(await p.isVisible('.cartao.atualizar') && /Prisão: aplica Imobilizado/.test(await txt('.cartao.atualizar')), 'ficha antiga mostra o que dá pra atualizar (' + (await p.isVisible('.cartao.atualizar') ? await txt('.cartao.atualizar') : 'sem cartão') + ')');
+  await p.goto(srv.url + '#/f/' + ids.pj + '/tecnicas'); await p.waitForSelector('.tec');
+  ok(await p.locator('.no-alvo').count() >= 4 && /Lido da descrição/.test(await txt('.tec:has-text("Prisão") .no-alvo')), 'cada técnica tem o bloco No alvo, com o que foi lido da descrição (' + await p.locator('.no-alvo').count() + ': ' + await txt('.tec:has-text("Prisão") .no-alvo') + ')');
+  await p.goto(srv.url + '#/mesa'); await p.waitForSelector('.cartao.conferir');
+  ok(/Prisão: aplica Imobilizado/.test(await txt('.cartao.conferir')) && /Veneno 2d10 por turno, 4 turnos/.test(await txt('.cartao.conferir')) && /Espinhos: só funciona em alvo Imobilizado/.test(await txt('.cartao.conferir')), 'Mesa: conferir fichas mostra o que atualizar em cada uma');
+  await larguraOk('Conferir fichas');
+  await clicar(p, '[data-a="fichas-atualizar"]'); await p.waitForTimeout(700);
+  const tecs = Object.values((await p.evaluate(() => JSON.parse(localStorage.getItem('cam:db')))).fichas[ids.pj].d.tecnicas);
+  const tP = tecs.find((t) => t.nome === 'Prisão'), tE = tecs.find((t) => t.nome === 'Espinhos');
+  ok(tP.cond === 'imobilizado' && tP.contDado === '2d10' && tP.contT === 4 && tP.contNome === 'Veneno' && tE.precisa === 'imobilizado', 'Atualizar grava nas técnicas o que foi lido');
+  ok(/em dia/.test(await txt('.cartao.conferir')), 'depois de atualizar, tudo em dia');
+  await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await clicar(p, '[data-a="tab-sel-x"]');
   await clicar(p, '[data-a="tab-moldes"]');
   ok(await p.locator('.molde').count() === 9, 'nove moldes de mapa');
@@ -420,7 +483,7 @@ async function rodar(largura) {
 
   // iniciativa no canto do mapa
   await p.evaluate((i) => APP.banco.combate({ rodada: 2, turno: 0, ordem: [{ id: i.npc, nome: 'Maldição', vel: 13 }, { id: i.pj, nome: 'Eu', vel: 9 }] }), ids);
-  await p.waitForSelector('.tab-ini');
+  await p.waitForFunction(() => /Rodada 2/i.test((document.querySelector('.tab-ini') || {}).textContent || ''), null, { timeout: 3000 }).catch(() => { });
   ok(/Rodada 2/i.test(await txt('.tab-ini')), 'iniciativa aparece no canto do mapa');
   await clicar(p, '[data-a="ini-mapa"]');
   ok(await p.locator('.tab-ini-l [data-a="ini-ir"]').count() === 2, 'tocar abre a ordem no próprio mapa');

@@ -70,6 +70,7 @@
     html += iniciativa(true);
     html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
       '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');
+    if (APP.conferirHtml) html += APP.conferirHtml();
     html += U.cartao('賽', 'Rolagens', APP.feed(E.rolagens, 40) + (E.rolagens.length ? '<button class="bt fan mini" data-a="limpar-rolagens">Limpar rolagens</button>' : ''), 'rol-c');
     if (APP.banco.tipo !== 'local') html += quemMestre();
     html += U.cartao('記', 'Anotações do mestre', '<textarea class="in notas-m" rows="6" data-mestre="texto" placeholder="só você vê">' + h(APP.mestre.texto) + '</textarea>');
@@ -131,8 +132,9 @@
   A['ini-um'] = function (x, y, el) { entrar([APP.fichaDe(el)]); };
   A['ini-todos'] = function () { entrar(Object.keys(APP.estado.fichas).filter(function (id) { return APP.estado.fichas[id].tipo === 'pj'; })); };
   A['ini-prox'] = function () {
-    var p = R.proximo(combate());
+    var antes = combate(), p = R.proximo(antes);
     gravarCombate(p);
+    if (APP.tique) APP.tique(p, antes);
     var o = p.ordem[p.turno];
     if (o) APP.toast('Vez de ' + nomeIni(o) + (p.turno === 0 ? ' (rodada ' + p.rodada + ')' : '') + '.');
   };

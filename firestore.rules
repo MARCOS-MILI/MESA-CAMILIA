@@ -49,12 +49,14 @@ service cloud.firestore {
       allow delete: if mestre() || (logado() && resource.data.dono == request.auth.uid);
     }
 
-    // rolagens: todos veem. acao (teste, ataque, reacao, dano, uso), alvo e DT, o efeito da técnica e o tema do efeito no mapa (fx)
+    // rolagens: todos veem. acao (teste, ataque, reacao, dano, uso), alvo e DT, o efeito da técnica e o tema do efeito no mapa (fx).
+    // No ataque completo: dano (e o texto dos dados), condição e turnos, dano por turno (cont) e empurrão (emp), que a ficha do alvo recebe.
     match /rolagens/{id} {
       allow read: if logado();
       allow create: if logado()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx'])
+        && request.resource.data.keys().hasOnly(['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx',
+             'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'])
         && request.resource.data.texto is string
         && request.resource.data.texto.size() <= 300
         && request.resource.data.get('efeito', '') is string
@@ -62,7 +64,16 @@ service cloud.firestore {
         && request.resource.data.get('alvo', '') is string
         && request.resource.data.get('alvo', '').size() <= 40
         && request.resource.data.get('fx', '') is string
-        && request.resource.data.get('fx', '').size() <= 12;
+        && request.resource.data.get('fx', '').size() <= 12
+        && request.resource.data.get('dano', 0) is number
+        && request.resource.data.get('danoTxt', '') is string
+        && request.resource.data.get('danoTxt', '').size() <= 120
+        && request.resource.data.get('cond', '') is string
+        && request.resource.data.get('cond', '').size() <= 20
+        && request.resource.data.get('condT', 0) is number
+        && request.resource.data.get('cont', '') is string
+        && request.resource.data.get('cont', '').size() <= 40
+        && request.resource.data.get('emp', 0) is number;
       allow delete: if mestre();
     }
 
