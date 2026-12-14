@@ -27,6 +27,9 @@
   function tokDe(aid) { return !APP.ficha(aid) && String(aid).indexOf('tk:') === 0 && APP.pecaDe ? APP.pecaDe(aid) : null; }
   function escreve(aid) { var f = APP.ficha(aid), p = !f && tokDe(aid); return f ? APP.pode(f) : !!p && (APP.gm || p.t.dono === eu()); }
   APP.temCond = temCond;
+  /* o alvo está com condição que dá +1 dado no dano (Imobilizado, Paralisado)? E dado extra em quem acerta (Congelado: +1d10)? */
+  function maisDadoEm(aid) { var c = D.CONDICOES.filter(function (x) { return x.maisDado && temCond(aid, x.id); })[0]; return c ? c.nome : ''; }
+  function maisDanoEm(aid) { var c = D.CONDICOES.filter(function (x) { return x.maisDano && temCond(aid, x.id); })[0]; return c ? { dado: c.maisDano, nome: c.nome } : null; }
 
   /* quem aplica o golpe nesta ficha: o dono da ficha (jogador) ou, no NPC, o mestre que criou */
   function autoridade(aid) {
@@ -114,24 +117,28 @@
     var tv = R.travas(f.d);
     if (tv.agir) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não pode agir agora.'); return null; }
     var t0 = s.tipo === 'tec' && f.d.tecnicas && f.d.tecnicas[s.id], info0 = t0 ? R.tecAlvo(t0, f.d) : null;
-    var areaEu = !!(info0 && info0.area && info0.centro === 'eu');
+    var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos));
     if (!aid && !areaEu) return null;
     /* alcance: longe não dá (área em volta de quem usa não precisa de alvo) */
     var lg = aid && !areaEu && APP.longe ? APP.longe(ator, aid, s) : '';
     if (lg) { APP.toast(nomeF(aid) + ' está ' + lg.replace(/^longe: /, 'a ') + '.'); return null; }
     /* área: todo mundo dentro dela (menos quem usa), cada um contra a própria DT; um acerto e um dano pra todos */
     var area = null;
-    if (info0 && info0.area && info0.ataque) {
+    /* uma ordem pra todas as correntes: pega todo mundo que quem usa prendeu, onde estiver */
+    if (info0 && info0.presos && info0.ataque) {
+      area = presosDe(ator, info0.precisa || 'imobilizado');
+      if (!area.length) { APP.toast('Ninguém preso por ' + APP.nome(f, ator) + ' agora: ' + (t0.nome || 'Técnica') + ' não tem em quem.'); return null; }
+    } else if (info0 && info0.area && info0.ataque) {
       area = APP.naArea ? APP.naArea(ator, areaEu ? null : aid, info0.area) : [];
       if (!area.length) { APP.toast('Ninguém na área de ' + (t0.nome || 'Técnica') + ' (' + info0.area + ' m).'); return null; }
     }
-    var lm = !!(f.d.combate && f.d.combate.limax), preso = !area && temCond(aid, 'imobilizado');
+    var lm = !!(f.d.combate && f.d.combate.limax), preso = !area ? maisDadoEm(aid) : '', md = !area ? maisDanoEm(aid) : null;
     var G = { titulo: 'Ataque', attr: 'fisico', expr: '', bonus: 0, dobrar: false, flash: false, extra: '', cond: '', condT: 0, cont: '', emp: 0, fx: '', efeito: '', fisica: '' };
     if (s.tipo === 'golpe') {
       var gp = APP.golpePrep(ator, s.qual, s.flash); if (!gp) return null;
       if (!APP.pagarFort(ator, c)) return null;
       G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.flash = !!s.flash;
-      G.extra = gp.extra + (preso ? ' +1 dado: alvo Imobilizado.' : '');
+      G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
       var t = t0; if (!t) return null;
@@ -141,14 +148,29 @@
       var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
       emSi(p.o, f, ator, t, info);
       APP.mexer(ator, p.o);
-      G.titulo = t.nome || 'Técnica'; G.attr = info.atk; G.expr = info.dado; G.dobrar = lm; G.extra = p.extra;
+      /* +1 dado no alvo preso; técnica que só pega alvo preso já tem esse dado no número dela */
+      var cp = info.precisa && D.CONDICOES.filter(function (x) { return x.id === info.precisa; })[0], somaPreso = preso && info.dado && !(cp && cp.maisDado);
+      G.titulo = t.nome || 'Técnica'; G.attr = info.atk; G.expr = somaPreso ? R.maisDados(info.dado, 1) : info.dado; G.dobrar = lm; G.extra = p.extra + (somaPreso ? ' +1 dado: alvo ' + preso + '.' : '');
+      /* técnica feita no soco ou na arma (a inversão na marreta): soma o dano do golpe */
+      var gq = info.comGolpe === 'arma' ? armaDe(f) : info.comGolpe, gt = gq && APP.golpePrep(ator, gq, false);
+      if (gt) {
+        if (!APP.pagarFort(ator, APP.c(ator))) return null;
+        G.expr = G.expr ? G.expr + '+' + gt.expr : gt.expr; G.bonus += gt.bonus;
+        G.extra = (G.extra + ' Junto com ' + gt.nome + ' (' + gt.expr + (gt.bonus ? ' + ' + gt.bonus : '') + ').').trim();
+      }
       G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true; G.vamp = info.vamp; G.borda = info.borda;
       if (info.cont) G.cont = contTxt(info.cont);
     } else if (s.tipo === 'fisica') {
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
     } else return null;
-    var res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus));
+    var res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr));
+    /* 20 natural no golpe: fortificado vira Flash Negro; sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
+    if (s.tipo === 'golpe' && res.critico && !G.flash) {
+      if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.extra = gf.extra; } }
+      else if (!G.dobrar) G.crit = true;
+    }
+    if (md && G.expr) { G.expr += '+' + md.dado; G.extra += ' +' + md.dado + ': alvo ' + md.nome + '.'; }
     var nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === G.attr; })[0] || {}).curto || G.attr;
     res.texto = 'Acerto (' + nomeAt + '): ' + res.texto;
     var dano = null;
@@ -158,15 +180,17 @@
         var txt = rd.texto;
         if (G.bonus) { rd.total += G.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + G.bonus + ' = ' + rd.total; }
         if (G.dobrar) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
+        else if (G.crit) { rd.total *= 2; txt += ' × 2 (crítico) = ' + rd.total; }
         dano = { v: Math.max(0, rd.total), txt: txt };
       }
     }
-    var alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados(info0.area) : 0, nomes = [], ultimo = null;
+    var acertou = false, alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados(info0.area) : 0, nomes = [], ultimo = null;
     alvos.forEach(function (x, i) {
       var dt = dtPara(ator, x.id), dtUsada = dt === null || dt === undefined ? 0 : dt;
       var ok = res.falha ? false : res.critico ? true : res.total >= dtUsada;
       var opt = { acao: 'ataque', alvo: { id: x.id, nome: pub(x.id), dt: dtUsada }, fx: G.fx, efeito: G.efeito, extra: G.extra, flash: G.flash };
       if (ok) {
+        acertou = true;
         if (dano) { opt.dano = dano.v; opt.danoTxt = dano.txt; }
         var emp = G.fisica === 'empurrar' ? Math.max(1, Math.min(4, 1 + Math.floor((res.total - dtUsada) / 5))) : area && G.borda ? Math.max(1, Math.min(10, raioQ - x.d)) : G.emp;
         if (G.cond) { opt.cond = G.cond; opt.condT = G.condT; }
@@ -180,11 +204,30 @@
       nomes.push(pub(x.id) + (ok ? '' : ' (errou)'));
       /* na área, só o último aparece grande no meio, com a lista de todos */
       if (i < alvos.length - 1) { opt.quieto = true; opt.semPalco = true; }
-      else if (area) opt.extra = ('Área: ' + nomes.join(', ') + '. ' + (G.extra || '')).trim();
+      else if (area) opt.extra = ((info0 && info0.presos ? 'Em todos os presos: ' : 'Área: ') + nomes.join(', ') + '. ' + (G.extra || '')).trim();
       ultimo = APP.rolagem(ator, G.titulo, res, opt);
     });
+    /* Flash Negro que acerta: quem acertou recupera 5 PE */
+    if (G.flash && acertou) APP.status(ator, 'pe', 5, false);
     return ultimo;
   };
+  /* arma em mãos: a primeira arma branca com dado (ou a primeira com dado) */
+  function armaDe(f) {
+    var l = R.lista(f.d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
+    var b = l.filter(function (it) { return !R.alcanceArma(it); })[0] || l[0];
+    return b ? b.id : 'punho';
+  }
+  /* quem esta ficha prendeu (condição k posta por ela): fichas e peças sem ficha, em qualquer lugar do mapa */
+  function presosDe(ator, k) {
+    var nome = (APP.ficha(ator) || { d: {} }).d.nome;
+    return (APP.alvos(ator) || []).filter(function (a) {
+      var f = APP.ficha(a.id), x;
+      if (f) x = f.d.cond && f.d.cond[k] ? (f.d.condT || {})[k] : null;
+      else { var p = APP.pecaDe && APP.pecaDe(a.id); x = p && p.t.cond ? p.t.cond[k] : null; }
+      return !!x && (x.pf ? x.pf === ator : !!nome && x.de === nome);
+    }).map(function (a) { return { id: a.id, d: 0 }; });
+  }
+  APP.presosDe = presosDe;
   /* condição em quem usa (ex.: Sangrando 1 turno ao usar) */
   function emSi(o, f, id, t, info) {
     if (!info.emSi || !condDe(info.emSi)) return;
@@ -242,8 +285,10 @@
     var r = fim(k); if (!r) return;
     var f = APP.ficha(r.alvoId), c = APP.c(r.alvoId), at = qual === 'bloquear' ? 'fisico' : 'agilidade';
     APP.fecharPop && APP.fecharPop(k);
-    var rr = APP.rolarTeste(r.alvoId, qual === 'bloquear' ? 'Bloquear' : 'Desviar', c.attr[at], n(f.d.combate && f.d.combate.bonus),
-      { acao: 'reacao', alvo: { id: r.ficha, nome: r.quem, dt: n(r.total) } });
+    /* Atordoado: teste de Agilidade contra DT 20 fixa */
+    var a20 = at === 'agilidade' && D.CONDICOES.some(function (x) { return x.agi20 && f.d.cond && f.d.cond[x.id]; });
+    var rr = APP.rolarTeste(r.alvoId, qual === 'bloquear' ? 'Bloquear' : 'Desviar' + (a20 ? ' (Atordoado, DT 20)' : ''), c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at),
+      { acao: 'reacao', alvo: { id: r.ficha, nome: r.quem, dt: a20 ? 20 : n(r.total) } });
     if (rr && rr.ok) desfazer(r); else if (levou(r.alvoId, k)) APP.toast('Não deu: fica como está.');
     if (APP.estado.folha && APP.estado.folha.tipo === 'rolagem') APP.estado.folha.de = null;
   };
@@ -286,15 +331,18 @@
       var vp = vampiro(aid, lv.dp, o, vs);
       if (vp) { lv.vf = vp.fid; lv.vq = vp.q; msg.push(vp.nome + ' recupera ' + vp.q + ' PV'); }
     } else lv.v = 0;
+    var ct = contDe(r.cont);
     if (r.cond && condDe(r.cond)) {
       var nv = novaCond(r, d.cond && d.cond[r.cond] ? (d.condT || {})[r.cond] || {} : null);
+      /* condição que já dá dano por turno (Queimando, Sangrando...): o dano por turno da técnica vira o dado dela (Queimando 2º grau = 2d10) */
+      if (ct && !ct.ate && condDe(r.cond).dano) { nv.dado = ct.dado; ct = null; }
+      else if (!nv.dado && x0dado(d, r.cond)) nv.dado = x0dado(d, r.cond);
       if (!(d.cond && d.cond[r.cond])) lv.c = r.cond;
-      else if (n(nv.n) > 1) { lv.cc = r.cond; lv.cx = (d.condT || {})[r.cond] || { t: 0 }; }
+      else { lv.cc = r.cond; lv.cx = (d.condT || {})[r.cond] || { t: 0 }; }
       o['d.cond.' + r.cond] = true;
       o['d.condT.' + r.cond] = nv;
       msg.push(condMsg(r.cond, nv));
     }
-    var ct = contDe(r.cont);
     if (ct) {
       lv.e = R.novoId();
       o['d.efeitos.' + lv.e] = { nome: ct.nome, dado: ct.dado, t: ct.t, de: String(r.quem || '').slice(0, 40), desde: rodada(), o: Date.now() };
@@ -310,8 +358,10 @@
   }
   /* condição do golpe. Já preso de novo (condição que dá pra soltar): soma uma camada (n), e cada Se soltar tira uma.
      Turnos: o maior dos dois (0 = até soltar). DT: a maior. Vampirismo de antes continua. */
+  function x0dado(d, k) { var x = (d.condT || {})[k]; return d.cond && d.cond[k] && x && x.dado ? x.dado : ''; }
   function novaCond(r, x0) {
-    var nv = { t: Math.max(0, Math.min(20, n(r.condT))), de: String(r.quem || '').slice(0, 40), por: String(r.titulo || '').slice(0, 60), dt: n(r.total) };
+    var nv = { t: Math.max(0, Math.min(20, n(r.condT))), de: String(r.quem || '').slice(0, 40), por: String(r.titulo || '').slice(0, 60), dt: n(r.total), desde: rodada() };
+    if (r.ficha) nv.pf = String(r.ficha).slice(0, 40);
     if (n(r.vamp) && r.ficha) { nv.fid = String(r.ficha).slice(0, 40); nv.vamp = n(r.vamp); }
     if (!x0) return nv;
     if (condDe(r.cond).soltar) {
@@ -324,7 +374,8 @@
     return nv;
   }
   function condMsg(c, nv) {
-    return nomeCond(c) + (n(nv.n) > 1 ? ' ' + n(nv.n) + ' vezes (precisa se soltar ' + n(nv.n) + ' vezes)' : '') + (n(nv.t) ? ' por ' + n(nv.t) + ' turnos' : '');
+    var dd = nv.dado || (condDe(c) || {}).dano;
+    return nomeCond(c) + (n(nv.n) > 1 ? ' ' + n(nv.n) + ' vezes (precisa se soltar ' + n(nv.n) + ' vezes)' : '') + (dd ? ' (' + dd + ' por turno)' : '') + (n(nv.t) ? ' por ' + n(nv.t) + ' turnos' : '');
   }
   /* peça sem ficha: condição, peça presa e empurrão ficam na peça; PV não tem onde sair */
   function aplicarPeca(r, p, k) {
@@ -339,7 +390,7 @@
       delete nc.fid; delete nc.vamp; delete nc.vr;
       nc.dtAntes = ja ? (typeof ja.dtAntes === 'number' ? ja.dtAntes : null) : typeof t.dt === 'number' ? t.dt : null;
       o['cond.' + r.cond] = nc;
-      if (r.cond === 'imobilizado') { o.preso = true; o.dt = 0; }
+      if (condDe(r.cond).dt0) { o.preso = true; o.dt = 0; }
       msg.push(condMsg(r.cond, nc));
     }
     Object.keys(o).forEach(function (x) { APP.banco && por(t, x, o[x]); });
@@ -371,7 +422,8 @@
     var o = {};
     if (!tudo && n(t.cond[c].n) > 1) { o['cond.' + c + '.n'] = n(t.cond[c].n) - 1; por(t, 'cond.' + c + '.n', o['cond.' + c + '.n']); APP.banco.token(tk, o).catch(function () { }); return; }
     o['cond.' + c] = null;
-    if (c === 'imobilizado') { o.preso = false; var d0 = t.cond[c].dtAntes; o.dt = typeof d0 === 'number' ? d0 : null; }
+    var outra = Object.keys(t.cond).some(function (x) { return x !== c && (condDe(x) || {}).dt0; });
+    if ((condDe(c) || {}).dt0 && !outra) { o.preso = false; var d0 = t.cond[c].dtAntes; o.dt = typeof d0 === 'number' ? d0 : null; }
     Object.keys(o).forEach(function (x) { por(t, x, o[x]); });
     APP.banco.token(tk, o).catch(function () { });
   }
@@ -485,6 +537,14 @@
       if (n(x.t) <= 1) { o['d.protecao.' + k] = null; fim.push(x.nome || 'Proteção'); } else o['d.protecao.' + k + '.t'] = n(x.t) - 1;
     });
     if (dren) { o['d.dano.pea'] = R.mudar(d, c0, 'pea', -dren, true).dano; APP.toast(APP.nome(f, id) + ': ' + drenTxt.join(', ') + ' (drenagem).'); }
+    /* condição que dá dano sozinha (Queimando 2d6, Envenenado 2d6, Sangrando 2d6, Eletrificado 2d8): no começo da vez, a partir da rodada depois do golpe */
+    D.CONDICOES.forEach(function (cd) {
+      if (!cd.dano || !(d.cond && d.cond[cd.id])) return;
+      var x = (d.condT || {})[cd.id] || {};
+      if (n(x.desde) >= rod) return;
+      var rr = R.rolar(x.dado || cd.dano); if (!rr) return;
+      total += rr.total; textos.push(cd.nome + ': ' + rr.texto); temas.push(cd.nome);
+    });
     Object.keys(d.efeitos || {}).forEach(function (k) {
       var e = d.efeitos[k]; if (!e) return;
       /* o que dura enquanto o alvo está preso (Espinhos nas correntes) acaba junto com a condição */
@@ -496,7 +556,7 @@
       var t = n(e.t) - 1;
       if (t <= 0) { o['d.efeitos.' + k] = null; fim.push(e.nome); } else o['d.efeitos.' + k + '.t'] = t;
     });
-    if (!Object.keys(o).length) return;
+    if (!Object.keys(o).length && !total) return;
     var c = APP.c(id);
     var vp = null;
     if (total > 0 && !c.semPV) {
@@ -508,7 +568,7 @@
     }
     gravar(id, o);
     if (total > 0) {
-      var tema = /venen/i.test(temas[0]) ? 'veneno' : /sangr/i.test(temas[0]) ? 'sangue' : /fogo|queim/i.test(temas[0]) ? 'fogo' : /espinh/i.test(temas[0]) ? 'espinho' : '';
+      var tema = /venen/i.test(temas[0]) ? 'veneno' : /sangr/i.test(temas[0]) ? 'sangue' : /fogo|queim/i.test(temas[0]) ? 'fogo' : /espinh/i.test(temas[0]) ? 'espinho' : /eletr/i.test(temas[0]) ? 'raio' : '';
       APP.rolagem(id, 'Sofreu ' + temas.join(' e '), { total: total, texto: (textos.join(' · ') + (fim.length ? ' · acabou: ' + fim.join(', ') : '')).slice(0, 300) }, { acao: 'dano', fx: tema, quieto: true });
     } else if (fim.length) APP.toast(APP.nome(f, id) + ': acabou ' + fim.join(', ') + '.');
   }
@@ -527,13 +587,18 @@
     D.CONDICOES.forEach(function (cd) {
       if (!(d.cond && d.cond[cd.id])) return;
       var x = (d.condT || {})[cd.id] || {}, tv = cd.trava || {};
-      var trava = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : tv.tec ? 'não usa técnica nem Jujutsu' : '', tv.reagir ? 'não reage' : '', cd.dt0 ? 'acerto nele é automático' : '', cd.maisDado ? 'dano nele +1 dado' : ''].filter(Boolean);
+      var trava = [tv.mover ? 'não se move' : '', tv.agir ? 'não ataca nem usa técnica' : tv.tec ? 'não usa técnica nem Jujutsu' : '', tv.reagir ? 'não reage' : '', cd.dt0 ? 'Velocidade 0, acerto nele é automático' : '',
+        cd.maisDado ? 'dano nele +1 dado' : '', cd.maisDano ? 'quem acerta põe +' + cd.maisDano : '', n(cd.vel) < 0 ? 'Velocidade ' + cd.vel : n(cd.vel) > 0 ? '+' + cd.vel + ' na DT pra acertar' : '',
+        cd.dano ? (x.dado || cd.dano) + ' de dano no começo da vez' : '', testeTxt(cd), cd.agi20 ? 'Desviar contra DT 20' : ''].filter(Boolean);
       l.push('<li class="cd-i" data-key="cd' + cd.id + '"><div><b>' + h(cd.nome) + '</b>' + (n(x.n) > 1 ? ' <span class="tag cam">' + n(x.n) + ' vezes</span>' : '') + (n(x.t) ? ' <span class="tag">' + n(x.t) + ' turno' + (n(x.t) > 1 ? 's' : '') + '</span>' : '') +
         (x.por ? '<small>por ' + h(x.por) + (x.de ? ', de ' + h(x.de) : '') + '</small>' : '') +
         (n(x.n) > 1 ? '<small>Preso ' + n(x.n) + ' vezes: precisa se soltar ' + n(x.n) + ' vezes.</small>' : '') +
         (trava.length ? '<small class="cd-trava">' + h(trava.join(' · ')) + '</small>' : '') + '</div>' +
-        (cd.soltar ? botaoSoltar(cd.id, x) : '') + '</li>');
+        (cd.dano ? '<button class="bt mini" data-a="cond-rolar" data-v="' + cd.id + '">Rolar</button>' : '') +
+        (cd.soltar ? botaoSoltar(cd.id, x) : '') + (cd.levantar ? '<button class="bt mini" data-a="levantar" data-v="' + cd.id + '">Levantar <small>gasta a ação complementar</small></button>' : '') + '</li>');
     });
+    var c = APP.c(id), va = R.velAtual(d, c.vel);
+    if (va !== c.vel) l.push('<li class="cd-i vel" data-key="cdvel"><div><b>Velocidade agora: ' + va + '</b><small>Era ' + c.vel + '. É a DT pra te acertar.</small></div></li>');
     R.lista(d.efeitos).forEach(function (e) {
       l.push('<li class="cd-i ef" data-key="ef' + h(e.id) + '"><div><b>' + h(e.nome) + '</b> <span class="tag">' + h(e.dado) + ' por turno' + (e.ate ? '' : ' · ' + n(e.t) + ' turno' + (n(e.t) > 1 ? 's' : '')) + '</span>' +
         (e.ate ? '<small>Enquanto estiver ' + h(nomeCond(e.ate)) + '. Sai junto quando soltar.</small>' : '') +
@@ -556,8 +621,17 @@
     return '<p class="trava" data-key="trava"><b>' + h(tv.por.map(nomeCond).join(' e ')) + '</b>' + (n(ct.n) > 1 ? ' (' + n(ct.n) + ' vezes)' : '') + ': ' + h(o) + '.' +
       (sol ? ' ' + botaoSoltar(sol, ct) : '') + '</p>';
   };
+  function testeTxt(cd) {
+    if (!cd.teste) return '';
+    return Object.keys(cd.teste).map(function (k) {
+      var v = cd.teste[k], at = D.ATRIBUTOS.filter(function (a) { return a.id === k; })[0];
+      return (v > 0 ? '+' : '−') + Math.abs(v) + ' em ' + (k === 'todos' ? 'todos os testes' : 'teste de ' + (at ? at.nome : k));
+    }).join(', ');
+  }
+  function dtSair(cd, x) { return n(cd.dtSoltar) || n(x.dt) || DT_SOLTAR; }
   function botaoSoltar(k, x) {
-    return '<button class="bt mini" data-a="soltar" data-v="' + k + '">Se soltar' + (n(x.n) > 1 ? ' (falta ' + n(x.n) + ')' : '') + ' <small>Físico contra ' + (n(x.dt) || DT_SOLTAR) + '</small></button>';
+    var cd = condDe(k), at = D.ATRIBUTOS.filter(function (a) { return a.id === cd.soltar; })[0];
+    return '<button class="bt mini" data-a="soltar" data-v="' + k + '">' + (cd.sair || 'Se soltar') + (n(x.n) > 1 ? ' (falta ' + n(x.n) + ')' : '') + ' <small>' + (at ? at.nome : 'Físico') + ' contra ' + dtSair(cd, x) + '</small></button>';
   }
   /* o que só dura enquanto o alvo tem a condição (Espinhos nas correntes) sai junto com ela */
   function semLigados(d, k, o) {
@@ -568,11 +642,12 @@
   var DT_SOLTAR = 12;
   A.soltar = function (k, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cd = condDe(k); if (!f || !APP.pode(f) || !cd || !cd.soltar) return;
-    var ct = (f.d.condT || {})[k] || {}, dt = n(ct.dt) || DT_SOLTAR, nome = APP.nome(f, id), cam = n(ct.n) || 1;
+    var ct = (f.d.condT || {})[k] || {}, dt = dtSair(cd, ct), nome = APP.nome(f, id), cam = n(ct.n) || 1;
+    if (cd.sair) return estabilizar(id, f, c, cd, dt);
     /* preso mais de uma vez: cada acerto tira uma (a rolagem leva quantas faltam em cond/condT) */
     var opt = { acao: 'soltar', fx: 'corrente', de: null, alvo: { id: '', nome: String(ct.de || ct.por || cd.nome).slice(0, 40), dt: dt } };
     if (cam > 1) { opt.cond = k; opt.condT = cam - 1; }
-    var r = APP.rolarTeste(id, 'Se soltar (' + cd.nome + (cam > 1 ? ', ' + cam + ' vezes' : '') + ')', c.attr[cd.soltar], n(f.d.combate && f.d.combate.bonus), opt);
+    var r = APP.rolarTeste(id, 'Se soltar (' + cd.nome + (cam > 1 ? ', ' + cam + ' vezes' : '') + ')', c.attr[cd.soltar], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, cd.soltar), opt);
     if (!r) return;
     var o = {};
     if (r.ok && cam > 1) {
@@ -583,6 +658,35 @@
       APP.toast(nome + ' conseguiu se soltar: não está mais ' + cd.nome + '.');
     } else APP.toast('Não deu: ' + nome + ' continua ' + cd.nome + ' (precisava de ' + dt + ').');
     APP.render();
+  };
+  /* Sangrando: Estabilizar com Intelecto DT 16 (ação complementar) */
+  function estabilizar(id, f, c, cd, dt) {
+    var r = APP.rolarTeste(id, cd.sair + ' (' + cd.nome + ')', c.attr[cd.soltar], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, cd.soltar),
+      { acao: 'teste', de: null, alvo: { id: '', nome: cd.nome, dt: dt } });
+    if (!r) return;
+    var nome = APP.nome(f, id);
+    if (r.ok) { var o = {}; o['d.cond.' + cd.id] = null; o['d.condT.' + cd.id] = null; semLigados(f.d, cd.id, o); gravar(id, o); APP.toast(nome + ': ' + cd.sair.toLowerCase() + ' deu certo, não está mais ' + cd.nome + '.'); }
+    else APP.toast('Não deu: ' + nome + ' continua ' + cd.nome + ' (precisava de ' + dt + ').');
+    APP.render();
+  }
+  /* Derrubado: levantar gasta a ação complementar, sem teste */
+  A.levantar = function (k, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), cd = condDe(k); if (!f || !APP.pode(f) || !cd || !(f.d.cond && f.d.cond[k])) return;
+    var o = {}; o['d.cond.' + k] = null; o['d.condT.' + k] = null; gravar(id, o);
+    APP.toast(APP.nome(f, id) + ' se levantou (gastou a ação complementar).');
+    APP.render();
+  };
+  /* dano da condição rolado na mão (fora da iniciativa) */
+  A['cond-rolar'] = function (k, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), cd = condDe(k); if (!f || !APP.pode(f) || !cd || !cd.dano || !(f.d.cond && f.d.cond[k])) return;
+    var ct = (f.d.condT || {})[k] || {}, c = APP.c(id), rr = R.rolar(ct.dado || cd.dano); if (!rr) return;
+    var o = {}, vp = null;
+    if (!c.semPV) {
+      var m = R.mudar(f.d, c, 'pv', -rr.total, false); o['d.dano.pv'] = m.dano; if (m.eventos.indexOf('premorte') >= 0) o['d.cond.premorte'] = true;
+      vp = vampiro(id, m.dano - n(f.d.dano && f.d.dano.pv), o);
+    }
+    gravar(id, o);
+    APP.rolagem(id, 'Sofreu ' + cd.nome, { total: rr.total, texto: rr.texto + (vp ? ' · ' + vp.nome + ' recupera ' + vp.q + ' PV (Vampirismo)' : '') }, { acao: 'dano', fx: /venen/.test(k) ? 'veneno' : /sangr/.test(k) ? 'sangue' : /queim/.test(k) ? 'fogo' : /eletr/.test(k) ? 'raio' : '' });
   };
   A['efeito-rolar'] = function (eid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), e = f && (f.d.efeitos || {})[eid]; if (!e) return;

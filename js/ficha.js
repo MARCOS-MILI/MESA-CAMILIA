@@ -154,7 +154,7 @@
       '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small></button>' +
       armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, extraArma)) + '</small></button>'; }).join('') +
       '</div>' +
-      '<button class="bt flash" data-a="flash"><span>黒閃</span> Flash Negro <small>+' + c.flash + '</small></button>' +
+      '<button class="bt flash" data-a="flash"><span>黒閃</span> Flash Negro <small>' + c.flash + '</small></button>' +
       '</div>';
     if (c.ear) golpe += '<div class="linha bts"><button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + c.attr.jujutsu + '</button><button class="bt rev" data-a="cura" data-v="6">1d6+' + c.attr.jujutsu + ' (custa o dobro)</button></div>';
     html += U.cartao('拳', 'Golpe', golpe, '', U.q('g:golpe', 'soco, Fortificar e Flash Negro'));
@@ -207,7 +207,7 @@
   };
   A.teste = function (at, x, el) {
     var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id), nome = D.ATRIBUTOS.filter(function (a) { return a.id === at; })[0].nome;
-    var al = APP.alvoDe && APP.alvoDe(id), bonus = n(f.d.combate && f.d.combate.bonus);
+    var al = APP.alvoDe && APP.alvoDe(id), bonus = n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at);
     if (al) APP.rolarTeste(id, 'Ataque com ' + nome, c.attr[at], bonus, APP.comAlvo(id, 'ataque'));
     else APP.rolarTeste(id, 'Teste de ' + nome, c.attr[at], bonus, { acao: 'teste' });
   };
@@ -225,14 +225,17 @@
   /* o golpe sem rolar: dado, nome, bônus do Flash Negro e texto (o ataque.js usa no ataque completo) */
   function golpePrep(id, qual, flash) {
     var f = APP.ficha(id), c = APP.c(id);
-    var expr = c.desarmado, nome = 'Soco';
+    var expr = c.desarmado, nome = 'Soco', bonus = 0;
     if (qual && qual !== 'punho') {
       var it = f.d.equip && f.d.equip[qual]; if (!it) return null;
       expr = R.maisDados(it.dado, Math.floor(c.fort / 9)); nome = it.nome || 'Arma';
+      /* arma branca soma o Físico de quem usa (livro); arma de tiro não */
+      if (!R.alcanceArma(it)) bonus = c.attr.fisico;
     }
-    var extra = c.fort ? 'Fortificado com ' + c.fort + ' PEA.' : '';
-    if (flash) extra = 'Flash Negro: (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = +' + c.flash + '. ' + extra;
-    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? c.flash : 0, extra: extra.trim() };
+    var extra = (c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '.' : '');
+    /* Flash Negro: o dano é (3 × Liberação + PEA do fortificar) × 2, no lugar do dano do golpe */
+    if (flash) { extra = 'Flash Negro: (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
+    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim() };
   }
   APP.golpePrep = golpePrep;
   APP.pagarFort = pagarFort;
@@ -367,12 +370,13 @@
       (APP.img(d.foto) ? '<button class="bt fan" data-a="foto-tirar">Tirar</button>' : '') + '</div>' +
       '<div class="grade2">' + U.campo('Nome', 'nome', d.nome) + U.campo('Jogador', 'jogador', d.jogador) +
       U.sel('Espécie', 'especie', d.especie, esp) + U.sel('Grau', 'grau', c.gi, graus, true) +
+      (c.esp.tipos ? U.sel('Classificação', 'malTipo', d.malTipo || '', [['', 'Escolher...']].concat(Object.keys(c.esp.tipos).map(function (k) { return [k, c.esp.tipos[k].nome]; }))) : '') +
       U.sel('Peculiaridade', 'pec', d.pec, pecs) + U.campo('Escola técnica', 'escola', d.escola, { ph: 'Tóquio, Kyoto, independente...' }) +
       U.campo('Clã', 'cla', d.cla) + '</div>';
     if (c.pec.gemeo) ident += '<div class="grade2">' + U.campo('PEA do gêmeo', 'gemeo.pea', n(d.gemeo && d.gemeo.pea), { num: true, min: 0 }) + (d.pec === 'gemeo' ? U.chk('O gêmeo morreu', 'gemeo.morto', d.gemeo && d.gemeo.morto) : '') + '</div>';
     if (c.esp.nucleos) ident += U.campo('Núcleos', 'nucleos', n(d.nucleos, 1), { num: true, min: 0 });
     ident += U.chk('Energia Amaldiçoada Reversa' + (c.earPermitida ? '' : ' (não disponível)'), 'ear', d.ear, !c.earPermitida && !d.ear);
-    ident += '<div class="resumos">' + (c.esp.resumo ? '<p><b>' + h(c.esp.nome) + ':</b> ' + h(c.esp.resumo) + '</p>' : '') +
+    ident += '<div class="resumos">' + (c.esp.resumo ? '<p><b>' + h(c.esp.tipo ? c.esp.tipo.nome : c.esp.nome) + ':</b> ' + h(c.esp.resumo) + '</p>' : '') +
       (c.pec.resumo ? '<p><b>' + h(c.pec.nome) + ':</b> ' + h(c.pec.resumo) + '</p>' : '') + '</div>';
     var html = U.cartao('名', 'Quem é', ident);
 
@@ -518,11 +522,22 @@
       U.campo('Rouba vida (%)', p + 'vamp', n(val('vamp')), { num: true, min: 0, max: 100 }) + '</div>' +
       '<div class="grade2">' + U.campo('Área (raio em m)', p + 'area', n(val('area')), { num: true, min: 0, max: 60 }) +
       U.sel('Centro da área', p + 'centro', info.centro || val('centro') || 'alvo', [['alvo', 'No alvo'], ['eu', 'Em volta de quem usa']]) + '</div>' +
+      '<div class="linha bts"><button class="bt mini" data-a="tec-area" data-v="' + h(t.id) + '">Área de Efeito do livro: todos até ' + tc.alcance + ' m em volta</button></div>' +
+      '<div class="grade2">' + U.sel('Soma o dano do golpe', p + 'comGolpe', t.comGolpe || '', [['', 'Não'], ['punho', 'Soco'], ['arma', 'Arma em mãos']].concat(R.lista(d.equip).filter(function (it) { return it.dado; }).map(function (it) { return [it.id, it.nome || 'Arma']; }))) +
+      U.chk('Uma ordem pega todos que você prendeu', p + 'presos', info.presos) + '</div>' +
       '<div class="grade2">' + U.sel('Em quem usa, ao usar', p + 'emSi', val('emSi'), [['', 'Nada']].concat(conds.slice(1))) +
       U.campo('Turnos', p + 'emSiT', n(val('emSiT')), { num: true, min: 0, max: 20 }) + '</div>' +
-      '<p class="nota mini">Área 0 = um alvo só. Com área, pega todo mundo dentro (cada um contra a própria DT) e, se o texto fala em borda, joga cada um até a borda.</p>' +
+      '<p class="nota mini">Área 0 = um alvo só. Com área, pega todo mundo dentro (cada um contra a própria DT) e, se o texto fala em borda, joga cada um até a borda. No livro, a Área de Efeito pega todos dentro do alcance da técnica, menos quem usa.</p>' +
+      '<p class="nota mini">Soma o dano do golpe: a técnica sai junto com o soco ou a arma (dado da técnica + dano do golpe). Pega todos que você prendeu: uma ordem só, sem alcance, em todo mundo preso por você (ex.: todas as correntes esmagam juntas).</p>' +
       '<p class="nota mini">Rouba vida: quem usou recupera essa parte de todo PV que o alvo perder (50 = metade). Com condição, vale enquanto ela durar, de qualquer dano.</p></div>';
   }
+
+  /* Área de Efeito do livro: raio = alcance da técnica, em volta de quem usa */
+  A['tec-area'] = function (tid, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), t = f && f.d.tecnicas && f.d.tecnicas[tid]; if (!t) return;
+    var o = {}; o['d.tecnicas.' + tid + '.area'] = R.tecnica(t).alcance; o['d.tecnicas.' + tid + '.centro'] = 'eu';
+    APP.mexer(id, o); APP.render();
+  };
 
   /* ---------- aba Técnicas ---------- */
   APP.abas.tecnicas = function (id, f, c, d) {
@@ -578,7 +593,7 @@
       }).join('') + '</ol>';
       html += U.cartao(tr.kanji, tr.nome, nivs, 'arvore', U.passo('maestria.' + tr.id, nv, min, tr.niveis.length, tr.nome));
     });
-    html += U.cartao('専', 'Especialização', U.campo('Especialização técnica', 'espec', d.espec) + U.chk('Especialização avançada (1 PM, a partir do Semi-Grau 1)', 'especAv', d.especAv));
+    html += U.cartao('専', 'Especialização', U.campo('Especialização técnica', 'espec', d.espec) + U.chk('Especialização avançada (2 PM, a partir do Semi-Grau 1)', 'especAv', d.especAv));
     var gm = R.lista(d.marcial).map(function (gl) {
       var p = 'marcial.' + gl.id + '.';
       return '<div class="item" data-key="m' + h(gl.id) + '"><div class="grade2">' + U.campo('Golpe', p + 'nome', gl.nome) + U.campo('Dado', p + 'dado', gl.dado, { ph: 'ex.: 2d6' }) + '</div>' +
@@ -631,6 +646,6 @@
   };
   A['rolar-rep'] = function (rid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), r = f.d.repertorio[rid]; if (!r) return;
-    APP.rolarTeste(id, (r.t || 'Repertório').slice(0, 60), c.attr[r.attr || 'intelecto'], n(r.b));
+    APP.rolarTeste(id, (r.t || 'Repertório').slice(0, 60), c.attr[r.attr || 'intelecto'], n(r.b) + R.penal(f.d, r.attr || 'intelecto'));
   };
 })(window);

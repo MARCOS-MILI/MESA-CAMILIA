@@ -127,9 +127,41 @@ t('PM: maestria, especialização avançada, mecha, golpe e trocas', function ()
     d.mechas = { m: { nivel: 2 } }; d.marcial = { g: { melhorias: 1 } }; d.trocas = { pv: 1, pea: 0, pe: 1 };
   });
   var c = R.calc(d);
-  assert.strictEqual(c.pm.gasto, 2 + 1 + 1 + 4 + 3 + 2);
+  assert.strictEqual(c.pm.gasto, 2 + 1 + 2 + 4 + 3 + 2);
   assert.strictEqual(c.pv, R.calc(ficha(function (x) { x.grau = 5; })).pv + 10);
   assert.strictEqual(c.pe, R.calc(ficha(function (x) { x.grau = 5; })).pe + 2);
+});
+
+t('espécies do livro: Corpo Amaldiçoado e as classificações de Maldição', function () {
+  var k = ficha(function (d) { d.especie = 'corpo'; d.attr = { jujutsu: 3, fisico: 1, agilidade: 1, intelecto: 1, carisma: 1 }; });
+  var c = R.calc(k);
+  assert.strictEqual(c.pv, 0);
+  assert.strictEqual(c.pea, 16 + 6 * 3);
+  assert.strictEqual(c.pe, 5 + 1 + 2 + 2);
+  assert.strictEqual(c.limites.jujutsu, 3);
+  assert.strictEqual(c.pa.total, 7);
+  k.grau = 1; c = R.calc(k);
+  assert.strictEqual(c.pea, 34 + 12 + 3);
+  assert.strictEqual(c.pe, 10 + 2 + 1);
+  k.pec = 'seminata';
+  assert.ok(R.calc(k).avisos.some(function (a) { return /não tem peculiaridade/.test(a); }));
+  var m = R.nova('npc-maldicao');
+  assert.strictEqual(m.malTipo, 'vingativo');
+  m.attr = { jujutsu: 3, fisico: 2, agilidade: 1, intelecto: 2, carisma: 1 };
+  c = R.calc(m);
+  assert.deepStrictEqual([c.pv, c.pea, c.pe], [12 + 16, 12 + 18, 5 + 1 + 4 + 2]);
+  m.grau = 2; c = R.calc(m);
+  assert.deepStrictEqual([c.pv, c.pea, c.pe], [28 + 2 * 14, 30 + 2 * 15, 12 + 2 * 4]);
+  m.malTipo = 'divino'; m.grau = 0; c = R.calc(m);
+  assert.deepStrictEqual([c.pv, c.pea, c.pe], [20 + 16, 22 + 18, 6 + 7]);
+  assert.strictEqual(c.limites.jujutsu, 0);
+  var velha = R.normalizar({ especie: 'maldicao' });
+  assert.ok(!velha.malTipo);
+  assert.ok(R.calc(velha).avisos.some(function (a) { return /classificação/.test(a); }));
+  var ab = ficha(function (d) { d.pec = 'absurdo'; d.especie = 'mestico'; });
+  c = R.calc(ab);
+  assert.strictEqual(c.lib, 0);
+  assert.ok(c.avisos.some(function (a) { return /só pode ser Humano/.test(a); }));
 });
 
 t('importar: Energia Reversa de Mestiço sai desmarcada e avisa', function () {
@@ -296,6 +328,41 @@ t('conferir ficha: preenche o que o texto diz e não mexe no que já foi escolhi
   assert.deepStrictEqual(r.auto.map(function (x) { return x.k + '=' + x.v; }), ['tecnicas.a.cond=imobilizado']);
   assert.deepStrictEqual(r.avisos, []);
   assert.ok(R.conferir(ficha()).avisos.some(function (x) { return /sem nome/.test(x); }));
+});
+
+t('Velocidade agora e penalidade de teste pelas condições do livro', function () {
+  assert.deepStrictEqual([R.velAtual({ cond: { caido: true } }, 12), R.velAtual({ cond: { caido: true, atordoado: true } }, 12), R.velAtual({ cond: { invisivel: true } }, 12)], [9, 5, 16]);
+  assert.strictEqual(R.velAtual({ cond: { imobilizado: true, invisivel: true } }, 12), 0);
+  assert.strictEqual(R.velAtual({ cond: { caido: true } }, 2), 0);
+  assert.strictEqual(R.velAtual({}, 12), 12);
+  assert.deepStrictEqual([R.penal({ cond: { amedrontado: true, envenenado: true } }, 'fisico'), R.penal({ cond: { amedrontado: true, envenenado: true } }, 'intelecto'), R.penal({ cond: { cego: true } }, 'intelecto'), R.penal({}, 'fisico')], [-3, -1, -2, 0]);
+  var tv = R.travas({ cond: { premorte: true } });
+  assert.deepStrictEqual([tv.mover, tv.agir, tv.reagir], [true, true, true]);
+});
+
+t('técnica: todos os presos, junto com o golpe, área e Liberação Máxima', function () {
+  var d = ficha(function (x) {
+    x.equip = { k: { nome: 'Marreta', dado: '1d10' } };
+    x.tecnicas = {
+      e: { id: 'e', nome: 'Aperto', texto: 'Uma ordem: todas as correntes apertam.', dado: '3d6' },
+      s: { id: 's', nome: 'Inversão', texto: 'Passa pela arma.', dado: '2d6', comGolpe: 'arma' },
+      m: { id: 'm', nome: 'Na marreta', comGolpe: 'k' },
+      z: { id: 'z', nome: 'Sem arma', comGolpe: 'abc' },
+      f: { id: 'f', nome: 'Brasa', dado: '2d6', cond: 'queimando', condT: 2, area: 10, centro: 'eu', nEfeitos: 3, alcance: 1, duracao: 1 },
+      a: { id: 'a', nome: 'Aperto em área', texto: 'Todas as correntes apertam.', area: 4 }
+    };
+  });
+  assert.strictEqual(R.detectar(d.tecnicas.e, d).presos, true);
+  var e = R.tecAlvo(d.tecnicas.e, d), s = R.tecAlvo(d.tecnicas.s, d), f = R.tecAlvo(d.tecnicas.f, d);
+  assert.deepStrictEqual([e.presos, e.ataque, s.comGolpe, s.ataque, R.tecAlvo(d.tecnicas.m, d).comGolpe, R.tecAlvo(d.tecnicas.z, d).comGolpe], [true, true, 'arma', true, 'k', '']);
+  assert.strictEqual(R.tecAlvo(d.tecnicas.a, d).presos, false);
+  assert.deepStrictEqual([f.area, f.centro, f.condT], [10, 'eu', 2]);
+  assert.ok(R.conferir(d).auto.some(function (x) { return x.k === 'tecnicas.e.presos' && x.v === true; }));
+  var t1 = R.tecnica(d.tecnicas.f), t2 = R.tecnica(d.tecnicas.f, { limax: true });
+  assert.deepStrictEqual([t2.alcance, t2.duracao], [t1.alcance * 2, t1.duracao * 2]);
+  d.combate = { limax: true };
+  var fl = R.tecAlvo(d.tecnicas.f, d);
+  assert.deepStrictEqual([fl.area, fl.condT], [20, 4]);
 });
 
 console.log('\n' + certos + ' certos, ' + errados + ' errados');

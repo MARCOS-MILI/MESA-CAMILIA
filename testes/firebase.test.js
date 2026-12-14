@@ -560,13 +560,26 @@ function falso(R) {
   await quadro(j); await j.waitForTimeout(350);
   const bAna = await j.locator('.tk[data-tk="' + idTkAna + '"]').boundingBox();
   const meio = { x: 200, y: bAna.y + bAna.height / 2 };
+  /* no combate, a peça de quem não é mestre anda até o limite da rodada (metade da Velocidade); ela já andou nesta rodada, então começa do zero aqui */
+  const limAna = await j.evaluate((id) => { APP.movIni = {}; const mv = APP.movDe(id, APP.estado.tokens[id]); return mv ? mv.lim : 99; }, idTkAna);
   await j.mouse.move(meio.x, meio.y); await j.mouse.down();
   await j.mouse.move(meio.x, meio.y + 3 * 64, { steps: 10 }); await j.waitForTimeout(400);
   ok(await esperar(m, (a) => APP.estado.tokens[a.id] && APP.estado.tokens[a.id].y === a.y, { id: idTkAna, y: ana0.y + 3 }), 'mestre vê a peça andando antes do jogador soltar');
   await j.mouse.up(); await j.waitForTimeout(200);
   base = await db(m);
   const guarda = Object.keys(base).find((k) => k.startsWith('tokens/') && base[k].nome === 'Guarda');
-  ok(base['tokens/' + idTkAna].y === ana0.y + 3 && base[guarda].y === ana0.y, 'no meio das duas, o jogador pega a peça dele');
+  const anda = Math.min(3, Math.trunc(limAna / 2));
+  ok(base['tokens/' + idTkAna].y === ana0.y + anda && base[guarda].y === ana0.y, 'no meio das duas, o jogador pega a peça dele (lim ' + limAna + ', y ' + base['tokens/' + idTkAna].y + ' de ' + ana0.y + ', guarda ' + base[guarda].y + ')');
+  if (anda < 3) ok(/parou no limite/.test(await j.textContent('#toast')), 'no combate, a peça do jogador para no limite de ' + limAna + ' m (' + await j.textContent('#toast') + ')');
+  if (limAna < 99) {
+    const xAna = base['tokens/' + idTkAna].x;
+    await m.evaluate((a) => APP.banco.token(a.id, { x: a.x + 5 }), { id: idTkAna, x: xAna });
+    await esperar(j, (a) => APP.estado.tokens[a.id].x === a.x + 5, { id: idTkAna, x: xAna });
+    const andouAna = await j.evaluate((id) => APP.movDe(id, APP.estado.tokens[id]).andou, idTkAna);
+    ok(andouAna === 2 * anda, 'o mestre mudar a peça de lugar não conta como passo dela (' + andouAna + ' m)');
+    await m.evaluate((a) => APP.banco.token(a.id, { x: a.x }), { id: idTkAna, x: xAna });
+    await esperar(j, (a) => APP.estado.tokens[a.id].x === a.x, { id: idTkAna, x: xAna });
+  }
   ok(await esperar(j, () => !document.querySelector('.tk.junto')), 'separadas, voltam ao tamanho normal');
   await m.evaluate((k) => APP.banco.apagarToken(k), guarda.split('/')[1]);
 

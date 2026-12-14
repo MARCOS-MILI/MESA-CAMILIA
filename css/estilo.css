@@ -600,6 +600,13 @@ body[data-tela="mapa"] .tela { max-width: none; padding: 0; }
 .tp-x { flex: none; width: 44px; height: 44px; margin-right: -6px; border: 0; background: none; color: var(--texto2); font-size: 1.6rem; cursor: pointer; }
 .tp-sts { margin: 6px 0 2px; }
 .tp-resto { margin: 4px 0 0; font-size: .82rem; color: var(--texto2); }
+.tp-mov { margin: 8px 0 0; font-size: .82rem; color: var(--texto2); }
+.tp-mov p { margin: 0 0 6px; }
+.tp-mov-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-mov-b .bt.on { border-color: var(--azul); color: #fff; }
+.tab-linha.longe line { stroke: #ff5a5a; }
+.tk-alvo.longe { border-color: rgba(255, 90, 90, .9); }
+.tab-m.longe span { background: #ff5a5a; color: #fff; }
 .tp-resto .mc-r { font-size: .72rem; }
 .tp-st { display: grid; grid-template-columns: 40px 1fr 44px 44px; align-items: center; gap: 6px; }
 .tp-st b { font: 700 1.05rem/1 var(--f-tit); }

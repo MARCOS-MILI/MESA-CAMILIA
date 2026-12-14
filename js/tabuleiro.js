@@ -291,15 +291,38 @@
     if (!t || t.tipo === 'obj') return { x: clamp(Math.round(fx), 0, m.w - n), y: clamp(Math.round(fy), 0, m.h - n) };
     return perto(fx, fy, n, a.id, false, m);
   }
-  /* régua do arrasto: linha de onde saiu, quadrado onde vai cair e a distância em metros */
+  /* ---------- deslocamento (livro): no combate, a peça com ficha anda até metade da Velocidade por rodada.
+     Ação complementar: +2 m por ponto de Agilidade. Correr (ação completa): o dobro. Conta de onde ela estava no começo da rodada.
+     O começo fica neste aparelho (APP.movIni), por peça: {r: rodada, x, y, modo: '' | 'comp' | 'correr', fx, fy}.
+     fx/fy é onde a peça ficou no último arrasto daqui: se outro aparelho mudou ela de lugar (mestre, empurrão), o começo anda junto e isso não conta. */
+  APP.movIni = {};
+  function rodadaMesa() { var c = APP.estado.combate; return c && c.ordem && c.ordem.length ? Math.max(1, Math.round(Number(c.rodada) || 1)) : 0; }
+  function movDe(id, t) {
+    var rod = rodadaMesa(); if (!rod || !t || !t.ficha || t.tipo === 'obj') return null;
+    var f = APP.ficha(t.ficha), c = f && APP.c(t.ficha); if (!c) return null;
+    var m0 = APP.movIni[id], m = APP.mapaAtual(), cs = casa(t, m);
+    if (!m0 || m0.r !== rod) m0 = { r: rod, x: cs.x, y: cs.y, modo: '', fx: cs.x, fy: cs.y };
+    else if (!(APP.arrasto && APP.arrasto.id === id) && typeof m0.fx === 'number' && (cs.x !== m0.fx || cs.y !== m0.fy))
+      m0 = { r: rod, x: m0.x + cs.x - m0.fx, y: m0.y + cs.y - m0.fy, modo: m0.modo, fx: cs.x, fy: cs.y };
+    var vel = g.REGRAS.velAtual(f.d, c.vel), desl = Math.ceil(vel / 2), agi = Math.max(0, c.attr.agilidade);
+    var lim = m0.modo === 'correr' ? desl * 2 : m0.modo === 'comp' ? desl + 2 * agi : desl;
+    var andou = Math.round(Math.sqrt(Math.pow(cs.x - m0.x, 2) + Math.pow(cs.y - m0.y, 2)) * m.quad * 2) / 2;
+    return { r: rod, x: m0.x, y: m0.y, modo: m0.modo, fx: m0.fx, fy: m0.fy, desl: desl, lim: lim, agi: agi, andou: andou, vel: vel };
+  }
+  function movFixar(id, t) { var mv = movDe(id, t); if (mv) APP.movIni[id] = { r: mv.r, x: mv.x, y: mv.y, modo: mv.modo, fx: mv.fx, fy: mv.fy }; return mv; }
+  function metrosDe(mv, alvo, m) { return Math.round(Math.sqrt(Math.pow(alvo.x - mv.x, 2) + Math.pow(alvo.y - mv.y, 2)) * m.quad * 2) / 2; }
+  function mt(v) { return String(v).replace('.', ','); }
+  APP.movDe = movDe;
+  /* régua do arrasto: linha de onde saiu, quadrado onde vai cair e a distância em metros (no combate, quanto pode andar) */
   function regua(m) {
     var a = APP.arrasto, t = a && T()[a.id]; if (!t) return '';
     var meio = tam(t) * C / 2, alvo = encaixe(a, m);
     var x1 = a.de.x * C + meio, y1 = a.de.y * C + meio, x2 = a.px.x + meio, y2 = a.px.y + meio;
     var q = Math.sqrt(Math.pow(alvo.x - a.de.x, 2) + Math.pow(alvo.y - a.de.y, 2)), metros = Math.round(q * m.quad * 2) / 2;
-    return '<svg class="tab-linha" width="' + m.w * C + '" height="' + m.h * C + '" aria-hidden="true"><line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/></svg>' +
-      '<div class="tk-alvo" style="width:' + tam(t) * C + 'px;height:' + tam(t) * C + 'px;transform:translate3d(' + alvo.x * C + 'px,' + alvo.y * C + 'px,0)"></div>' +
-      '<b class="tab-m" style="transform:translate3d(' + x2 + 'px,' + (y2 - meio) + 'px,0)"><span>' + String(metros).replace('.', ',') + ' m</span></b>';
+    var mv = movDe(a.id, t), usa = mv ? metrosDe(mv, alvo, m) : 0, passou = mv && usa > mv.lim;
+    return '<svg class="tab-linha' + (passou ? ' longe' : '') + '" width="' + m.w * C + '" height="' + m.h * C + '" aria-hidden="true"><line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/></svg>' +
+      '<div class="tk-alvo' + (passou ? ' longe' : '') + '" style="width:' + tam(t) * C + 'px;height:' + tam(t) * C + 'px;transform:translate3d(' + alvo.x * C + 'px,' + alvo.y * C + 'px,0)"></div>' +
+      '<b class="tab-m' + (passou ? ' longe' : '') + '" style="transform:translate3d(' + x2 + 'px,' + (y2 - meio) + 'px,0)"><span>' + (mv ? mt(usa) + ' de ' + mt(mv.lim) + ' m' : mt(metros) + ' m') + '</span></b>';
   }
   function moverPeca() {
     var a = APP.arrasto; if (!a) return;
@@ -349,6 +372,20 @@
       '<button class="bt mini tab-z" data-a="tab-zoom" data-v="1" aria-label="Aproximar" title="Aproximar (tecla +)">+</button>' +
       '<button class="bt mini tab-z" data-a="tab-centro" aria-label="Centralizar" title="Centralizar (tecla 0)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg></button></div>';
   }
+  function movHtml(id, t, pode) {
+    var mv = pode && !prep() && movDe(id, t); if (!mv) return '';
+    var b = function (modo, txt) { return '<button class="bt mini' + (mv.modo === modo ? ' on' : '') + '" data-a="mov-modo" data-v="' + modo + '">' + txt + '</button>'; };
+    return '<div class="tp-mov" data-key="mov' + h(id) + '"><p>Anda até <b>' + mt(mv.lim) + ' m</b> nesta rodada' + (mv.andou ? ' (já andou ' + mt(mv.andou) + ' m)' : '') +
+      '. Deslocamento: metade da Velocidade ' + mv.vel + '.</p><div class="tp-mov-b">' + b('', 'Normal ' + mt(mv.desl) + ' m') +
+      b('comp', 'Andar mais +' + 2 * mv.agi + ' m') + b('correr', 'Correr ' + mt(mv.desl * 2) + ' m') + '</div></div>';
+  }
+  A['mov-modo'] = function (modo) {
+    var id = APP.sel, t = selecionada(); if (!podeMover(t)) return;
+    var mv = movFixar(id, t); if (!mv) return;
+    APP.movIni[id].modo = modo === 'comp' || modo === 'correr' ? modo : '';
+    if (modo) APP.toast(modo === 'correr' ? 'Correr gasta a ação completa da vez.' : 'Andar mais gasta a ação complementar.');
+    APP.render();
+  };
   function painel(t) {
     if (!t) return '';
     var id = APP.sel, f = t.ficha ? APP.ficha(t.ficha) : null, c = f && APP.pode(f) ? APP.c(t.ficha) : null, pode = podeMover(t);
@@ -369,7 +406,7 @@
       (st ? '<div class="tp-sts" data-f="' + h(t.ficha) + '">' + st + '</div>' : '') +
       (travada(t) ? '<p class="trava">Preso: não sai do lugar' + (APP.gm ? ' (o mestre ainda pode arrastar)' : '') + '.</p>' : '') +
       (f && pode && APP.condHtml && APP.condHtml(t.ficha) ? '<div class="tp-cds" data-f="' + h(t.ficha) + '">' + APP.condHtml(t.ficha) + '</div>' : '') +
-      (!t.ficha && t.tipo !== 'obj' && APP.pecaCondHtml ? APP.pecaCondHtml(id, t) : '') +
+      (!t.ficha && t.tipo !== 'obj' && APP.pecaCondHtml ? APP.pecaCondHtml(id, t) : '') + movHtml(id, t, pode) +
       (!t.ficha && t.tipo !== 'obj' && APP.gm ? '<p class="nota mini">Peça sem ficha: aceita condição, mas não tem PV. Pra ter PV, crie um NPC na Mesa e ponha a peça dele.</p>' : '') + agir +
       '<div class="tp-bts">' +
       (APP.gm && t.tipo === 'obj' ? '<input class="in mini" value="' + h(t.nome || '') + '" maxlength="40" placeholder="Nome (só você vê)" data-a-mudar="tk-nome" aria-label="Nome do objeto">' : '') +
@@ -422,7 +459,7 @@
     if (APP.nevoaModo && APP.gm) { G = { tipo: 'nevoa', moveu: true }; pintar(e.clientX, e.clientY); return; }
     var id = tocada(e), t = id && T()[id], presa = t && podeMover(t) && !APP.gm && travada(t);
     G = { tipo: t && podeMover(t) && !presa ? 'peca' : 'pan', id: id, toque: t ? id : null, p0: pt(e), v0: copia(APP.vista), moveu: false, presa: presa };
-    if (G.tipo === 'peca') { G.de = casa(t, APP.mapaAtual()); vivo.id = id; vivo.x = G.de.x; vivo.y = G.de.y; }
+    if (G.tipo === 'peca') { G.de = casa(t, APP.mapaAtual()); vivo.id = id; vivo.x = G.de.x; vivo.y = G.de.y; if (!prep()) movFixar(id, t); }
   });
   window.addEventListener('pointermove', function (e) {
     if (!P[e.pointerId] || !G) return;
@@ -464,13 +501,27 @@
     }
     if (g0.tipo !== 'peca' || !APP.arrasto) return;
     var a = APP.arrasto, alvo = encaixe(a, APP.mapaAtual()), t = T()[a.id];
+    var mv = t && !prep() && movDe(a.id, t), usa = mv ? metrosDe(mv, alvo, APP.mapaAtual()) : 0;
     APP.arrasto = null; clearTimeout(vivo.t); vivo.t = 0;
+    if (mv && usa > mv.lim) {
+      var dica = mv.modo === 'correr' ? '' : ' No painel da peça: ' + (mv.modo ? '' : 'Andar mais (ação complementar, +' + 2 * mv.agi + ' m) ou ') + 'Correr (ação completa, ' + mt(mv.desl * 2) + ' m).';
+      if (!APP.gm) {
+        /* para no limite, na direção que arrastou (ou volta pra onde estava, se não couber) */
+        var m1 = APP.mapaAtual(), k = mv.lim / usa, para = perto(mv.x + Math.trunc((alvo.x - mv.x) * k), mv.y + Math.trunc((alvo.y - mv.y) * k), tam(t), a.id, false, m1);
+        alvo = para && metrosDe(mv, para, m1) <= mv.lim ? para : { x: a.de.x, y: a.de.y };
+        APP.toast(nomeDe(t) + ' anda até ' + mt(mv.lim) + ' m nesta rodada: parou no limite.' + dica);
+        if (alvo.x === a.de.x && alvo.y === a.de.y) { t.x = alvo.x; t.y = alvo.y; B.peca(a.id, { x: alvo.x, y: alvo.y }).catch(erro); movFim(a.id, alvo); APP.render(); return; }
+      } else APP.toast(nomeDe(t) + ' passou do deslocamento: ' + mt(usa) + ' de ' + mt(mv.lim) + ' m (o mestre pode).');
+    }
     if (t && (alvo.x !== t.x || alvo.y !== t.y)) {
       t.x = alvo.x; t.y = alvo.y;
       B.peca(a.id, { x: alvo.x, y: alvo.y }).catch(erro);
     }
+    if (t) movFim(a.id, alvo);
     APP.render();
   }
+  /* onde a peça ficou no arrasto daqui (o que mudar depois disso veio de fora e não conta como passo) */
+  function movFim(id, alvo) { var m0 = APP.movIni[id]; if (m0) { m0.fx = alvo.x; m0.fy = alvo.y; } }
   window.addEventListener('pointerup', soltar);
   window.addEventListener('pointercancel', soltar);
   document.addEventListener('wheel', function (e) {
@@ -835,8 +886,11 @@
   /* ---------- peça acompanha a ficha (nome e foto) ---------- */
   var tSync, fazendo = {};
   function sincronizar() { clearTimeout(tSync); tSync = setTimeout(sincronizarJa, 300); }
-  /* a peça leva a DT pra acertar (Velocidade, 0 se Imobilizado): quem não lê a ficha vê a DT por ela */
-  function dtDe(f, fid) { var pr = !!(f.d.cond && f.d.cond.imobilizado); return { dt: pr ? 0 : APP.c(fid).vel, preso: pr }; }
+  /* a peça leva a DT pra acertar (Velocidade com as condições, 0 se Imobilizado): quem não lê a ficha vê a DT por ela */
+  function dtDe(f, fid) {
+    var pr = g.DADOS.CONDICOES.some(function (c) { return c.dt0 && f.d.cond && f.d.cond[c.id]; });
+    return { dt: g.REGRAS.velAtual(f.d, APP.c(fid).vel), preso: pr };
+  }
   function sincronizarJa() {
     if (!APP.banco || APP.estado.modo !== 'ok') return;
     var T = APP.estado.tokens || {};

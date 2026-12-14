@@ -18,7 +18,7 @@
 
   function nova(tipo) {
     var npc = tipo === 'npc' || tipo === 'npc-maldicao';
-    return {
+    var r = {
       v: 1,
       nome: npc ? (tipo === 'npc-maldicao' ? 'Maldição' : 'NPC') : '',
       jogador: '', foto: '',
@@ -39,11 +39,14 @@
       combate: { fort: 0, limax: false, arma: '' },
       notas: ''
     };
+    if (tipo === 'npc-maldicao') r.malTipo = 'vingativo';
+    return r;
   }
 
   /* completa o que faltar com o padrão e troca listas por mapas com id */
   function normalizar(d) {
     var base = nova(d && d.especie === 'maldicao' ? 'npc-maldicao' : 'pj');
+    delete base.malTipo;
     function fundir(alvo, fonte) {
       Object.keys(fonte).forEach(function (k) {
         var v = fonte[k];
@@ -64,6 +67,10 @@
 
   function contexto(d) {
     var esp = D.ESPECIES[d.especie] || D.ESPECIES.humano;
+    if (esp.tipos) {
+      var tp = esp.tipos[d.malTipo];
+      esp = Object.assign({}, esp, tp ? { base: tp.base, grau: tp.grau, tipo: tp } : { semTipo: true });
+    }
     var pec = D.PECULIARIDADES[d.pec] || D.PECULIARIDADES.nenhuma;
     var graus = esp.maldicao ? D.GRAUS_MALDICAO : D.GRAUS;
     var gi = clamp(Math.round(n(d.grau)), 0, graus.length - 1);
@@ -94,7 +101,8 @@
     /* custo de PEA combinado com o mestre (ex.: técnica paga em PV); vazio segue a conta */
     if (t.peaFixo !== undefined && t.peaFixo !== null && String(t.peaFixo).trim() !== '' && isFinite(Number(t.peaFixo))) r0.pea = Math.max(0, Number(t.peaFixo));
     if (opt.seisolhos) { r0.pea = Math.ceil(r0.pea / 2); r0.drenagem = Math.ceil(r0.drenagem / 2); }
-    if (opt.limax) { r0.pea *= 2; r0.pe *= 2; r0.drenagem *= 2; }
+    /* Liberação Máxima: dobra o custo e todos os valores (alcance e duração também; o dano dobra no ataque) */
+    if (opt.limax) { r0.pea *= 2; r0.pe *= 2; r0.drenagem *= 2; r0.alcance *= 2; r0.duracao *= 2; }
     return r0;
   }
 
@@ -155,7 +163,9 @@
   function calc(d) {
     var cx = contexto(d), esp = cx.esp, pec = cx.pec, G = cx.grau, gi = cx.gi;
     var avisos = [];
-    if (esp.conferir) avisos.push('Os números base de ' + esp.nome + ' ainda não foram conferidos com o livro. Acerte PV, PEA e PE em Ajustes.');
+    if (esp.semTipo) avisos.push('Escolha a classificação da maldição: PV, PEA e PE do livro dependem dela.');
+    if (esp.semPec && d.pec && d.pec !== 'nenhuma') avisos.push(esp.nome + ' não tem peculiaridade.');
+    if (pec.soHumano && d.especie !== 'humano') avisos.push(pec.nome + ' só pode ser Humano.');
 
     /* atributos efetivos e limites */
     var a = {}, lim = {}, paGasto = 0, acima = 0;
@@ -202,7 +212,6 @@
     if (d.pec === 'rf') pv = 1;
     if (esp.semPV) pv = 0;
     pv = Math.max(0, pv); pea = Math.max(0, pea); pe = Math.max(0, pe);
-    if (d.pec === 'mundano' && d.especie !== 'humano') avisos.push('Mundano só pode ser Humano.');
 
     /* equipamento */
     var equip = lista(d.equip), carga = 0, pesada = false;
@@ -214,18 +223,18 @@
 
     /* maestria e PM */
     var ma = d.maestria || {};
-    var libIni = d.pec === 'rac' ? 0 : d.pec === 'seisolhos' ? 2 : 1;
-    var lib = Math.max(n(ma.liberacao), libIni);
+    var libIni = pec.semMaestria ? 0 : d.pec === 'seisolhos' ? 2 : 1;
+    var lib = pec.semMaestria ? 0 : Math.max(n(ma.liberacao), libIni);
     var itensPM = [];
     function pm(nome, v) { if (v) itensPM.push({ nome: nome, v: v }); return v; }
     var pmGasto = pm('Liberação', lib - libIni) + pm('Anti-Domínio', n(ma.antidominio)) + pm('Barreiras', n(ma.barreiras)) + pm('Shikigamis', n(ma.shikigami));
-    pmGasto += pm('Especialização avançada', d.especAv ? 1 : 0);
+    pmGasto += pm('Especialização avançada', d.especAv ? 2 : 0);
     lista(d.mechas).forEach(function (me) { pmGasto += pm('Mecha ' + (me.nome || ''), 3 + clamp(Math.round(n(me.nivel, 1)), 1, 3) - 1); });
     lista(d.marcial).forEach(function (gm) { pmGasto += pm('Golpe ' + (gm.nome || ''), 2 + n(gm.melhorias)); });
     pmGasto += pm('Trocas', n(tr.pv) + n(tr.pea) + n(tr.pe));
     var pmTotal = G.pm + (d.pec === 'seminata' ? semis : 0) + n(aj.pm);
     if (pmGasto > pmTotal) avisos.push('Gastou ' + pmGasto + ' PM de ' + pmTotal + '.');
-    if (pec.semMaestria && (n(ma.liberacao) + n(ma.antidominio) + n(ma.barreiras) + n(ma.shikigami)) > 0) avisos.push(pec.nome + ' não tem maestria.');
+    if (pec.semMaestria && (n(ma.liberacao) > 1 || n(ma.antidominio) + n(ma.barreiras) + n(ma.shikigami) > 0)) avisos.push(pec.nome + ' não tem maestria.');
     if (d.especAv && G.nivel < 4) avisos.push('Especialização avançada só a partir do Semi-Grau 1.');
     D.MAESTRIAS.forEach(function (tr0) {
       var nv = tr0.id === 'liberacao' ? lib : n(ma[tr0.id]);
@@ -374,7 +383,9 @@
      e contra ('dano' ou id de condição: quem atacou leva o dado da técnica de volta). emSi/emSiT: condição em quem usa, ao usar.
      contAte (id de condição): o dano por turno não conta turno, dura enquanto o alvo tiver essa condição (Espinhos nas correntes). */
   var PALAVRAS_COND = [['imobiliz', 'imobilizado'], ['agarr', 'agarrado'], ['atordo', 'atordoado'], ['caíd', 'caido'], ['caid', 'caido'], ['derrub', 'caido'],
-    ['anul', 'anulado'], ['incapacit', 'anulado'], ['ceg', 'cego'], ['envenen', 'envenenado'], ['sangr', 'sangrando'], ['queim', 'queimando'], ['amedront', 'amedrontado'], ['lent', 'lento']];
+    ['anul', 'anulado'], ['incapacit', 'anulado'], ['ceg', 'cego'], ['envenen', 'envenenado'], ['sangr', 'sangrando'], ['queim', 'queimando'], ['amedront', 'amedrontado'], ['lent', 'lento'],
+    ['congel', 'congelado'], ['paralis', 'paralisado'], ['confus', 'confuso'], ['eletrific', 'eletrificado'], ['inconsc', 'inconsciente'], ['molhad', 'molhado'],
+    ['surd', 'surdo'], ['invis', 'invisivel'], ['ocult', 'oculto']];
   function condDaPalavra(w) {
     w = String(w || '').toLowerCase();
     for (var i = 0; i < PALAVRAS_COND.length; i++) if (w.indexOf(PALAVRAS_COND[i][0]) === 0) return PALAVRAS_COND[i][1];
@@ -391,6 +402,7 @@
   var RX_FERE = /dano|golpe|ataca|acert|fere|ferir|corta|perfura|explo/i;
   var RX_AREA_M = /(?:campo|[aá]rea|raio|zona|c[ií]rculo|onda|explos[aã]o)[^.\n]{0,45}?(\d+)\s*(?:m\b|metros?)/i;
   var RX_AREA = /\bem\s+[aá]rea\b|ataque\s+em\s+[aá]rea/i;
+  var RX_PRESOS = /todas\s+as\s+correntes|todos\s+(?:os\s+)?(?:alvos\s+)?(?:que\s+(?:est[aã]o\s+)?)?(?:pres[oa]s|imobilizad)/i;
   var RX_AREA_EU = /no\s+centro|centro\s+(?:dele|de\s+si)|(?:em\s+volta|ao\s+redor)\s+(?:dele|de\s+si|d[oe]\s+usu|de\s+quem\s+usa)|\baura\b/i;
   var RX_JOGA = /arremess|lan[cç]a(?:r|do|dos)?\s+(?:o\s+|a\s+)?(?:alvo|inimigo|oponente|pessoa|longe)|joga(?:r|do)?\s+(?:o\s+|a\s+)?(?:alvo|inimigo|oponente|longe)|\btaca(?:r)?\b/i;
   var RX_FOGO = /pe(?:g|gu)(?:a|ar|e|ou)\s+fogo|em\s+chamas|incendei/i;
@@ -428,6 +440,7 @@
     if ((m = txt.match(RX_AREA_M))) r.area = clamp(n(m[1]), 1, 60);
     else if (RX_AREA.test(txt)) r.area = tecnica(t || {}).alcance;
     if (r.area) r.centro = RX_AREA_EU.test(txt) ? 'eu' : 'alvo';
+    if (RX_PRESOS.test(txt)) r.presos = true;
     if ((m = txt.match(RX_PRECISA)) && condDaPalavra(m[1])) r.precisa = condDaPalavra(m[1]);
     if (RX_VAMP.test(txt)) { m = txt.match(/(\d{1,3})\s*%[^.\n]*?dano|\b(metade|ter[cç]o|todo)\b[^.\n]*?dano/i); r.vamp = !m ? 50 : m[1] ? clamp(n(m[1]), 1, 100) : /ter/i.test(m[2]) ? 33 : /todo/i.test(m[2]) ? 100 : 50; }
     if ((m = txt.match(RX_EMPURRA))) r.empurra = Math.max(1, Math.min(10, /^q/i.test(m[2]) ? n(m[1]) : Math.ceil(n(m[1]) / 2)));
@@ -467,7 +480,8 @@
     return /pistola|rev[oó]lver|rifle|fuzil|espingarda|\barco\b|besta|arremess|disparo|tiro/i.test(s) ? 20 : 0;
   }
   function tecAlvo(t, d) {
-    var det = detectar(t, d), tc = tecnica(t);
+    var lm = !!(d && d.combate && d.combate.limax), x2 = lm ? 2 : 1;
+    var det = detectar(t, d), tc = tecnica(t, { limax: lm });
     function v(k) { return t[k] !== undefined && t[k] !== null ? t[k] : det[k]; }
     var ids = D.CONDICOES.map(function (c) { return c.id; });
     var cond = String(v('cond') || ''), precisa = String(v('precisa') || ''), contDado = String(v('contDado') || '').trim();
@@ -475,19 +489,21 @@
     if (ids.indexOf(precisa) < 0) precisa = '';
     var contAte = String(v('contAte') || '');
     if (ids.indexOf(contAte) < 0) contAte = '';
-    var cont = contDado && rolar(contDado) ? { nome: String(v('contNome') || 'Dano por turno').slice(0, 20), dado: contDado, t: contAte ? 0 : clamp(Math.round(n(v('contT')) || tc.duracao), 1, 20), ate: contAte } : null;
+    var cont = contDado && rolar(contDado) ? { nome: String(v('contNome') || 'Dano por turno').slice(0, 20), dado: contDado, t: contAte ? 0 : clamp(n(v('contT')) ? Math.round(n(v('contT'))) * x2 : tc.duracao, 1, 20), ate: contAte } : null;
     var dado = t.dado && rolar(t.dado) ? String(t.dado) : '', emp = clamp(Math.round(n(v('empurra'))), 0, 10);
     var atk = D.ATRIBUTOS.some(function (a) { return a.id === t.atk; }) ? t.atk : 'jujutsu';
-    var area = clamp(Math.round(n(v('area'))), 0, 60), txt = String(t.texto || '') + ' ' + String(t.efeitos || '');
-    var USOS = ['ataque', 'protege', 'nada'], uso = USOS.indexOf(t.uso) >= 0 ? t.uso : (cond || cont || emp || area) ? 'ataque' : det.uso || (dado ? 'ataque' : 'nada');
+    var area = clamp(Math.round(n(v('area'))) * x2, 0, 60), txt = String(t.texto || '') + ' ' + String(t.efeitos || '');
+    var presos = !!v('presos'), cg = String(t.comGolpe || '');
+    var USOS = ['ataque', 'protege', 'nada'], uso = USOS.indexOf(t.uso) >= 0 ? t.uso : (cond || cont || emp || area || presos || cg) ? 'ataque' : det.uso || (dado ? 'ataque' : 'nada');
     var emSi = String(v('emSi') || ''), contra = String(v('contra') || '');
     if (ids.indexOf(emSi) < 0) emSi = '';
     if (contra !== 'dano' && ids.indexOf(contra) < 0) contra = '';
-    return { ataque: uso === 'ataque', uso: uso, dado: dado, cond: cond, condT: cond ? clamp(Math.round(n(t.condT)) || tc.duracao, 1, 20) : 0,
+    return { ataque: uso === 'ataque', uso: uso, dado: dado, cond: cond, condT: cond ? clamp(Math.round(n(t.condT)) * x2 || tc.duracao, 1, 20) : 0,
       cont: cont, empurra: emp, precisa: precisa, atk: atk, vamp: clamp(Math.round(n(v('vamp'))), 0, 100),
       area: area, centro: area ? (v('centro') === 'eu' ? 'eu' : 'alvo') : '', borda: !!area && /bordas?\b/i.test(txt),
       anula: v('anula') === 'tudo' ? 'tudo' : 'tec', contra: uso === 'protege' ? contra : '', emSi: emSi, emSiT: emSi ? clamp(Math.round(n(v('emSiT'))) || 1, 1, 20) : 0, protUsos: clamp(Math.round(n(v('protUsos'))), 0, 9),
-      protT: v('protT') !== undefined && v('protT') !== '' ? clamp(Math.round(n(v('protT'))), 0, 20) : tc.duracao, duracao: tc.duracao };
+      protT: v('protT') !== undefined && v('protT') !== '' ? clamp(Math.round(n(v('protT'))), 0, 20) : tc.duracao, duracao: tc.duracao,
+      presos: presos && !area, comGolpe: cg === 'punho' || cg === 'arma' || (d && d.equip && d.equip[cg]) ? cg : '' };
   }
   /* condições que travam algo agora: {mover, agir, reagir, por: [ids]} */
   function travas(d) {
@@ -500,6 +516,24 @@
     if (r.agir) r.tec = true;
     return r;
   }
+  /* Velocidade agora, com as condições: Imobilizado, Congelado e Paralisado zeram; Derrubado -3, Atordoado -4... É a DT pra acertar. */
+  function velAtual(d, vel) {
+    var zero = false, mod = 0;
+    D.CONDICOES.forEach(function (c) {
+      if (!(d && d.cond && d.cond[c.id])) return;
+      if (c.dt0) zero = true; else mod += n(c.vel);
+    });
+    return zero ? 0 : Math.max(0, n(vel) + mod);
+  }
+  /* bônus ou penalidade das condições num teste do atributo (Amedrontado -1 em tudo, Envenenado -2 em Físico) */
+  function penal(d, at) {
+    var t = 0;
+    D.CONDICOES.forEach(function (c) {
+      if (!c.teste || !(d && d.cond && d.cond[c.id])) return;
+      t += n(c.teste.todos) + n(c.teste[at]);
+    });
+    return t;
+  }
   /* o que dá pra atualizar sozinho na ficha (campo vazio que o texto preenche) e o que vale conferir */
   function conferir(d) {
     var auto = [], avisos = [], nomeC = function (id) { var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; };
@@ -511,11 +545,11 @@
       por('empurra', 'empurra ' + det.empurra + ' quadrado' + (det.empurra > 1 ? 's' : ''));
       por('area', 'ataque em área, ' + det.area + ' m de raio' + (det.centro === 'eu' ? ' em volta de quem usa' : ' em volta do alvo'));
       if (det.area) por('centro', '');
+      por('presos', 'uma ordem só pega todos que quem usa prendeu');
       if (det.uso === 'protege') por('anula', '');
       por('contra', 'quem atacou leva o dano de volta' + (det.contra && det.contra !== 'dano' ? ' e fica ' + nomeC(det.contra) : ''));
       por('emSi', 'ao usar, quem usa fica ' + nomeC(det.emSi) + ' por ' + det.emSiT + ' turno' + (det.emSiT > 1 ? 's' : ''));
       if (det.emSi) por('emSiT', '');
-      if (det.cond === 'queimando' && !det.contDado && !t.contDado) avisos.push(nm + ': deixa o alvo Queimando, mas sem dano por turno. Combine com o mestre e ponha em "Dano por turno".');
       por('vamp', 'Vampirismo, quem usa recupera ' + (det.vamp === 50 ? 'metade' : det.vamp + '%') + ' do PV que o alvo perder' + (det.cond ? ' enquanto estiver ' + nomeC(det.cond) : ''));
       por('uso', det.uso === 'protege' ? 'protege quem usa (anula ' + (det.anula === 'tudo' ? 'qualquer golpe' : 'técnica de Jujutsu') + ' que acertar' + (det.protUsos === 1 ? ', uma vez' : '') + ')' : 'não é ataque (só gasta e avisa a mesa)');
       ['protUsos', 'protT'].forEach(function (k) { if (det[k] !== undefined && (t[k] === undefined || t[k] === null)) auto.push({ k: p + k, v: det[k], txt: '' }); });
@@ -549,6 +583,6 @@
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
-    detectar: detectar, tecAlvo: tecAlvo, travas: travas, conferir: conferir, alcanceArma: alcanceArma
+    detectar: detectar, tecAlvo: tecAlvo, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma
   };
 })(typeof window !== 'undefined' ? window : globalThis);

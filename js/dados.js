@@ -11,13 +11,21 @@
     { id: 'carisma', nome: 'Carisma', curto: 'CAR', bonus: '+2 PE' }
   ];
 
-  /* base: [PV, PEA, PE]. grau: por grau, fixo + atributo. conferir: números que ainda não vieram do livro. */
+  /* base: [PV, PEA, PE]. grau: por grau, fixo + atributo. tipos: a Maldição tira base e grau da classificação (d.malTipo). */
   var ESPECIES = {
     humano: { nome: 'Humano', base: [12, 16, 5], grau: { pv: [12, 'fisico'], pea: [12, 'jujutsu'], pe: [2, 'intelecto'] }, limites: {}, resumo: 'Espécie padrão, sem bônus nem restrição.' },
     mestico: { nome: 'Mestiço', base: [12, 20, 5], grau: { pv: [10, 'fisico'], pea: [12, 'jujutsu'], pe: [2, 'agilidade'] }, limites: { fisico: 5, agilidade: 5 }, semEAR: true, resumo: 'Limite 5 em Físico e Agilidade. Sem Energia Reversa (tem regeneração própria com Liberação 5). Sangue venenoso: 2d10 por turno, 4 turnos. Recebe 1,5x de reversão de feitiço.' },
     shimuriano: { nome: 'Shimuriano', base: [10, 20, 5], grau: { pv: [10, 'fisico'], pea: [12, 'jujutsu'], pe: [3, 'intelecto'] }, limites: { jujutsu: 5, intelecto: 5 }, resumo: 'Limite 5 em Jujutsu e Intelecto. Terceiro olho: saber algo com Intelecto DT 18, ou o "tudo ou nada" contra alguém do mesmo grau ou menor.' },
-    corpo: { nome: 'Corpo Amaldiçoado Autoconsciente', base: [0, 0, 0], grau: { pv: [0, 'fisico'], pea: [0, 'jujutsu'], pe: [0, 'intelecto'] }, limites: {}, semPV: true, nucleos: true, conferir: true, resumo: 'Não tem PV. Com 1 núcleo, ganha +2 PA.' },
-    maldicao: { nome: 'Maldição', base: [0, 0, 0], grau: { pv: [0, 'fisico'], pea: [0, 'jujutsu'], pe: [0, 'intelecto'] }, limites: {}, maldicao: true, semEAR: true, livreDoMinimo: true, conferir: true, resumo: 'Graus próprios, sem semi-grau. Sem Energia Reversa. Pode gastar o PEA até zero.' }
+    corpo: { nome: 'Corpo Amaldiçoado Autoconsciente', base: [0, 16, 5], grau: { pv: [0, 'fisico'], pea: [12, 'jujutsu'], pe: [2, 'agilidade'] }, limites: { jujutsu: 3, fisico: 5, agilidade: 5, intelecto: 5, carisma: 5 }, semPV: true, nucleos: true, semPec: true, resumo: 'Não tem PV. Jujutsu até 3, o resto até 5. Não tem peculiaridade. Com 1 núcleo, +2 PA. Trocar de núcleo gasta uma ação principal; só morre quando todos os núcleos caem.' },
+    maldicao: { nome: 'Maldição', base: [0, 0, 0], grau: { pv: [0, 'fisico'], pea: [0, 'jujutsu'], pe: [0, 'intelecto'] }, limites: { jujutsu: 0, fisico: 0, agilidade: 0, intelecto: 0, carisma: 0 }, maldicao: true, semEAR: true, livreDoMinimo: true, tipos: {
+      vingativo: { nome: 'Espírito Vingativo', base: [12, 12, 5], grau: { pv: [12, 'fisico'], pea: [12, 'jujutsu'], pe: [2, 'intelecto'] } },
+      desastre: { nome: 'Imaginário: Desastre Natural', base: [10, 24, 6], grau: { pv: [10, 'fisico'], pea: [14, 'jujutsu'], pe: [1, 'agilidade'] } },
+      nominal: { nome: 'Imaginário: Nominal', base: [12, 10, 4], grau: { pv: [12, 'fisico'], pea: [8, 'jujutsu'], pe: [1, 'agilidade'] } },
+      folclorico: { nome: 'Imaginário: Folclórico', base: [12, 22, 5], grau: { pv: [10, 'fisico'], pea: [10, 'jujutsu'], pe: [2, 'intelecto'] } },
+      divino: { nome: 'Imaginário: Divino', base: [20, 22, 6], grau: { pv: [8, 'fisico'], pea: [14, 'jujutsu'], pe: [2, 'intelecto'] } },
+      doenca: { nome: 'Doença Específica', base: [12, 20, 4], grau: { pv: [8, 'fisico'], pea: [12, 'jujutsu'], pe: [3, 'intelecto'] } },
+      indefinida: { nome: 'Indefinida', base: [8, 12, 3], grau: { pv: [10, 'fisico'], pea: [10, 'jujutsu'], pe: [0, 'agilidade'] } }
+    }, resumo: 'Sem limite de atributo. Graus próprios, sem semi-grau. Sem Energia Reversa: troca PEA por PV como ação principal. Pode gastar o PEA até zero, mas com PEA zerado é destruída. Reversão de feitiço dá o dobro nela.' }
   };
 
   /* pm e pa já acumulados. passo: quanto vale no bônus de grau. cheio: grau inteiro (não é semi).
@@ -42,17 +50,18 @@
     { id: 'esp4', nome: 'Especial 4', pm: 15, pa: 11, nivel: 6, cheio: true }
   ];
 
-  /* zera: atributos que ficam em 0. limites: troca o limite (0 = sem limite). semEAR: não aprende Energia Reversa. */
+  /* zera: atributos que ficam em 0. limites: troca o limite (0 = sem limite). semEAR: não aprende Energia Reversa.
+     soHumano: só Humano pode ter. semMaestria: zero em todas as maestrias, Liberação inclusive. */
   var PECULIARIDADES = {
     nenhuma: { nome: 'Nenhuma', resumo: '' },
     gemeo: { nome: 'Gêmeo', gemeo: true, resumo: '-1 PA (+2 se o gêmeo morreu). PEA é a média dos dois, arredondada pra cima. Gêmeo morto: PEA dobra.' },
-    rac: { nome: 'Restrição Amaldiçoada Completa', zera: ['jujutsu'], limites: { fisico: 0, agilidade: 0 }, semEAR: true, restricao: true, semMaestria: true, resumo: 'PEA 0, Jujutsu 0, sem maestria. +1 PA por grau cheio. Sem limite em Físico e Agilidade.' },
-    rai: { nome: 'Restrição Amaldiçoada Inativa', gemeo: true, bonus: { fisico: 1, agilidade: 1 }, limites: { fisico: 5, agilidade: 5 }, semEAR: true, restricao: true, resumo: '+1 em Físico e Agilidade (limite 5). PEA é metade do PEA do gêmeo.' },
-    rf: { nome: 'Restrição Física', zera: ['fisico', 'agilidade'], limites: { jujutsu: 0, intelecto: 0 }, semEAR: true, restricao: true, resumo: 'Físico 0, Agilidade 0 e 1 PV. +2 PA por grau. Sem limite em Jujutsu e Intelecto.' },
-    seminata: { nome: 'Sem Técnica Inata', limites: { jujutsu: 3, fisico: 6 }, resumo: '+2 PA. Jujutsu até 3, Físico até 6. +1 PM no Semi-Grau 2, no Semi-Grau 1 e no Especial.' },
-    absurdo: { nome: 'Absurdo', zera: ['jujutsu'], resumo: 'Jujutsu 0. Fica só com o PEA base da espécie.' },
-    mundano: { nome: 'Mundano', zera: ['jujutsu'], fixos: true, resumo: 'Só Humano. Todos os atributos em 1, Jujutsu 0.' },
-    seisolhos: { nome: 'Seis Olhos', resumo: '+40 PEA. Liberação começa em 2. Custos de PEA pela metade.' }
+    rac: { nome: 'Restrição Amaldiçoada Completa', soHumano: true, zera: ['jujutsu'], limites: { fisico: 0, agilidade: 0 }, semEAR: true, restricao: true, semMaestria: true, resumo: 'PEA 0, Jujutsu 0, sem maestria. +1 PA por grau cheio. Sem limite em Físico e Agilidade.' },
+    rai: { nome: 'Restrição Amaldiçoada Inativa', soHumano: true, semMaestria: true, gemeo: true, bonus: { fisico: 1, agilidade: 1 }, limites: { fisico: 5, agilidade: 5 }, semEAR: true, restricao: true, resumo: '+1 em Físico e Agilidade (limite 5). PEA é metade do PEA do gêmeo.' },
+    rf: { nome: 'Restrição Física', soHumano: true, zera: ['fisico', 'agilidade'], limites: { jujutsu: 0, intelecto: 0 }, semEAR: true, restricao: true, resumo: 'Físico 0, Agilidade 0 e 1 PV. +2 PA por grau. Sem limite em Jujutsu e Intelecto.' },
+    seminata: { nome: 'Sem Técnica Inata', soHumano: true, limites: { jujutsu: 3, fisico: 6 }, resumo: '+2 PA. Jujutsu até 3, Físico até 6. +1 PM no Semi-Grau 2, no Semi-Grau 1 e no Especial.' },
+    absurdo: { nome: 'Absurdo', soHumano: true, semMaestria: true, zera: ['jujutsu'], resumo: 'Jujutsu 0, sem maestria. Fica só com o PEA base da espécie. Com arma amaldiçoada, acerto em maldição ou feiticeiro é crítico.' },
+    mundano: { nome: 'Mundano', soHumano: true, semMaestria: true, zera: ['jujutsu'], fixos: true, resumo: 'Só Humano. Todos os atributos em 1, Jujutsu 0, sem maestria.' },
+    seisolhos: { nome: 'Seis Olhos', resumo: '+40 PEA. Liberação começa em 2. Custos de PEA pela metade. Gasta 1 PE por turno com os olhos descobertos (a venda evita).' }
   };
 
   /* níveis de maestria. req: nível mínimo de grau (escala dos feiticeiros) e outras exigências. */
@@ -93,28 +102,42 @@
     ] }
   ];
 
-  /* trava: o que a condição impede de verdade no site (mover a peça, agir, reagir). dt0: acerto nele é automático; maisDado: dano nele +1 dado */
+  /* Condições do livro (p. 52) e três do site (Agarrado, Anulado, Lento). trava: o que impede (mover, agir, reagir, tec).
+     dt0: Velocidade 0, acerto nele é automático. maisDado: dano nele +1 dado. maisDano: dado extra em quem acerta.
+     vel: muda a Velocidade (que é a DT pra acertar). teste: bônus ou penalidade nos testes ({todos} ou por atributo).
+     agi20: teste de Agilidade (Desviar) contra DT 20 fixa. dano: rola sozinho no começo da vez de quem está com ela.
+     soltar: atributo do teste pra sair (dtSoltar: DT fixa; sem ela, a DT de quem prendeu ou 12). sair: nome do botão.
+     levantar: sai gastando uma ação, sem teste. site: não está no livro. */
   var CONDICOES = [
     { id: 'imobilizado', nome: 'Imobilizado', trava: { mover: true, agir: true, reagir: true }, dt0: true, maisDado: true, soltar: 'fisico' },
-    { id: 'agarrado', nome: 'Agarrado', trava: { mover: true }, soltar: 'fisico' },
-    { id: 'anulado', nome: 'Anulado', trava: { tec: true } },
-    { id: 'atordoado', nome: 'Atordoado' },
-    { id: 'caido', nome: 'Caído' },
-    { id: 'cego', nome: 'Cego' },
-    { id: 'envenenado', nome: 'Envenenado' },
-    { id: 'sangrando', nome: 'Sangrando' },
-    { id: 'queimando', nome: 'Queimando' },
-    { id: 'amedrontado', nome: 'Amedrontado' },
-    { id: 'lento', nome: 'Lento' },
-    { id: 'desmaiado', nome: 'Desmaiado', auto: true, trava: { mover: true, agir: true, reagir: true } },
-    { id: 'premorte', nome: 'Pré-Morte', auto: true }
+    { id: 'congelado', nome: 'Congelado', trava: { mover: true, agir: true, reagir: true }, dt0: true, maisDano: '1d10', soltar: 'fisico', dtSoltar: 16 },
+    { id: 'paralisado', nome: 'Paralisado', trava: { mover: true, agir: true, reagir: true }, dt0: true, maisDado: true },
+    { id: 'agarrado', nome: 'Agarrado', trava: { mover: true }, soltar: 'fisico', site: true },
+    { id: 'anulado', nome: 'Anulado', trava: { tec: true }, site: true },
+    { id: 'atordoado', nome: 'Atordoado', vel: -4, agi20: true },
+    { id: 'caido', nome: 'Derrubado', vel: -3, levantar: true },
+    { id: 'confuso', nome: 'Confuso', vel: -2 },
+    { id: 'lento', nome: 'Lento', vel: -2, site: true },
+    { id: 'amedrontado', nome: 'Amedrontado', teste: { todos: -1 } },
+    { id: 'cego', nome: 'Cego', teste: { intelecto: -2 } },
+    { id: 'envenenado', nome: 'Envenenado', dano: '2d6', teste: { fisico: -2 } },
+    { id: 'sangrando', nome: 'Sangrando', dano: '2d6', soltar: 'intelecto', dtSoltar: 16, sair: 'Estabilizar' },
+    { id: 'queimando', nome: 'Queimando', dano: '2d6' },
+    { id: 'eletrificado', nome: 'Eletrificado', dano: '2d8' },
+    { id: 'molhado', nome: 'Molhado' },
+    { id: 'surdo', nome: 'Surdo' },
+    { id: 'oculto', nome: 'Oculto' },
+    { id: 'invisivel', nome: 'Invisível', vel: 4 },
+    { id: 'inconsciente', nome: 'Inconsciente', trava: { mover: true, agir: true, reagir: true }, vel: -4 },
+    { id: 'desmaiado', nome: 'Desmaiado', auto: true, trava: { mover: true, agir: true, reagir: true }, vel: -4 },
+    { id: 'premorte', nome: 'Pré-Morte', auto: true, trava: { mover: true, agir: true, reagir: true }, vel: -4 }
   ];
 
   /* ações físicas: acerto com Físico contra a DT do alvo; se acertar (e ele não desviar nem bloquear), acontece o efeito */
   var FISICAS = [
     { id: 'empurrar', nome: 'Empurrar', txt: 'Joga o alvo 1 quadrado pra trás, mais 1 a cada 5 acima da DT (até 4).' },
     { id: 'agarrar', nome: 'Agarrar', cond: 'agarrado', txt: 'O alvo fica Agarrado: não sai do lugar até se soltar com Físico.' },
-    { id: 'derrubar', nome: 'Derrubar', cond: 'caido', condT: 1, txt: 'O alvo fica Caído por 1 turno.' }
+    { id: 'derrubar', nome: 'Derrubar', cond: 'caido', condT: 0, txt: 'O alvo fica Derrubado (Velocidade −3) até gastar uma ação pra se levantar.' }
   ];
 
   var LIMITACOES = [

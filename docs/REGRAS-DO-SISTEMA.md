@@ -15,7 +15,7 @@ Resumo em palavras próprias. A fonte é o livro (`referencia/`). A implementaç
 - PA: 5, +1 no Semi 2, no Semi 1 e no Especial. Energia Reversa +1 (ignora o limite).
 - Maldição não tem semi-grau: (PM/PA) G4 1/0, G3 1/1, G2 1/1, G1 2/1, Esp 4/1, Esp2 1/1, Esp3 2/0, Esp4 3/1.
 - Pontos de Técnica = pontos em Liberação (contando o primeiro).
-- PM se gasta em: maestria, especialização avançada (1), mecha (3, +1 por nível), golpe marcial (2, +1 por melhoria) e trocas (1 PM = +10 PV, +10 PEA ou +2 PE).
+- PM se gasta em: maestria, especialização avançada (2), mecha (3, +1 por nível), golpe marcial (2, +1 por melhoria) e trocas (1 PM = +10 PV, +10 PEA ou +2 PE).
 
 ## Peculiaridades
 
@@ -26,6 +26,9 @@ Resumo em palavras próprias. A fonte é o livro (`referencia/`). A implementaç
 - Sem Inata: +2 PA, Jujutsu até 3, Físico até 6, +1 PM no Semi 2, Semi 1 e Especial.
 - Absurdo: Jujutsu 0, só o PEA base. Mundano: Humano, tudo 1, Jujutsu 0.
 - Corpo Amaldiçoado: sem PV; com 1 núcleo, +2 PA. Mestiço, Restrições e Maldição não têm Energia Reversa.
+- Corpo Amaldiçoado (livro): base 0 PV, 16 PEA, 5 PE; por grau +Físico PV, +12 + Jujutsu PEA, +2 + Agilidade PE; Jujutsu até 3, o resto até 5; não tem peculiaridade.
+- Maldição: sem limite de atributo e com classificação, cada uma com base e ganho por grau próprios (Vingativo, Desastre, Nominal, Folclórico, Divino, Doença, Indefinida; números em `js/dados.js`). Maldição antiga sem classificação fica com zero e aviso.
+- Só Humano: Restrição Completa, Inativa e Física, Semi-Nata, Absurdo e Mundano. Essas (e Absurdo e Mundano) não têm maestria: Liberação 0.
 - Seis Olhos: +40 PEA, Liberação começa em 2, custos de PEA pela metade.
 
 ## Técnicas
@@ -34,13 +37,19 @@ Resumo em palavras próprias. A fonte é o livro (`referencia/`). A implementaç
 - Limitações: Custo +4 PEA (depois +2), Exaustão +2 PE (depois +1), Drenagem 2 PEA/turno (depois +1), Recarga 2 turnos (depois +1).
 - Cada Alcance +2 m, cada Duração +2 turnos.
 - Criar 1 PT; melhorar 1 PT; Técnica Máxima 2 PT (Liberação 6, só uma, +8 PEA, +3 PE, recarga 6, +4 efeitos); Reversão 1 PT (precisa de EAR).
-- Liberação Máxima (Liberação 4, uma vez por combate): dobra custo e valores.
+- Liberação Máxima (Liberação 4, uma vez por combate): dobra custo, dano, alcance, duração, área e os turnos de condição e de dano por turno.
+- Área de Efeito: pega todo mundo até o alcance da técnica em volta de quem usa (menos quem usa; aliado também leva). Na técnica, o botão "Área de Efeito do livro" põe isso.
 
 ## Combate
 
 - PEA mínimo 1 ao gastar (menos Maldição e Restrição). PE 0: desmaia 2 rodadas e volta com metade.
 - PV 0: Reflexão Pré-Morte, 3 turnos. Golpe único de 60 ou mais mata.
-- Desarmado: (Físico)d4. Fortificar até 18 PEA (+1 dado a cada 9 na arma, 6 no punho). Flash Negro: (3 × Liberação + PEA) × 2.
+- Desarmado: (Físico)d4. Fortificar até 18 PEA (+1 dado a cada 9 na arma, 6 no punho). Flash Negro: (3 × Liberação + PEA) × 2, no lugar do dado do golpe; quem acerta recupera 5 PE.
+- 20 natural no golpe: sem fortificar, dano dobrado; fortificado, vira Flash Negro. Arma branca soma o Físico de quem usa; arma de tiro não.
+- Deslocamento por rodada: metade da Velocidade atual (arredonda pra cima), em metros. Andar mais (ação complementar): +2 m por Agilidade. Correr (ação completa): o dobro.
+- Velocidade atual é a DT pra acertar. Derrubado -3, Atordoado -4, Confuso -2, Lento -2, Invisível +4, Inconsciente/Desmaiado/Pré-Morte -4; Imobilizado, Congelado e Paralisado zeram.
+- Dano por turno das condições: Queimando, Envenenado e Sangrando 2d6, Eletrificado 2d8. Amedrontado -1 em todo teste, Envenenado -2 em Físico, Cego -2 em Intelecto. Atordoado: Desviar contra DT 20.
+- Sair: Sangrando com Estabilizar (Intelecto 16), Derrubado com Levantar (ação complementar), Congelado com Físico 16 (e quem bate nele soma 1d10).
 - Cura reversa: 1d20 + Jujutsu (custa igual em PEA) ou 1d6 + Jujutsu (custa o dobro).
 - Bagagem: 3 + Físico. Arma pesada com Físico menor que 5: DT +3 e velocidade -2.
 
@@ -62,12 +71,23 @@ Resumo em palavras próprias. A fonte é o livro (`referencia/`). A implementaç
 
 1. O PM inicial do Grau 4 é separado do 1 de Liberação? (a ficha assume que sim)
 2. Bônus de grau usa o atributo atual? (a ficha assume que sim)
-3. Especialização avançada: o livro diz 1 PM na página 18 e 2 PM na 39. A ficha usa 1.
+3. Resolvido (14/12/2026): especialização avançada custa 2 PM, pela tabela do livro.
 4. No resumo do Lucas aparece "Semi-Grau 2" duas vezes; pelo livro o segundo é Semi-Grau 1.
 5. Ficha do Gal: marca Energia Reversa, mas Mestiço não aprende (importada desmarcada).
 6. Ficha do Gal: especialização no Grau 4, que o livro libera no Semi-Grau 1 (a ficha avisa, não bloqueia).
 7. Ficha do Gal: tem 3 técnicas com Liberação 1, que dá 1 PT. A terceira está anotada "disponível no Grau 3". A ficha vai avisar que gasta 3 de 1.
 8. Longa distância do mecha, "dado menos altura": conferir se é isso mesmo.
+
+Novos (14/12/2026):
+
+- C9. Duas correntes no mesmo alvo (pedido do Marcos): o livro não fala em prender de novo quem já está preso.
+- C10. Espinhos sem fim enquanto preso (pedido do Marcos): no livro, dano contínuo dura os turnos da técnica.
+- C11. Esmagamento em todos os presos com uma ordem só (pedido do Marcos, 14/12/2026).
+- C12. Técnica de ataque acertando contra a Velocidade do alvo (o livro dá DT pra técnica caso a caso; o site usa a Velocidade de todo jeito).
+- C13. Derrubar com Físico contra a Velocidade (o livro pode pedir Agilidade).
+- C14. Invisível +4 e Inconsciente -4 na DT, como nas outras condições de Velocidade.
+- C15. A ordem da iniciativa não muda sozinha quando a Velocidade muda no meio do combate.
+- C16. O limite de metros vale pro jogador; o mestre pode passar (só aparece o aviso).
 
 ## Suposições da reconstrução (09/12/2026)
 
@@ -79,8 +99,8 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 12. Cada nível de maestria custa 1 PM. Mecha: 3 PM no nível 1, +1 por nível depois.
 13. Shikigami: os bônus de Complexo e Massivo se somam (o Massivo também tem o do Complexo).
 14. Flash Negro: o "PEA" da conta é o PEA usado para fortificar o golpe.
-15. Liberação Máxima dobra o custo em PEA e PE e o total do dano.
-16. Os números base de Corpo Amaldiçoado e Maldição não vieram na passagem: a ficha usa zero e avisa para conferir no livro e usar os Ajustes.
+15. Liberação Máxima dobra o custo em PEA e PE e o total do dano. Confirmado no livro (14/12/2026), que também dobra alcance, duração e área.
+16. Resolvido (14/12/2026): Corpo Amaldiçoado e as classificações de Maldição usam os números do livro.
 
 ## Suposições do ataque automático (14/12/2026)
 
@@ -89,7 +109,7 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 19. Alvo Imobilizado: DT 0 e +1 dado no dano do golpe. Não anda, não age e não reage enquanto durar. Agarrado só não anda.
 20. Se soltar: Físico contra o total do ataque que prendeu (12 se a condição foi posta na mão). O teste não tem limite por rodada no site: o mestre controla.
 21. Empurrar: 1 quadrado, mais 1 a cada 5 acima da DT, até 4. Técnica que fala em metros empurra metade disso em quadrados (2 m por quadrado). Para na borda ou em outra peça.
-22. Agarrar dá Agarrado até se soltar. Derrubar dá Caído por 1 turno.
+22. Agarrar dá Agarrado até se soltar. Derrubar deixa Derrubado até a pessoa gastar a ação de se levantar (livro, 14/12/2026).
 23. Condição que vem de técnica dura os turnos dela (ou a duração da técnica). O dano por turno rola no começo do turno de quem está com ele, a partir da rodada seguinte ao golpe.
 24. O golpe entra na hora; o alvo tem 25 segundos pra reagir e, se o Desviar ou o Bloquear der, o golpe é desfeito.
 25. Anulado (condição do site, não do livro): não usa técnica inata nem habilidade de Jujutsu; anda, soca e usa arma. Sai de técnica que "incapacita de usar técnica".
@@ -101,3 +121,13 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 31. Preso de novo (pedido do Marcos, 14/12/2026): quem já está Imobilizado ou Agarrado e toma a mesma condição de novo fica preso 2 vezes (até 9). Cada Se soltar que dá tira uma; só solta de vez na última. A DT pra se soltar é a maior das duas, e os turnos, os maiores. O veneno de cada uma entra separado.
 32. Dano por turno que dura enquanto o alvo estiver preso (pedido do Marcos, 14/12/2026, Espinhos do Gal): não conta turno nem acaba sozinho; sai junto quando a pessoa se solta de vez. O site lê isso de técnica que depende de alvo preso e fala em "XdY por turno", e põe +1 dado (o do alvo preso). Ao usar, o dado da técnica é o primeiro dano; depois rola todo turno, e o Vampirismo vale.
 33. Drenagem de técnica que fica ligada (armadura): gasta o PEA dela no começo da vez de quem usou; sem PEA, desliga.
+
+## Do livro, conferido em 14/12/2026
+
+34. Área de Efeito do livro = alcance da técnica, em volta de quem usa. O site ainda aceita área no alvo (campo "Centro da área") pra técnica que o mestre combinar assim.
+35. Técnica com alvo condicionado ("só funciona em alvo Imobilizado") já tem o dado do alvo preso no número dela: não ganha o +1 dado de novo. As outras ganham +1 dado em alvo Imobilizado ou Paralisado.
+36. Técnica feita no golpe ("Soma o dano do golpe": soco, arma em mãos ou uma arma da Bolsa): rola o dado da técnica + o dado do golpe + o Físico da arma branca, num acerto só. O fortificar, se tiver, é pago junto. Pedido do Marcos pro Harrison (inversão na marreta).
+37. Uma ordem pra todos os presos ("todas as correntes"): sem alcance e sem escolher alvo, pega toda ficha e peça presa por quem usa (a condição guarda quem prendeu), cada um contra a própria DT. Pedido do Marcos pro Esmagamento do Gal.
+38. Deslocamento: conta de onde a peça estava no começo da rodada (guardado no aparelho de quem mexe). Fora do combate, sem limite.
+39. Condição de dano por turno rola a partir da rodada seguinte ao golpe, no começo da vez de quem está com ela. Se a técnica tem dano por turno próprio e põe essa condição, vale o dado da técnica.
+40. Pré-Morte, Desmaiado e Inconsciente travam tudo (não anda, não age, não reage).

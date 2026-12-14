@@ -39,10 +39,10 @@
     });
     return l;
   };
-  /* DT pra acertar = Velocidade do alvo (0 se ele está Imobilizado). Sem ver a ficha, usa a que a peça carrega ou a da iniciativa. */
+  /* DT pra acertar = Velocidade do alvo com as condições (0 se Imobilizado, -3 se Derrubado...). Sem ver a ficha, usa a que a peça carrega ou a da iniciativa. */
   APP.dtDe = function (aid) {
     var f = APP.ficha(aid);
-    if (f) return f.d.cond && f.d.cond.imobilizado ? 0 : APP.c(aid).vel;
+    if (f) return R.velAtual(f.d, APP.c(aid).vel);
     var p = APP.pecaDe(aid);
     if (p && typeof p.t.dt === 'number') return p.t.dt;
     var o = (C() ? C().ordem : []).filter(function (x) { return x.id === aid; })[0];
@@ -275,6 +275,7 @@
     if (r.acao === 'ataque' && r.dt !== undefined) { res = (r.ok ? 'Acertou' : 'Errou') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
     else if (r.acao === 'reacao' && r.dt !== undefined) { res = (r.ok ? 'Conseguiu' : 'Não deu') + ' · contra ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
     else if (r.acao === 'soltar' && r.dt !== undefined) { res = (r.ok ? (r.condT > 0 ? 'Soltou uma · falta ' + h(r.condT) : 'Se soltou') : 'Continua preso') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
+    else if (r.acao === 'teste' && r.dt !== undefined) { res = (r.ok ? 'Conseguiu' : 'Não deu') + ' · DT ' + h(r.dt); cls = r.ok ? ' deu' : ' naodeu'; }
     var selo = P.flash || P.tema === 'flash' ? '<span class="k">黒閃</span> Flash Negro' : r.critico ? 'Crítico' : P.falha || / · falha crítica/.test(r.texto) ? 'Falha crítica' : '';
     var quem = '<b>' + h(r.quem) + '</b>' + (r.alvo ? (r.acao === 'reacao' || r.acao === 'soltar' ? ' <span>contra</span> ' : ' <span>' + (r.acao === 'ataque' ? 'ataca' : 'em') + '</span> ') + '<b>' + h(r.alvo) + '</b>' : '');
     return '<div class="palco-c t-' + P.tema + (r.critico ? ' crit' : '') + cls + (P.meu ? ' meu' : '') + (P.sai ? ' sai' : '') + '" data-key="pl' + h(P.k) + '" data-a="palco-fechar" role="status">' +

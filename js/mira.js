@@ -30,9 +30,10 @@
       if (m) { r.q = APP.quadrados(m); r.txt = m + ' m'; }
     } else if (s.tipo === 'tec') {
       var t = f.d.tecnicas && f.d.tecnicas[s.id]; if (!t) return r;
-      var info = R.tecAlvo(t, f.d), mt = R.tecnica(t).alcance;
+      var info = R.tecAlvo(t, f.d), mt = R.tecnica(t, { limax: !!(f.d.combate && f.d.combate.limax) }).alcance;
       r.q = APP.quadrados(mt); r.txt = r.q > 1 ? mt + ' m' : 'corpo a corpo';
       if (info.area) { r.area = APP.quadrados(info.area); r.eu = info.centro === 'eu'; r.areaM = info.area; }
+      if (info.presos) { r.presos = true; r.eu = true; r.txt = 'todos que prendeu'; }
     } else if (s.tipo === 'teste') r.q = 999;
     return r;
   };
@@ -108,11 +109,11 @@
           return bt(t.id, 'bt fan', h(t.nome || 'Técnica') + ' <small>' + o.join(' · ') + '</small>', 'usar');
         }
         if (info.dado) o.push(info.dado);
-        o.push(info.area ? 'área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '') : al.txt);
+        o.push(info.presos ? 'todos que você prendeu' : info.area ? 'área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '') : al.txt);
         if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push(info.borda && info.area ? 'joga pra borda' : 'joga ' + info.empurra);
         if (info.precisa) o.push('só em alvo ' + APP.nomeCond(info.precisa));
         return bt('usar:' + t.id, 'bt', h(t.nome || 'Técnica') + ' <small>' + h(o.join(' · ')) + '</small>');
-      }).join('') + '</div><p class="nota mini">Área em volta de você sai na hora, em todo mundo dentro dela. As outras: escolha e toque no alvo aceso.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
+      }).join('') + '</div><p class="nota mini">Área em volta de você e a que pega todos que você prendeu saem na hora. As outras: escolha e toque no alvo aceso.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
     } else {
       html += '<div class="tp-lista">' + D.FISICAS.map(function (a) { return bt('fisica:' + a.id, 'bt', h(a.nome) + ' <small>corpo a corpo · ' + h(a.txt) + '</small>'); }).join('') + '</div>';
     }
@@ -140,7 +141,7 @@
   A.mira = function (v, x, el) {
     var E = APP.estado, fid = APP.fichaDe(el), s = acaoDe(v); if (!s || !controla(fid)) return;
     var alc = APP.alcance(fid, s);
-    if (alc.area && alc.eu) {
+    if ((alc.area && alc.eu) || alc.presos) {
       var r = APP.atacar(fid, null, s);
       if (r) { E.mira = null; APP.sel = null; }
       APP.render(); return;

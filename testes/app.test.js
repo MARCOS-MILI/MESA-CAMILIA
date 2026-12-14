@@ -337,7 +337,7 @@ async function rodar(largura) {
   await p.mouse.move(bt.x + bt.width / 2, bt.y + bt.height / 2); await p.mouse.down();
   await p.mouse.move(bt.x + bt.width / 2, bt.y + bt.height / 2 + 3 * 64 * zm, { steps: 6 });
   const metros = await txt('.tab-m');
-  ok(/^6 m$/.test(metros.trim()), 'régua mostra 6 m em 3 quadrados (' + metros.trim() + ')');
+  ok(/^6 (de \d+(,5)? )?m$/.test(metros.trim()), 'régua mostra 6 m em 3 quadrados (' + metros.trim() + ')');
   await p.mouse.up(); await quadro(p); await p.waitForTimeout(100);
   const t1 = await p.evaluate((id) => JSON.parse(localStorage.getItem('cam:db')).tokens[id], tk);
   ok(t1.y === t0.y + 3 && t1.x === t0.x, 'peça encaixa 3 quadrados abaixo e salva');
@@ -391,7 +391,8 @@ async function rodar(largura) {
   await clicar(p, '.tp-agir [data-v="golpe:punho"]');
   await p.waitForFunction(() => /Soco/.test((document.querySelector('.palco-c:not(.sai)') || {}).textContent || ''));
   const soco = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).sort((a, b) => b.em - a.em)[0]);
-  const socoMax = await p.evaluate((i) => { const c = APP.c(i), q = Number(c.desarmado.split('d')[0]); return q * 4 * (APP.ficha(i).d.combate.limax ? 2 : 1); }, ids.pj);
+  // 20 natural (dados no máximo): o soco sem fortificar dobra (crítico); a Liberação Máxima já dobra e não soma
+  const socoMax = await p.evaluate((i) => { const c = APP.c(i), q = Number(c.desarmado.split('d')[0]); return q * 4 * 2; }, ids.pj);
   ok(await p.isVisible('.palco-c.t-impacto') && new RegExp(socoMax + ' de dano').test(await txt('.pl-dano')), 'soco rola acerto e dano juntos, com efeito de impacto (' + await txt('.pl-dano') + ')');
   ok(soco.acao === 'ataque' && soco.ok && soco.dano === socoMax && /d4/.test(soco.danoTxt), 'o golpe vai pra mesa com o dano (' + soco.dano + ', ' + soco.danoTxt + ')');
   ok(await pvNpc() === Math.max(0, pv0 - socoMax) && /levou o golpe/.test(await txt('.palco-c .reage')) && /Se der, desfaz/.test(await txt('.palco-c .reage')), 'o dano sai na hora do PV do NPC, e ele ainda pode reagir pra desfazer (' + pv0 + ' para ' + (await pvNpc()) + ')');
@@ -479,7 +480,7 @@ async function rodar(largura) {
   // Espinhos que giram nas correntes: dano todo turno, sem fim, enquanto estiver preso (e cura quem prendeu)
   await p.evaluate((a) => {
     const t = APP.estado.tokens[a.tk], o = { x: Math.round(t.x) + 1, y: Math.round(t.y) }; Object.assign(APP.estado.tokens[a.tkNpc], o); APP.banco.token(a.tkNpc, o);
-    APP.mexer(a.npc, { 'd.efeitos': null, 'd.dano.pv': 0 }); APP.mexer(a.pj, { 'd.dano.pea': 0, 'd.dano.pv': 30 });
+    APP.mexer(a.npc, { 'd.efeitos': null, 'd.dano.pv': 0 }); APP.mexer(a.pj, { 'd.dano.pea': 0, 'd.dano.pv': 16, 'd.cond.premorte': null });
     const e = Object.keys(APP.ficha(a.pj).d.tecnicas).find((k) => APP.ficha(a.pj).d.tecnicas[k].nome === 'Espinhos');
     APP.mexer(a.pj, { ['d.tecnicas.' + e + '.contDado']: '2d6', ['d.tecnicas.' + e + '.contNome']: 'Espinhos', ['d.tecnicas.' + e + '.contAte']: 'imobilizado' });
     window.__esp = e; Math.random = () => 0.99;
@@ -553,7 +554,7 @@ async function rodar(largura) {
   // técnica que protege (anula técnica de Jujutsu) e técnica que deixa Anulado (não usa técnica)
   await p.evaluate((i) => {
     APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 });
-    APP.mexer(i.npc, { 'd.ajuste.pea': 60, 'd.ajuste.pv': 60, 'd.dano.pea': 0, 'd.tecnicas.arm': { nome: 'Armadura Teste', efeitos: 'Protege quem usa.', texto: 'Uma armadura que anula ataques de Jujutsu. Dura até ele desligar.', duracao: 0, nEfeitos: 1, lim: { drenagem: 1 }, o: 1 },
+    APP.mexer(i.npc, { 'd.ajuste.pea': 60, 'd.ajuste.pv': 60, 'd.dano.pea': 0, 'd.dano.pv': 0, 'd.cond.premorte': null, 'd.tecnicas.arm': { nome: 'Armadura Teste', efeitos: 'Protege quem usa.', texto: 'Uma armadura que anula ataques de Jujutsu. Dura até ele desligar.', duracao: 0, nEfeitos: 1, lim: { drenagem: 1 }, o: 1 },
       'd.tecnicas.orb': { nome: 'Orbe Teste', efeitos: 'Anula quaisquer ataques quando entra em contato.', texto: 'Ao tocar o ataque, é desfeita.', duracao: 2, nEfeitos: 1, o: 2 } });
     APP.mexer(i.pj, { 'd.tecnicas.cmp': { nome: 'Campo Teste', efeitos: 'Incapacitação de utilizar Técnica Inata e outras habilidades de Jujutsu', dado: '1d6', nEfeitos: 1, o: 9 } });
   }, ids);
@@ -672,6 +673,107 @@ async function rodar(largura) {
   await clicar(p, '.ficha [data-a="usar"][data-v="dsv"]'); await p.waitForTimeout(300);
   ok(await p.evaluate((i) => { const d = APP.ficha(i).d; return d.cond.sangrando === true && d.condT.sangrando.t === 1 && !!d.protecao.dsv.tudo; }, ids.npc), 'usar a defesa que custa sangue deixa quem usa Sangrando por 1 turno');
   await p.evaluate((i) => { APP.mexer(i.npc, { 'd.tecnicas.cru': null, 'd.tecnicas.dsv': null, 'd.protecao': null, 'd.cond.sangrando': null, 'd.condT': null, 'd.ajuste.pea': 0, 'd.dano.pea': 0 }); APP.mexer(i.pj, { 'd.cond.imobilizado': null, 'd.condT': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
+  // livro: Derrubado baixa 3 da Velocidade (a DT) e sai com Levantar; Sangrando sai com Estabilizar (Intelecto 16); Queimando e Sangrando tiram 2d6 no começo da vez
+  await semFolha();
+  const velN = await p.evaluate((i) => APP.c(i).vel, ids.npc);
+  await p.evaluate((i) => APP.mexer(i, { 'd.dano.pv': 0, 'd.cond.caido': true, 'd.cond.sangrando': true, 'd.condT.sangrando': { t: 0, de: 'Teste', por: 'Corte', dt: 0, desde: 1 },
+    'd.cond.queimando': true, 'd.condT.queimando': { t: 2, de: 'Teste', por: 'Brasa', dt: 0, desde: 1 } }), ids.npc);
+  await p.waitForTimeout(200);
+  ok(await p.evaluate((i) => APP.dtDe(i), ids.npc) === Math.max(0, velN - 3) && /Velocidade agora: \d+/.test(await txt('.ficha .cds')), 'Derrubado: a DT pra acertar cai 3 (Velocidade ' + velN + ')');
+  ok(/Estabilizar\s*Intelecto contra 16/.test(await txt('.ficha .cds')) && await p.isVisible('.ficha [data-a="levantar"][data-v="caido"]') && await p.isVisible('.ficha [data-a="cond-rolar"][data-v="queimando"]'), 'a ficha mostra Estabilizar, Levantar e Rolar o dano da condição');
+  await larguraOk('Condições do livro');
+  const pvQ = await pvNpc();
+  await p.evaluate((npc) => APP.tique({ rodada: 60, turno: 0, ordem: [{ id: npc }] }, { rodada: 59 }), ids.npc); await p.waitForTimeout(300);
+  const rQ = (await ultRol(/^Sofreu/))[0];
+  ok(rQ && /Queimando: /.test(rQ.texto) && /Sangrando: /.test(rQ.texto) && await pvNpc() === Math.max(0, pvQ - rQ.total) && (await npcDb()).d.condT.queimando.t === 1, 'no começo da vez, Queimando e Sangrando tiram 2d6 cada (' + (rQ && rQ.texto) + ')');
+  await semFolha();
+  await clicar(p, '.ficha [data-a="levantar"][data-v="caido"]'); await p.waitForTimeout(200);
+  ok(!((await npcDb()).d.cond || {}).caido && await p.evaluate((i) => APP.dtDe(i), ids.npc) === velN, 'Levantar tira o Derrubado e a DT volta');
+  await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.999; });
+  await clicar(p, '.ficha [data-a="soltar"][data-v="sangrando"]'); await p.waitForTimeout(200);
+  await p.evaluate(() => { Math.random = window.__r; });
+  const rEst = (await ultRol(/^Estabilizar/))[0];
+  ok(!((await npcDb()).d.cond || {}).sangrando && rEst && rEst.ok && rEst.dt === 16, 'Estabilizar (Intelecto contra 16) tira o Sangrando');
+  await semFolha();
+  await p.evaluate((i) => APP.mexer(i, { 'd.cond.queimando': null, 'd.condT': null, 'd.dano.pv': 0, 'd.cond.premorte': null }), ids.npc);
+  // uma ordem e todas as correntes apertam: pega todos que ele prendeu (ficha e peça sem ficha), onde estiverem; quem foi preso por outro fica de fora
+  const tkPz = await p.evaluate(() => APP.banco.criarToken({ dono: APP.estado.user.uid, ficha: '', nome: 'Preso Teste', foto: '', tipo: 'peca', x: 5, y: 6, tam: 1, oculto: false, em: Date.now() }));
+  const tkSz = await p.evaluate(() => APP.banco.criarToken({ dono: APP.estado.user.uid, ficha: '', nome: 'Solto Teste', foto: '', tipo: 'peca', x: 4, y: 5, tam: 1, oculto: false, em: Date.now() }));
+  await p.waitForFunction((k) => !!APP.estado.tokens[k], tkSz);
+  await p.evaluate((k) => { const o = { cond: { imobilizado: { t: 3, de: 'Outro', por: 'Laço', dt: 12 } }, preso: true, dt: 0 }; Object.assign(APP.estado.tokens[k], o); return APP.banco.token(k, o); }, tkSz);
+  await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  for (const alvo of [ids.npc, 'tk:' + tkPz]) {
+    await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); const r = APP.atacar(a.pj, a.alvo, { tipo: 'tec', id: a.t }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); }, { pj: ids.pj, alvo, t: prisao });
+    await p.waitForTimeout(300);
+  }
+  const presosG = await p.evaluate((pj) => APP.presosDe(pj, 'imobilizado').map((x) => x.id).sort().join(), ids.pj);
+  ok(presosG === [ids.npc, 'tk:' + tkPz].sort().join(), 'quem ele prendeu: o NPC e a peça, não a que outro prendeu (' + presosG + ')');
+  await p.evaluate((i) => { APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i.pj, { 'd.tecnicas.esm': { nome: 'Aperto Teste', efeitos: 'Esmagamento', texto: 'Uma ordem só: todas as correntes apertam.', dado: '2d6', nEfeitos: 1, o: 11 } }); }, ids);
+  await pos(tkNpc, 16, 9); await semFolha();
+  const pvE = await pvNpc();
+  const telaRol = async () => (await p.isVisible('.palco-c')) ? txt('.palco-c') : (await p.isVisible('.folha.aberta')) ? txt('.folha.aberta') : '';
+  ok(await p.evaluate((pj) => !!APP.atacar(pj, null, { tipo: 'tec', id: 'esm' }), ids.pj), 'a ordem sai sem escolher alvo');
+  await p.waitForTimeout(400);
+  const rEsm = await ultRol(/^Aperto Teste$/);
+  ok(rEsm.length === 2 && rEsm.map((r) => r.alvoId).sort().join() === presosG && rEsm.every((r) => r.ok && r.dano > 0) && await pvNpc() < pvE && /Em todos os presos/.test(await telaRol()), 'todas as correntes apertam juntas, até o preso que está longe (' + rEsm.map((r) => r.alvo + ' ' + r.dano).join(', ') + ')');
+  if (await p.isVisible('.palco-c [data-a="nao-reagir"]')) await clicar(p, '.palco-c [data-a="nao-reagir"]');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await p.evaluate((a) => { APP.banco.apagarToken(a.p); APP.banco.apagarToken(a.s); APP.mexer(a.npc, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.efeitos': null, 'd.dano.pv': 0, 'd.cond.premorte': null }); }, { p: tkPz, s: tkSz, npc: ids.npc });
+  await pos(tkNpc, 6, 5); await semFolha();
+  ok(await p.evaluate((pj) => APP.atacar(pj, null, { tipo: 'tec', id: 'esm' }) === null, ids.pj) && /Ninguém preso/.test(await txt('#toast')), 'sem ninguém preso, avisa');
+  // técnica feita na arma (inversão na marreta): dado da técnica + dano da arma + Físico
+  await p.evaluate((i) => { APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i.pj, { 'd.tecnicas.esm': null, 'd.equip.mar': { nome: 'Marreta Teste', dado: '1d10', o: 5 }, 'd.tecnicas.inv': { nome: 'Inversão Teste', texto: 'Inverte a energia dentro da arma.', dado: '1d6', nEfeitos: 1, comGolpe: 'arma', o: 12 } }); }, ids);
+  await p.waitForTimeout(200);
+  const espInv = await p.evaluate((pj) => { Math.random = () => 0.99; const gp = APP.golpePrep(pj, 'mar'); return 6 + REGRAS.rolar(gp.expr).total + gp.bonus; }, ids.pj);
+  await p.evaluate((a) => { window.__inv = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'inv' }); }, { pj: ids.pj, npc: ids.npc }); await quadro(p);
+  const telaInv = await telaRol();
+  await p.evaluate(() => { const r = window.__inv; if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }); await p.waitForTimeout(300);
+  const rInv = (await ultRol(/^Inversão Teste$/))[0];
+  ok(rInv && rInv.ok && rInv.dano === espInv && /Junto com Marreta Teste/.test(telaInv), 'técnica na arma: soma o dado da técnica, o da marreta e o Físico (' + (rInv && rInv.dano) + ' de ' + espInv + ')');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await semFolha();
+  // Área de Efeito do livro: um toque põe a área igual ao alcance, em volta de quem usa
+  await p.goto(srv.url + '#/f/' + ids.pj + '/tecnicas'); await p.waitForSelector('[data-a="tec-area"][data-v="inv"]', { state: 'attached' });
+  await p.evaluate(() => document.querySelector('[data-a="tec-area"][data-v="inv"]').click()); await p.waitForTimeout(500);
+  const tInv = (await dbM()).fichas[ids.pj].d.tecnicas.inv;
+  ok(tInv.area === await p.evaluate((pj) => REGRAS.tecnica(APP.ficha(pj).d.tecnicas.inv).alcance, ids.pj) && tInv.centro === 'eu', 'botão Área de Efeito: área igual ao alcance, em volta de quem usa (' + tInv.area + ' m)');
+  await p.evaluate((i) => { APP.mexer(i.pj, { 'd.tecnicas.inv': null, 'd.equip.mar': null }); APP.mexer(i.npc, { 'd.dano.pv': 0, 'd.cond.premorte': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
+  // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
+  await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
+  await pos(tk, 26, 2); await quadro(p);
+  await p.evaluate(() => { APP.movIni = {}; });
+  const mv0 = await p.evaluate((k) => APP.movDe(k, APP.estado.tokens[k]), tk);
+  ok(mv0 && mv0.lim === Math.ceil(mv0.vel / 2) && mv0.lim < 12, 'no combate, a peça anda até metade da Velocidade (' + (mv0 && mv0.lim) + ' m, Velocidade ' + (mv0 && mv0.vel) + ')');
+  await p.evaluate(() => { const s = document.querySelector('.tab').getBoundingClientRect(); APP.vista = { x: s.width / 2 - 26 * 64 - 32, y: 160 - 2 * 64 - 32, z: 1 }; APP.render(); });
+  await quadro(p); await p.waitForTimeout(300);
+  await clicar(p, '.tk[data-tk="' + tk + '"]');
+  if (await p.isVisible('[data-a="agir-modo"][data-v="mover"]')) await clicar(p, '[data-a="agir-modo"][data-v="mover"]');
+  ok(/Anda até \d+ m nesta rodada/.test(await txt('.tp-mov')), 'o painel da peça mostra quanto ela anda (' + await txt('.tp-mov') + ')');
+  await clicar(p, '.tp-mov [data-a="mov-modo"][data-v="correr"]');
+  ok(await p.evaluate((k) => APP.movDe(k, APP.estado.tokens[k]).lim, tk) === mv0.lim * 2 && /ação completa/.test(await txt('#toast')), 'Correr dobra (gasta a ação completa)');
+  await clicar(p, '.tp-mov [data-a="mov-modo"][data-v="comp"]');
+  ok(await p.evaluate((k) => APP.movDe(k, APP.estado.tokens[k]).lim, tk) === mv0.lim + 2 * mv0.agi, 'Andar mais soma 2 m por Agilidade');
+  await larguraOk('Painel com o deslocamento');
+  await clicar(p, '.tp-mov [data-a="mov-modo"][data-v=""]');
+  await clicar(p, '[data-a="tab-sel-x"]');
+  await p.evaluate(() => { window.__gm = APP.gm; APP.gm = false; });
+  const bm = await p.locator('.tk[data-tk="' + tk + '"]').boundingBox();
+  await p.mouse.move(bm.x + bm.width / 2, bm.y + bm.height / 2); await p.mouse.down();
+  await p.mouse.move(bm.x + bm.width / 2, bm.y + bm.height / 2 + 6 * 64, { steps: 8 });
+  const regL = (await txt('.tab-m')).trim();
+  ok(regL === '12 de ' + mv0.lim + ' m' && await p.locator('.tab-m.longe').count() === 1 && await p.locator('.tab-linha.longe').count() === 1, 'arrastando além do limite, a régua avisa (' + regL + ')');
+  await p.mouse.up(); await quadro(p); await p.waitForTimeout(150);
+  const tL = await p.evaluate((k) => JSON.parse(localStorage.getItem('cam:db')).tokens[k], tk);
+  ok(tL.x === 26 && tL.y === 2 + Math.trunc(mv0.lim / 2) && /parou no limite/.test(await txt('#toast')), 'jogador: a peça para no limite da rodada (y ' + tL.y + ': ' + await txt('#toast') + ')');
+  await p.evaluate(() => { APP.gm = window.__gm; });
+  const bm2 = await p.locator('.tk[data-tk="' + tk + '"]').boundingBox();
+  await p.mouse.move(bm2.x + bm2.width / 2, bm2.y + bm2.height / 2); await p.mouse.down();
+  await p.mouse.move(bm2.x + bm2.width / 2, bm2.y + bm2.height / 2 + 2 * 64, { steps: 6 });
+  await p.mouse.up(); await quadro(p); await p.waitForTimeout(150);
+  const tM = await p.evaluate((k) => JSON.parse(localStorage.getItem('cam:db')).tokens[k], tk);
+  ok(tM.y === tL.y + 2 && /o mestre pode/.test(await txt('#toast')), 'mestre: passa do limite e só é avisado (' + await txt('#toast') + ')');
+  await p.evaluate(() => { APP.movIni = {}; });
+  await pos(tk, 5, 5); await pos(tkNpc, 6, 5);
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await clicar(p, '[data-a="tab-moldes"]');
   ok(await p.locator('.molde').count() === 9, 'nove moldes de mapa');
