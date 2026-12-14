@@ -153,6 +153,7 @@
       '<p class="nota">Punho +' + extraPunho + ' dado' + (extraPunho === 1 ? '' : 's') + ' · arma +' + extraArma + ' dado' + (extraArma === 1 ? '' : 's') + '</p>' +
       '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small></button>' +
       armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, extraArma)) + '</small></button>'; }).join('') +
+      R.lista(d.marcial).map(function (gm) { return '<button class="bt" data-a="marcial" data-v="' + h(gm.id) + '">' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(R.marcial(gm, d, c.desarmado).dado) + ' · Arte Marcial</small></button>'; }).join('') +
       '</div>' +
       '<button class="bt flash" data-a="flash"><span>黒閃</span> Flash Negro <small>' + c.flash + '</small></button>' +
       '</div>';
@@ -248,6 +249,13 @@
     APP.rolarExpr(id, gp.nome, gp.expr, opcoes(id, 'dano', { flash: flash, bonus: gp.bonus, dobrar: lm, extra: gp.extra, de: null }));
   }
   A.golpe = function (qual, x, el) { golpe(APP.fichaDe(el), qual, false); };
+  /* golpe de Arte Marcial: com alvo, ataque completo (Físico contra a DT); sem alvo, só rola o dano */
+  A.marcial = function (gid, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), gm = f && f.d.marcial && f.d.marcial[gid]; if (!gm) return;
+    var al = APP.alvoDe && APP.alvoDe(id), mi = R.marcial(gm, f.d, APP.c(id).desarmado);
+    if ((al || mi.area) && APP.atacar) { APP.atacar(id, al ? al.id : null, { tipo: 'marcial', id: gid }); return; }
+    APP.rolarExpr(id, gm.nome || 'Golpe marcial', mi.dado, opcoes(id, 'dano', { extra: 'Arte Marcial (ação completa).', de: null }));
+  };
   A.flash = function (x, y, el) { golpe(APP.fichaDe(el), 'punho', true); };
   A.cura = function (tipo, x, el) {
     var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id);
@@ -602,7 +610,7 @@
         '<div class="linha">' + (gl.dado && R.rolar(gl.dado) ? '<button class="bt" data-a="rolar-item" data-v="marcial.' + h(gl.id) + '">Rolar ' + h(gl.dado) + '</button>' : '') +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="marcial.' + h(gl.id) + '" data-n="' + h(gl.nome) + '">Apagar</button></div></div>';
     }).join('');
-    html += U.cartao('武', 'Arte marcial', '<p class="nota">Cada golpe custa 2 PM, +1 por melhoria.</p>' + gm + '<button class="bt fan" data-a="item-novo" data-v="marcial">+ Golpe marcial</button>');
+    html += U.cartao('武', 'Arte marcial', '<p class="nota">Cada golpe custa 2 PM, +1 por melhoria (tira uma limitação ou põe mais um efeito). No combate ele aparece junto do Soco: acerta com Físico contra a DT, sem PEA, ação completa. Escreva em "Como funciona" o que ele faz (ex.: "deixa o alvo Derrubado", "múltiplos alvos") que o ataque já aplica.</p>' + gm + '<button class="bt fan" data-a="item-novo" data-v="marcial">+ Golpe marcial</button>');
     var alma = U.chk('Reforçar a própria alma', 'almaVis.reforcar', d.almaVis.reforcar) + U.chk('Ver o contorno da alma', 'almaVis.contorno', d.almaVis.contorno) +
       U.chk('Voto: Encarnação (4 PA em Intelecto, não ser Maldição)', 'encarnacao', d.encarnacao, c.esp.maldicao);
     html += U.cartao('魂', 'Alma', alma);

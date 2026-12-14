@@ -52,6 +52,7 @@
       'Técnica em área (com raio em metros) pega todo mundo dentro, cada um contra a própria DT, aliado também. Se a área é em volta de você, sai na hora, sem escolher alvo. Pelo livro, a Área de Efeito é o alcance da técnica em volta de quem usa: na técnica, o botão **Área de Efeito do livro** já põe isso.',
       'Técnica que dá uma ordem pra todos que você prendeu (**Uma ordem pega todos que você prendeu**, como todas as correntes esmagando juntas) sai na hora, sem alvo e sem alcance, em cada um que está preso por você.',
       'Técnica feita no soco ou na arma (**Soma o dano do golpe**): um acerto só, com o dado da técnica mais o da arma e o seu Físico.',
+      'Golpe de **Arte Marcial** (de quem não tem técnica inata) aparece no Atacar, junto do Soco: acerta com Físico, não gasta PEA e aplica o que estiver escrito em Como funciona (Derrubado, Sangrando, múltiplos alvos).',
       'Também dá pra tocar na peça de quem você quer atacar e usar as abas de lá.',
       'Aparece a **DT pra acertar** (a Velocidade dele com as condições: 0 se Imobilizado, 3 a menos se Derrubado) e três abas: **Atacar**, **Técnica** e **Físico**.',
       'Um toque faz tudo: rola o acerto (2d10 + atributo) contra a DT e, se **acertou**, já rola o dano. Em **Acerto com** você escolhe o atributo do soco ou da arma.',

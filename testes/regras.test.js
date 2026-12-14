@@ -365,5 +365,15 @@ t('técnica: todos os presos, junto com o golpe, área e Liberação Máxima', f
   assert.deepStrictEqual([fl.area, fl.condT], [20, 4]);
 });
 
+t('golpe de Arte Marcial: Físico, dado do golpe ou o soco, condição de 1 turno e múltiplos alvos', function () {
+  var d = ficha();
+  var a = R.marcial({ nome: 'Jab', dado: '2d10', texto: '' }, d, '4d4');
+  assert.deepStrictEqual([a.dado, a.atk, a.cond, a.area], ['2d10', 'fisico', '', 0]);
+  var b = R.marcial({ nome: 'Rasteira', dado: '', texto: 'Deixa o alvo Derrubado.' }, d, '4d4');
+  assert.deepStrictEqual([b.dado, b.cond, b.condT], ['4d4', 'caido', 1]);
+  var m = R.marcial({ nome: 'Giro', dado: '1d8', texto: 'Múltiplos Alvos: acerta todos em volta.' }, d, '4d4');
+  assert.deepStrictEqual([m.area, m.centro], [2, 'eu']);
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

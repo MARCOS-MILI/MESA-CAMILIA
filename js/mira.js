@@ -34,6 +34,9 @@
       r.q = APP.quadrados(mt); r.txt = r.q > 1 ? mt + ' m' : 'corpo a corpo';
       if (info.area) { r.area = APP.quadrados(info.area); r.eu = info.centro === 'eu'; r.areaM = info.area; }
       if (info.presos) { r.presos = true; r.eu = true; r.txt = 'todos que prendeu'; }
+    } else if (s.tipo === 'marcial') {
+      var gm = f.d.marcial && f.d.marcial[s.id], mi = gm && R.marcial(gm, f.d, (APP.c(ator) || {}).desarmado);
+      if (mi && mi.area) { r.area = APP.quadrados(mi.area); r.eu = true; r.areaM = mi.area; r.txt = 'todos em volta'; }
     } else if (s.tipo === 'teste') r.q = 999;
     return r;
   };
@@ -58,12 +61,14 @@
     if (p[0] === 'flash') return { tipo: 'golpe', qual: 'punho', flash: true };
     if (p[0] === 'usar') return { tipo: 'tec', id: arg };
     if (p[0] === 'fisica') return { tipo: 'fisica', id: arg };
+    if (p[0] === 'marcial') return { tipo: 'marcial', id: arg };
     return null;
   }
   function nomeAcao(fid, s) {
     var f = APP.ficha(fid);
     if (s.tipo === 'tec') return ((f.d.tecnicas || {})[s.id] || {}).nome || 'Técnica';
     if (s.tipo === 'fisica') return (D.FISICAS.filter(function (a) { return a.id === s.id; })[0] || {}).nome || 'Ação';
+    if (s.tipo === 'marcial') return ((f.d.marcial || {})[s.id] || {}).nome || 'Golpe marcial';
     if (s.flash) return 'Flash Negro';
     return s.qual === 'punho' ? 'Soco' : (((f.d.equip || {})[s.qual] || {}).nome || 'Arma');
   }
@@ -97,6 +102,8 @@
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
       html += (APP.atkChips ? APP.atkChips(fid) : '') + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>') +
         armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>'); }).join('') +
+        R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = [mi.dado, mi.area ? 'todos em volta' : 'corpo a corpo'];
+          if (mi.cond) o.push(APP.nomeCond(mi.cond)); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>'); }).join('') +
         bt('flash:', 'bt flash', '<span>黒閃</span> Flash Negro <small>+' + c.flash + '</small>') + '</div>';
     } else if (aba === 'tec' && tv.tec) {
       html += '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu.</p>';

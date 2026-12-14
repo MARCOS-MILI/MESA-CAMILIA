@@ -505,6 +505,16 @@
       protT: v('protT') !== undefined && v('protT') !== '' ? clamp(Math.round(n(v('protT'))), 0, 20) : tc.duracao, duracao: tc.duracao,
       presos: presos && !area, comGolpe: cg === 'punho' || cg === 'arma' || (d && d.equip && d.equip[cg]) ? cg : '' };
   }
+  /* golpe de Arte Marcial (Técnica de Combate do livro): acerta com Físico, não gasta PEA, é corpo a corpo e o efeito dura 1 turno.
+     Dano: o dado do golpe (vazio, o soco). Condição e empurrão saem do texto, como na técnica; "múltiplos alvos" pega todos em volta. */
+  function marcial(gm, d, desarmado) {
+    var det = detectar(gm || {}, d), txt = String((gm && gm.texto) || '');
+    var cond = D.CONDICOES.some(function (c) { return c.id === det.cond; }) ? det.cond : '';
+    var area = /m[uú]ltiplos\s+alvos|todos\s+(?:em\s+volta|ao\s+redor|[aà]\s+volta)/i.test(txt) ? 2 : 0;
+    return { dado: gm && gm.dado && rolar(gm.dado) ? String(gm.dado) : String(desarmado || '1d4'), atk: 'fisico',
+      cond: cond, condT: cond ? clamp(Math.round(n(det.condT)) || 1, 1, 20) : 0, empurra: clamp(Math.round(n(det.empurra)), 0, 10),
+      area: area, centro: area ? 'eu' : '' };
+  }
   /* condições que travam algo agora: {mover, agir, reagir, por: [ids]} */
   function travas(d) {
     var r = { mover: false, agir: false, reagir: false, tec: false, por: [] };
@@ -583,6 +593,6 @@
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
-    detectar: detectar, tecAlvo: tecAlvo, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma
+    detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma
   };
 })(typeof window !== 'undefined' ? window : globalThis);

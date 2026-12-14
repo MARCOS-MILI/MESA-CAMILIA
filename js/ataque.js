@@ -117,7 +117,8 @@
     var tv = R.travas(f.d);
     if (tv.agir) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não pode agir agora.'); return null; }
     var t0 = s.tipo === 'tec' && f.d.tecnicas && f.d.tecnicas[s.id], info0 = t0 ? R.tecAlvo(t0, f.d) : null;
-    var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos));
+    var gm0 = s.tipo === 'marcial' && f.d.marcial && f.d.marcial[s.id], mi0 = gm0 ? R.marcial(gm0, f.d, c.desarmado) : null;
+    var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos)) || !!(mi0 && mi0.area);
     if (!aid && !areaEu) return null;
     /* alcance: longe não dá (área em volta de quem usa não precisa de alvo) */
     var lg = aid && !areaEu && APP.longe ? APP.longe(ator, aid, s) : '';
@@ -131,6 +132,9 @@
     } else if (info0 && info0.area && info0.ataque) {
       area = APP.naArea ? APP.naArea(ator, areaEu ? null : aid, info0.area) : [];
       if (!area.length) { APP.toast('Ninguém na área de ' + (t0.nome || 'Técnica') + ' (' + info0.area + ' m).'); return null; }
+    } else if (mi0 && mi0.area) {
+      area = APP.naArea ? APP.naArea(ator, null, mi0.area) : [];
+      if (!area.length) { APP.toast('Ninguém em volta pra ' + (gm0.nome || 'o golpe') + '.'); return null; }
     }
     var lm = !!(f.d.combate && f.d.combate.limax), preso = !area ? maisDadoEm(aid) : '', md = !area ? maisDanoEm(aid) : null;
     var G = { titulo: 'Ataque', attr: 'fisico', expr: '', bonus: 0, dobrar: false, flash: false, extra: '', cond: '', condT: 0, cont: '', emp: 0, fx: '', efeito: '', fisica: '' };
@@ -160,6 +164,12 @@
       }
       G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true; G.vamp = info.vamp; G.borda = info.borda;
       if (info.cont) G.cont = contTxt(info.cont);
+    } else if (s.tipo === 'marcial') {
+      if (!mi0) return null;
+      /* Técnica de Combate: Físico, sem PEA, ação completa */
+      G.titulo = gm0.nome || 'Golpe marcial'; G.attr = 'fisico'; G.expr = preso ? R.maisDados(mi0.dado, 1) : mi0.dado; G.dobrar = lm;
+      G.cond = mi0.cond; G.condT = mi0.condT; G.emp = mi0.empurra; G.fx = 'impacto';
+      G.extra = ('Arte Marcial (ação completa).' + (preso ? ' +1 dado: alvo ' + preso + '.' : '')).trim();
     } else if (s.tipo === 'fisica') {
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
@@ -170,6 +180,7 @@
       if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.extra = gf.extra; } }
       else if (!G.dobrar) G.crit = true;
     }
+    if (s.tipo === 'marcial' && res.critico && !G.dobrar) G.crit = true;
     if (md && G.expr) { G.expr += '+' + md.dado; G.extra += ' +' + md.dado + ': alvo ' + md.nome + '.'; }
     var nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === G.attr; })[0] || {}).curto || G.attr;
     res.texto = 'Acerto (' + nomeAt + '): ' + res.texto;
@@ -184,7 +195,7 @@
         dano = { v: Math.max(0, rd.total), txt: txt };
       }
     }
-    var acertou = false, alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados(info0.area) : 0, nomes = [], ultimo = null;
+    var acertou = false, alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados((info0 || mi0).area) : 0, nomes = [], ultimo = null;
     alvos.forEach(function (x, i) {
       var dt = dtPara(ator, x.id), dtUsada = dt === null || dt === undefined ? 0 : dt;
       var ok = res.falha ? false : res.critico ? true : res.total >= dtUsada;
