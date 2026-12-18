@@ -8,7 +8,13 @@
 
   function eu() { return APP.estado.user ? APP.estado.user.uid : ''; }
   function local() { return !!APP.banco && APP.banco.tipo === 'local'; }
-  function controla(id) { var f = APP.ficha(id); return !!f && APP.pode(f); }
+  /* quem age: uma ficha, ou o shikigami no mapa ('tk:ID', manda quem manda na ficha de quem invocou) */
+  function controla(id) { var f = APP.ficha(id); if (f) return APP.pode(f); return !!(APP.shDe && APP.shDe(id)); }
+  function nomeAtor(id) { var f = APP.ficha(id); if (f) return APP.nome(f, id); var sh = APP.shDe && APP.shDe(id); return sh ? sh.s.nome || 'Shikigami' : 'Peça'; }
+  function shAcao(s) {
+    var f = APP.ficha(s.fid), sh = f && f.d.shikigamis && f.d.shikigamis[s.sid]; if (!sh) return null;
+    return s.acao === 'golpe' ? null : R.shikigami(sh).pre.filter(function (a) { return a.id === s.acao; })[0] || null;
+  }
   function tam(t) { return Math.max(1, Math.min(4, Math.round(t.tam || 1))); }
   function metrosQ() { var m = APP.mapaAtual ? APP.mapaAtual() : null; return Math.max(1, n(m && m.quad, 2)); }
   /* metros em quadrados (pelo menos 1: do lado) e quadrados em metros */
@@ -24,7 +30,9 @@
 
   /* s: {tipo: 'golpe', qual, flash} | {tipo: 'tec', id} | {tipo: 'fisica', id} → {q, txt, area (quadrados), eu} */
   APP.alcance = function (ator, s) {
-    var f = APP.ficha(ator), r = { q: 1, txt: 'corpo a corpo', area: 0, eu: false }; if (!f || !s) return r;
+    var f = APP.ficha(ator), r = { q: 1, txt: 'corpo a corpo', area: 0, eu: false };
+    if (s && s.tipo === 'sh') { var sa = shAcao(s); if (sa && sa.alcance > 0) { r.q = APP.quadrados(sa.alcance); r.txt = sa.alcance + ' m'; } return r; }
+    if (!f || !s) return r;
     if (s.tipo === 'golpe' && s.qual && s.qual !== 'punho') {
       var it = f.d.equip && f.d.equip[s.qual], m = R.alcanceArma(it);
       if (m) { r.q = APP.quadrados(m); r.txt = m + ' m'; }
@@ -65,6 +73,7 @@
     return null;
   }
   function nomeAcao(fid, s) {
+    if (s.tipo === 'sh') { var sa = shAcao(s); return nomeAtor(fid) + ': ' + (sa ? sa.nome : 'Golpe'); }
     var f = APP.ficha(fid);
     if (s.tipo === 'tec') return ((f.d.tecnicas || {})[s.id] || {}).nome || 'Técnica';
     if (s.tipo === 'fisica') return (D.FISICAS.filter(function (a) { return a.id === s.id; })[0] || {}).nome || 'Ação';
@@ -74,19 +83,45 @@
   }
   /* quem é "meu" no mapa: personagem do jogador; pro mestre, o NPC (no modo local, só o personagem) */
   function padraoCom(t) {
+    if (t.fsh) return true;
     var f = APP.ficha(t.ficha); if (!f) return false;
     return (f.tipo === 'pj' && f.dono === eu()) || (APP.gm && f.tipo === 'npc' && !local());
   }
   APP.painelAgir = function (tk, t) {
     if (t.tipo === 'obj' || !APP.agirHtml) return '';
-    var E = APP.estado, nele = APP.agirHtml(tk, t), com = t.ficha && controla(t.ficha);
+    var E = APP.estado, nele = APP.agirHtml(tk, t), sh = t.fsh && controla('tk:' + tk), com = sh || (t.ficha && controla(t.ficha));
     if (!com) return nele;
     var modo = E.agirModo && E.agirModoTk === tk ? E.agirModo : padraoCom(t) || !nele ? 'com' : 'nele';
     if (!nele) modo = 'com';
-    var seg = nele ? '<div class="tp-modo seg">' + [['com', 'Agir com ' + APP.nome(APP.ficha(t.ficha), t.ficha)], ['nele', 'Agir nele']].map(function (b) {
+    var seg = nele ? '<div class="tp-modo seg">' + [['com', 'Agir com ' + (sh ? nomeAtor('tk:' + tk) : APP.nome(APP.ficha(t.ficha), t.ficha))], ['nele', 'Agir nele']].map(function (b) {
       return '<button class="seg-b' + (modo === b[0] ? ' on' : '') + '" data-a="agir-modo" data-v="' + b[0] + '" aria-pressed="' + (modo === b[0]) + '">' + h(b[1]) + '</button>';
     }).join('') + '</div>' : '';
-    return seg + (modo === 'com' ? APP.meuAgirHtml(t.ficha) : nele);
+    return seg + (modo === 'com' ? (sh ? APP.shAgirHtml(tk) : APP.meuAgirHtml(t.ficha)) : nele);
+  };
+  /* agir com o shikigami: golpe (Físico, dano Físico d4, sem gastar PE) ou ação pré-definida (1 PE por efeito) */
+  APP.shAgirHtml = function (tk) {
+    var sh = APP.shDe(tk); if (!sh) return '';
+    var t = sh.t, nome = sh.s.nome || 'Shikigami', sc = sh.sc;
+    var bt = function (v, cls, corpo) { return '<button class="' + cls + '" data-a="sh-mira" data-v="' + h(tk) + '|' + h(v) + '">' + corpo + '</button>'; };
+    var html = '<div class="tp-agir tp-meu" data-f="' + h(sh.fid) + '"><p class="tp-dt">Escolha o que <b>' + h(nome) + '</b> faz. Ele age na vez de ' + h(APP.nome(sh.f, sh.fid)) + ': um movimento e uma ação. PE ' + sc.atual.pe + '/' + sc.pe + '.</p>';
+    var tv = Object.keys(t.cond || {}).filter(function (c) { var x = D.CONDICOES.filter(function (k) { return k.id === c; })[0]; return x && x.trava && x.trava.agir; });
+    if (tv.length) return html + '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.map(APP.nomeCond).join(' e ')) + ': não ataca agora.</p></div>';
+    html += '<div class="tp-lista">' + bt('golpe', 'bt pri', 'Golpe <small>' + h(sc.golpe) + ' · corpo a corpo · Físico</small>') +
+      sc.pre.map(function (a) { return bt(a.id, 'bt' + (a.ataque ? '' : ' fan'), h(a.nome) + ' <small>' + h(APP.shPreResumo ? APP.shPreResumo(a) : a.custo + ' PE') + '</small>'); }).join('') + '</div>';
+    if (!sc.pre.length) html += '<p class="nota mini">Sem ação pré-definida. Crie na aba Extras da ficha de quem invocou.</p>';
+    return html + '</div>';
+  };
+  A['sh-mira'] = function (v) {
+    var E = APP.estado, p = String(v).split('|'), sh = APP.shDe(p[0]); if (!sh) return;
+    var ator = 'tk:' + sh.tk, s = { tipo: 'sh', fid: sh.fid, sid: sh.sid, acao: p[1] }, sa = shAcao(s);
+    if (p[1] !== 'golpe' && !sa) return;
+    /* ação que não ataca (suporte): sai na hora, sem alvo */
+    if (sa && !sa.ataque) { APP.atacar(ator, null, s); APP.sel = null; APP.render(); return; }
+    var alc = APP.alcance(ator, s);
+    E.mira = { ator: ator, s: s, alc: alc, nome: nomeAcao(ator, s) };
+    APP.sel = null; E.agirAba = null;
+    if (!alvosMira().some(function (a) { return a.ok; })) APP.toast('Ninguém no alcance de ' + E.mira.nome + ' (' + alc.txt + '). Chegue mais perto.');
+    APP.render();
   };
   A['agir-modo'] = function (v) { var E = APP.estado; E.agirModo = v; E.agirModoTk = APP.sel; E.agirAba = null; APP.render(); };
 
@@ -163,7 +198,7 @@
     var M = APP.estado.mira; if (!M) return '';
     var l = alvosMira(), ok = l.filter(function (a) { return a.ok; });
     return '<div class="mira-bar tab-ui" role="status" data-key="mira"><p><b>' + h(M.nome) + '</b> · ' + (M.alc.area ? 'área de ' + M.alc.areaM + ' m no alvo · ' : '') + 'alcance ' + h(M.alc.txt) + '<br>' +
-      (ok.length ? 'Toque em quem está aceso: ' + h(ok.map(function (a) { return a.nome; }).join(', ')) + '.' : 'Ninguém no alcance. Arraste ' + h(APP.nome(APP.ficha(M.ator), M.ator)) + ' pra mais perto.') + '</p>' +
+      (ok.length ? 'Toque em quem está aceso: ' + h(ok.map(function (a) { return a.nome; }).join(', ')) + '.' : 'Ninguém no alcance. Arraste ' + h(nomeAtor(M.ator)) + ' pra mais perto.') + '</p>' +
       '<button class="bt mini" data-a="mira-x">Cancelar</button></div>';
   };
   /* toque numa peça durante a mira: ataca se der, senão diz por quê */

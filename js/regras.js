@@ -125,13 +125,32 @@
     var pe = 4 + Ag + (e >= 1 ? 2 : 0) + (e >= 2 ? 3 : 0);
     var dn = s.dano || {};
     var S = D.SHIKIGAMI;
+    /* ações pré-definidas: uma no Simples, +1 por estágio; só uma encantada (Jujutsu), o resto é física */
+    var pre = lista(s.pre).map(shAcao);
+    if (pre.length > S.acoes[e]) avisos.push('Tem ' + pre.length + ' ações pré-definidas; ' + D.SHIKIGAMI.estagios[e] + ' tem ' + S.acoes[e] + '.');
+    if (pre.filter(function (x) { return x.encantada; }).length > 1) avisos.push('Só pode ter uma ação encantada.');
     return {
       estagio: e, attr: a, pa: { total: paTotal, gasto: gasto },
       pv: pv, pe: pe, vel: 10 + Ag,
+      /* golpe simples: dano padrão do livro (Físico d4), não é ação pré-definida e não gasta PE */
+      golpe: Math.max(1, F) + 'd4', pre: pre,
       atual: { pv: clamp(pv - n(dn.pv), 0, pv), pe: clamp(pe - n(dn.pe), 0, pe) },
       invocar: { pea: S.invocarPEA[e], pe: S.invocarPE[e], parcialPEA: Math.ceil(S.invocarPEA[e] / 2), parcialPE: Math.ceil(S.invocarPE[e] / 2) },
       acoes: S.acoes[e], avisos: avisos
     };
+  }
+
+  /* ação pré-definida do shikigami: custa em PE o número de efeitos. Física acerta com Físico, encantada com Jujutsu.
+     Dano: o dado dela (vazio = sem dano). Condição, dano por turno e empurrão saem do texto, como na técnica. */
+  function shAcao(a) {
+    a = a || {};
+    var det = detectar(a, null), enc = a.tipo === 'encantada';
+    var cond = D.CONDICOES.some(function (c) { return c.id === det.cond; }) ? det.cond : '';
+    var cont = det.contDado && rolar(det.contDado) ? { nome: String(det.contNome || 'Dano por turno').slice(0, 20), dado: det.contDado, t: clamp(Math.round(n(det.contT)) || 1, 1, 20), ate: '' } : null;
+    var dado = a.dado && rolar(a.dado) ? String(a.dado) : '', emp = clamp(Math.round(n(det.empurra)), 0, 10);
+    return { id: a.id, nome: String(a.nome || 'Ação'), custo: clamp(Math.round(n(a.efeitos, 1)), 1, 9), atk: enc ? 'jujutsu' : 'fisico', encantada: enc,
+      dado: dado, cond: cond, condT: cond ? clamp(Math.round(n(det.condT)) || 1, 1, 20) : 0, cont: cont, empurra: emp,
+      alcance: clamp(Math.round(n(a.alcance)), 0, 60), ataque: !!(dado || cond || cont || emp), texto: String(a.texto || '') };
   }
 
   function mecha(m) {
@@ -574,6 +593,8 @@
       r.por.push(c.id);
     });
     if (r.agir) r.tec = true;
+    /* Domínio Simples ligado: não usa técnica amaldiçoada (golpe e arma podem) */
+    if (d && d.combate && d.combate.domSimples) { r.tec = true; r.por.push('domsimples'); }
     return r;
   }
   /* Velocidade agora, com as condições: Imobilizado, Congelado e Paralisado zeram; Derrubado -3, Atordoado -4... É a DT pra acertar. */
@@ -640,7 +661,7 @@
   }
 
   g.REGRAS = {
-    nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, mecha: mecha,
+    nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
     detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,

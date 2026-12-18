@@ -44,6 +44,8 @@
       'Veneno, sangramento e outros danos por turno aparecem embaixo das condições e rolam sozinhos quando o mestre passa o turno. O que diz **enquanto estiver Imobilizado** não acaba sozinho: sai quando a pessoa se solta.',
       'As condições seguem o livro: **Queimando**, **Envenenado** e **Sangrando** tiram 2d6 por turno sozinhas (**Eletrificado** 2d8), **Derrubado** tira 3 da Velocidade, **Atordoado** 4, **Confuso** 2. **Amedrontado** dá -1 em todo teste e **Envenenado** -2 no Físico (o site já desconta). **Sangrando** tem o botão **Estabilizar** (Intelecto DT 16) e **Derrubado** o **Levantar**. A Velocidade que vale agora aparece embaixo: é a DT pra te acertar.',
       '**Anulado** não usa técnica nem Jujutsu, mas anda, soca e usa arma.',
+      'Flash Negro dá **120% de potencial** (+1 em todos os atributos até o fim do combate) e tira 1 turno das suas recargas.',
+      'Quem tem **Anti-Domínio 1** na Maestria ganha o botão **Domínio Simples** no Status: ligar gasta 8 PEA e 2 PE, e paga de novo a cada vez sua. Ligado, acerto garantido não vale em você, mas você não usa técnica. Desligar dá 2 turnos de recarga.',
       'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira. Se ela tem Drenagem, gasta PEA no começo da sua vez e desliga quando o PEA acaba.'
     ]],
     ['的', 'Atacar alguém', [
@@ -62,6 +64,13 @@
       'Peça sem ficha (peça avulsa com foto) recebe a condição na própria peça, mas não tem PV. Pra ter PV, o mestre cria um NPC e põe a peça dele.',
       'Na ficha também dá: no cartão **Alvo**, escolha quem (só aparece quem está no mapa). **Ninguém** tira o alvo. Sem alvo, os botões só rolam os dados.',
       'Se te acertarem, o golpe já entra e aparece **Desviar** (2d10 + Agilidade), **Bloquear** (2d10 + Físico) ou **Deixar assim**. Precisa tirar igual ou mais que o ataque; se der, desfaz.'
+    ]],
+    ['式', 'Shikigami', [
+      'Crie o shikigami na aba **Extras**: atributos, estágio, **foto** e as **ações pré-definidas** (1 por estágio; cada efeito custa 1 PE do shikigami).',
+      '**Invocar** no Combate: se a sua peça está no mapa, a peça do shikigami aparece do lado. **Recolher** tira.',
+      'No mapa, toque na peça dele pra agir: **Golpe** (Físico d4) ou uma ação pré-definida, e depois o alvo, igual à sua peça.',
+      'Dano nele sai do PV dele. Se cair a 0 (ou se a invocação for parcial), ele é destruído e fica 6 turnos em recarga, contando na sua vez.',
+      'Se acertarem o shikigami, aparece Desviar ou Bloquear pra ele. Reagir custa a ação dele no próximo turno.'
     ]],
     ['巡', 'Vez e rolagens', [
       'Durante o combate, o botão do canto de baixo, à esquerda, mostra a rodada e de quem é a vez. Na sua vez ele acende e o celular vibra.',
@@ -102,6 +111,7 @@
     ['師', 'Quem é mestre', [
       'É mestre quem tem o e-mail do Google na lista das **regras do Firebase** (no console), ou quem outro mestre escolheu aqui no site.',
       'Pra tornar mestre alguém que entra com usuário e senha: a pessoa entra no site uma vez, e você vai em **Mesa**, cartão **Quem é mestre**, **Tornar mestre**. O site dela recarrega sozinho.',
+      'Se aparecer o cartão **Regras do Firebase** na Mesa, o console ainda está com as regras velhas: toque em **Copiar regras** e cole em console.firebase.google.com, **Firestore Database**, **Regras**, **Publicar**. Sem isso o dano não entra sozinho nos outros aparelhos.',
       'O mestre ganha a aba **Mesa** e vê todas as fichas. O resto é jogador e vê só a própria ficha.'
     ]],
     ['帳', 'Antes da sessão', [
@@ -124,7 +134,8 @@
       'Pra atacar com um NPC, toque no alvo no **mapa**: em **Quem age** escolha o NPC. Na vez de um NPC ele já vem escolhido.',
       'No cartão Alvo, **Outra DT** serve pra uma DT combinada, por exemplo DT 12 pra técnica.',
       '**Rolagem secreta**: no botão de dado, marque a opção e só você vê o resultado.',
-      '**Limpar rolagens**, na Mesa, apaga a lista pra todo mundo.'
+      '**Limpar rolagens**, na Mesa, apaga a lista pra todo mundo.',
+      '**Subir de grau**, na Mesa: escolha o grau novo de um jogador ou de todos. A ficha de cada um mostra o que ganhou e o que falta distribuir.'
     ]],
     ['域', 'Mapa', [
       'Você mexe em qualquer peça. Jogador só mexe nas dele.',

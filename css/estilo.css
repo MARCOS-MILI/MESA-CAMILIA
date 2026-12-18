@@ -178,7 +178,13 @@ form.linha { margin: 0; }
 .chip.lm.on { color: #fff; border-color: transparent; background: var(--energia); box-shadow: 0 0 22px -6px var(--violeta); }
 .chip.pot { width: 100%; justify-content: center; margin-top: 8px; border-radius: 4px; }
 .chip.pot.on { color: #fff; border-color: var(--vermelho); background: #120608; box-shadow: 0 0 22px -8px var(--vermelho); }
+.chip.dom { width: 100%; justify-content: center; margin-top: 8px; border-radius: 4px; }
+.chip.dom.on { color: #fff; border-color: #5ee0c8; background: #06141a; box-shadow: 0 0 22px -8px #5ee0c8; }
+.chip.dom small { opacity: .75; margin-left: 6px; }
 .cartao.subiu { border-color: var(--violeta); box-shadow: 0 0 30px -14px var(--violeta); }
+.regras-p { margin: 10px 0 6px 20px; padding: 0; color: var(--texto2); font-size: .92rem; line-height: 1.5; }
+.regras-t { font-family: ui-monospace, monospace; font-size: .72rem; margin-top: 8px; }
+.regras-c .bt.pri { margin-top: 6px; }
 .subiu-n { margin: 8px 0; padding-left: 18px; color: var(--texto2); }
 .subiu-n li { margin: 2px 0; }
 .flash-n { margin-top: 10px; padding: 8px 10px; border-left: 2px solid var(--vermelho); background: rgba(0,0,0,.35); }
@@ -1124,6 +1130,11 @@ body[data-tela="mapa"] .vez-l { display: none; }
 .tk.presa .tk-f { box-shadow: 0 0 0 3px #7d0b20, 0 0 14px rgba(255, 42, 69, .8); }
 .tk-preso small { position: absolute; right: -7px; bottom: -5px; font: 700 10px/1 var(--f-tit); background: #000; color: #fff; border-radius: 6px; padding: 1px 3px; }
 .tk-preso { position: absolute; top: -6px; left: -6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #7d0b20; color: #fff; font: 700 13px/1 var(--f-k); font-style: normal; box-shadow: 0 0 0 2px #000; pointer-events: none; }
+.tk-shk { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #2a1450; color: #d9c8ff; font: 700 12px/1 var(--f-k); font-style: normal; box-shadow: 0 0 0 2px #000; pointer-events: none; }
+.tk-peca.tk-sh { --anel: #5ee0c8; }
+.tk.tk-sh .tk-f { inset: 14%; background: radial-gradient(circle at 40% 35%, #1d3a40, #08121a); }
+.sh-pre { border-left: 2px solid var(--violeta); padding-left: 10px; margin: 8px 0; }
+.sh-campo .bts .bt small { display: block; }
 
 /* ---------- loja ---------- */
 .nav-loja { position: relative; padding: 0 9px; }
@@ -1244,3 +1255,7 @@ body[data-tela="mapa"] .vez-l { display: none; }
   .vez-b { left: 20px; bottom: 24px; }
   .flutua { right: 24px; bottom: 24px; }
 }
+.sh-foto { align-items: center; gap: 10px; margin-bottom: 10px; }
+.sh-f { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px #5ee0c8; flex: none; }
+.sh-f.vazio { display: grid; place-items: center; background: #0d1a20; color: #5ee0c8; font: 700 22px/1 var(--f-k); }
+.sh-f.mini { width: 32px; height: 32px; vertical-align: middle; margin-right: 8px; }

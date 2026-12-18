@@ -70,7 +70,7 @@
     html += iniciativa(true);
     html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
       '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');
-    html += subirHtml(ids);
+    html += regrasHtml() + subirHtml(ids);
     if (APP.conferirHtml) html += APP.conferirHtml();
     if (APP.lojaMesaHtml) html += APP.lojaMesaHtml();
     html += U.cartao('賽', 'Rolagens', APP.feed(E.rolagens, 40) + (E.rolagens.length ? '<button class="bt fan mini" data-a="limpar-rolagens">Limpar rolagens</button>' : ''), 'rol-c');
@@ -78,6 +78,47 @@
     html += U.cartao('記', 'Anotações do mestre', '<textarea class="in notas-m" rows="6" data-mestre="texto" placeholder="só você vê">' + h(APP.mestre.texto) + '</textarea>');
     return html + '</div>';
   };
+
+  /* ---------- regras do console velhas: o Firebase recusou uma rolagem com os campos novos (app.js marca regrasVelhas).
+     Cartão com as regras deste site prontas pra colar, com os e-mails de mestre só na área de transferência ---------- */
+  var regrasTxt = '', buscando = false;
+  function buscarRegras() {
+    if (regrasTxt || buscando || !g.fetch) return;
+    buscando = true;
+    fetch('firestore.rules?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) { regrasTxt = /rules_version/.test(t) ? t : ''; buscando = false; APP.render(); }, function () { buscando = false; });
+  }
+  function emailsDe(v) {
+    return String(v || '').toLowerCase().split(/[\s,;]+/).filter(function (x) { return /^[^@\s'"\\]+@[^@\s'"\\]+\.[a-z]{2,}$/.test(x); });
+  }
+  function regrasCom(l) { return regrasTxt.replace(/\['email\.do\.mestre@gmail\.com'\]/, '[' + l.map(function (x) { return "'" + x + "'"; }).join(', ') + ']'); }
+  function regrasHtml() {
+    var E = APP.estado; if (!E.regrasVelhas || !APP.banco || APP.banco.tipo === 'local') return '';
+    buscarRegras();
+    var u = APP.banco.auth && APP.banco.auth.currentUser, em = u && u.email && u.emailVerified && !/@marcos-mili\.github\.io$/.test(u.email) ? u.email : '';
+    return U.cartao('注', 'Regras do Firebase', '<p>O Firebase recusou uma rolagem com alvo e dano: as regras coladas no console são de antes. Até trocar, a rolagem vai sem alvo e o dano não entra sozinho no celular dos outros.</p>' +
+      '<label class="campo"><span>E-mails de mestre (conta Google), separados por vírgula</span><input class="in" id="rg-emails" value="' + h(em) + '" autocomplete="off" inputmode="email"></label>' +
+      '<p class="nota mini">Ponha o seu e o de quem mais for mestre pelo Google. Os e-mails vão só pro que você copiar: o site não guarda.</p>' +
+      '<button class="bt pri" data-a="regras-copiar"' + (regrasTxt ? '' : ' disabled') + '>' + (regrasTxt ? 'Copiar regras' : 'Carregando as regras...') + '</button>' +
+      '<ol class="regras-p"><li>Abra console.firebase.google.com e o projeto mesa-camellia.</li><li>Firestore Database, aba Regras.</li><li>Apague tudo, cole e toque em Publicar.</li><li>Volte aqui e recarregue o site.</li></ol>' +
+      (E.regrasVer && regrasTxt ? '<textarea class="in regras-t" id="rg-txt" rows="8" readonly>' + h(regrasCom(emailsDe(E.regrasVer))) + '</textarea><p class="nota mini">Não deu pra copiar sozinho: segure no texto, selecione tudo e copie.</p>' : '') +
+      '<button class="bt link" data-a="regras-x">Já colei, esconder</button>', 'aviso regras-c');
+  }
+  A['regras-copiar'] = function () {
+    var el = APP.$('#rg-emails'), l = emailsDe(el && el.value);
+    if (!l.length) { APP.toast('Escreva pelo menos um e-mail de mestre.'); if (el) el.focus(); return; }
+    if (!regrasTxt) return;
+    var t = regrasCom(l), feito = function () { APP.toast('Regras copiadas com ' + l.length + ' e-mail' + (l.length > 1 ? 's' : '') + ' de mestre. Agora cole no console do Firebase.'); };
+    var velho = function () {
+      var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+      document.body.removeChild(ta);
+      if (ok) feito(); else { APP.estado.regrasVer = l.join(', '); APP.render(); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(feito, velho); else velho();
+  };
+  A['regras-x'] = function () { try { localStorage.removeItem('cam:regras'); } catch (e) { } APP.estado.regrasVelhas = false; APP.estado.regrasVer = null; APP.render(); };
 
   /* ---------- subir de grau: o mestre decide quem sobe (livro, Evolução de ficha). A ficha mostra o que ganhou e o que falta distribuir ---------- */
   function subirHtml(ids) {
@@ -185,6 +226,7 @@
       if (f.d.combate && f.d.combate.limax) APP.set(id, 'combate.limax', false);
       /* o 120% de potencial do Flash Negro dura até o fim do combate */
       if (f.d.combate && f.d.combate.potencial) APP.set(id, 'combate.potencial', false);
+      if (f.d.combate && (f.d.combate.domSimples || f.d.combate.domSimplesRec)) APP.mexer(id, { 'd.combate.domSimples': null, 'd.combate.domSimplesRec': null });
     });
     gravarCombate(null);
   };

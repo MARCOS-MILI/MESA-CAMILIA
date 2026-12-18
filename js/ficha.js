@@ -134,6 +134,11 @@
     }).join('');
     var lm = c.lib >= 4 ? '<button class="chip lm' + (cb.limax ? ' on' : '') + '" data-a="limax">解放 Liberação Máxima' + (cb.limax ? ': ligada' : '') + '</button>' : '';
     lm += '<button class="chip pot' + (cb.potencial ? ' on' : '') + '" data-a="potencial" aria-pressed="' + !!cb.potencial + '">120% de potencial' + (cb.potencial ? ': +1 em todos os atributos' : '') + '</button>';
+    /* Domínio Simples (Anti-Domínio 1): 8 PEA e 2 PE por rodada, anula o acerto garantido, trava as técnicas; 2 turnos de recarga */
+    if (n(d.maestria && d.maestria.antidominio) >= 1) {
+      lm += n(cb.domSimplesRec) > 0 && !cb.domSimples ? '<button class="chip dom" disabled>Domínio Simples: recarga de ' + n(cb.domSimplesRec) + ' turno' + (n(cb.domSimplesRec) > 1 ? 's' : '') + '</button>' :
+        '<button class="chip dom' + (cb.domSimples ? ' on' : '') + '" data-a="dom-simples" aria-pressed="' + !!cb.domSimples + '">' + (cb.domSimples ? 'Domínio Simples ligado: acerto garantido não vale em você. Desligar' : 'Domínio Simples <small>8 PEA · 2 PE por rodada</small>') + '</button>';
+    }
     var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
 
     var conds = D.CONDICOES.map(function (k) {
@@ -207,6 +212,16 @@
     var id = APP.fichaDe(el), f = APP.ficha(id), on = !(f.d.combate && f.d.combate.potencial);
     APP.set(id, 'combate.potencial', on);
     APP.toast(on ? '120% de potencial: +1 em todos os atributos até o fim do combate.' : '120% de potencial desligado.');
+  };
+  A['dom-simples'] = function (x, y, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cb = f.d.combate || {};
+    if (cb.domSimples) { APP.mexer(id, { 'd.combate.domSimples': null, 'd.combate.domSimplesRec': 2 }); APP.toast('Domínio Simples desligado: 2 turnos de recarga.'); return; }
+    if (n(cb.domSimplesRec) > 0) return;
+    if (c.atual.pea - 8 < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pro Domínio Simples (8).'); return; }
+    if (c.atual.pe < 2) { APP.toast('PE insuficiente pro Domínio Simples (2).'); return; }
+    APP.mexer(id, { 'd.dano.pea': c.pea - (c.atual.pea - 8), 'd.dano.pe': c.pe - (c.atual.pe - 2), 'd.combate.domSimples': true, 'd.combate.domSimplesRec': null });
+    APP.efeito('gasto');
+    APP.toast('Domínio Simples: −8 PEA, −2 PE. O acerto garantido de domínio não vale em você, e técnica amaldiçoada fica travada. Paga de novo a cada rodada, na sua vez.');
   };
   A.limax = function (x, y, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id);
@@ -308,6 +323,13 @@
       if (!av.reforcar) { o['d.almaVis.reforcar'] = true; msg.push('Visualização da alma 1'); }
       else if (!av.contorno) { o['d.almaVis.contorno'] = true; msg.push('Visualização da alma 2'); }
     }
+    /* tira 1 turno de qualquer recarga (o shikigami destruído volta antes) */
+    R.lista(d.shikigamis).forEach(function (sh) {
+      if (!sh.destruido || !n(sh.recarga)) return;
+      var q = 'd.shikigamis.' + sh.id + '.';
+      if (n(sh.recarga) <= 1) { o[q + 'recarga'] = null; o[q + 'destruido'] = false; } else o[q + 'recarga'] = n(sh.recarga) - 1;
+      msg.push((sh.nome || 'Shikigami') + ': recarga −1');
+    });
     APP.mexer(id, o);
     APP.toast('Flash Negro! ' + APP.nome(f, id) + ': ' + msg.join(' · ') + '. Tira 1 turno de qualquer recarga.');
   };

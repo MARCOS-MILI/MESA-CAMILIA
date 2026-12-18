@@ -95,6 +95,11 @@ Loja (18/12/2026):
 - C18. Arma pesada como -3 no acerto (item 43) e manejar arma acima do grau como -2 por grau além da folga (item 45).
 - C19. A loja vende arma amaldiçoada até 1 grau acima de quem compra.
 
+Shikigami e Domínio Simples (18/12/2026):
+
+- C20. Golpe do shikigami Físico d4 e ação pré-definida com o custo pelo número de efeitos (itens 57 e 58).
+- C21. Manutenção do Domínio Simples no começo da vez de quem usa (item 60).
+
 ## Suposições da reconstrução (09/12/2026)
 
 O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.js` em diante foram reescritos a partir deste resumo. Onde o resumo não fecha a conta, a ficha assume o seguinte (tudo num lugar só em `js/dados.js`, fácil de trocar):
@@ -151,3 +156,16 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 49. Preços inventados pelo Claude, a partir do salário de 17.000¥ por mês no Grau 3 (pedido do Marcos). Faca 1.500¥, espada longa 9.000¥, pistola 35.000¥. A versão amaldiçoada soma: Semi 8.000¥, Grau 4 20.000¥, Grau 3 45.000¥, Semi-Grau 2 90.000¥, Grau 2 180.000¥, Semi-Grau 1 350.000¥, Grau 1 700.000¥. Salário por grau: 12.000¥ (Grau 4) até 120.000¥ (especial). O mestre muda tudo na aba Mestre da loja.
 50. Melhorias que vêm prontas nas armas (o mestre troca): arma branca ganha "Lâmina afiada" (+2 no dano, 40% do preço) e "Empunhadura sob medida" (+1 no acerto, 50%); arma de fogo ganha mira (+1 no acerto) e reforço (+2 no dano).
 51. Semi-amaldiçoada sozinha (arma comum que fica com a pessoa muito tempo, ou que recebe energia): o Marcos pediu pra deixar pra depois. Por enquanto o mestre ou o jogador marca "Semi" no item, à mão.
+
+## Flash Negro, grau, shikigami no mapa e Domínio Simples (18/12/2026)
+
+52. Flash Negro sai sozinho no 20 natural do golpe fortificado: dano (3 x Liberação + PEA da fortificação) x 2, +5 PE pra quem acerta e -5 PE no alvo. Liga o 120% de potencial e a Visualização da alma.
+53. 120% de potencial: +1 em todos os atributos até o fim do combate (o botão Fim do combate desliga). PV, PEA e PE máximos não mudam.
+54. Flash Negro tira 1 turno de toda recarga de quem acertou (técnica, Domínio Simples e shikigami destruído).
+55. Golpe sem alvo rola o acerto e o dano juntos, pra mesa ver.
+56. Subir de grau pelo mestre (cartão na Mesa): troca o grau e a ficha mostra o que ganhou e o que falta distribuir. As contas do grau novo saem da tabela de sempre.
+57. Golpe do shikigami: dado Físico d4 (mínimo 1d4), acerto com Físico. Ação pré-definida custa 1 PE por efeito (do shikigami), acerta com Físico se for física ou Jujutsu se for encantada. A condição é lida do texto da ação, como na técnica.
+58. Invocar de novo volta o shikigami com PV e PE cheios. Destruído conta a recarga de 6 turnos na vez do dono.
+59. Shikigami acertado pode reagir (Desviar ou Bloquear com o atributo dele) e perde a ação do próximo turno. Golpe que destrói (invocação parcial, ou PV a 0) não deixa reagir.
+60. Domínio Simples (Anti-Domínio 1): ligar paga 8 PEA e 2 PE; a manutenção paga de novo no começo da vez de quem usa. Sem PEA ou PE, desliga sozinho. Ligado, trava técnica (golpe e arma passam). Desligar dá 2 turnos de recarga.
+61. Domínio Simples ligado: o site só mostra que acerto garantido não vale em você. Quem decide o acerto garantido é o mestre.

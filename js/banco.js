@@ -152,7 +152,7 @@
   Local.prototype.trocarCena = function (o) {
     var db = this.ler();
     Object.keys(db.tokens).forEach(function (k) {
-      var t = db.tokens[k]; if (t.tipo === 'pj') return;
+      var t = db.tokens[k]; if (t.tipo === 'pj' || t.tipo === 'sh') return;
       db.guardadas[k] = Object.assign({}, t, { cena: o.de }); delete db.tokens[k];
     });
     Object.keys(db.guardadas).forEach(function (k) {
@@ -243,26 +243,27 @@
   };
   Fire.prototype.recuperar = function (email) { return this.auth.sendPasswordResetEmail(String(email).trim()); };
   Fire.prototype.sair = function () { return this.auth.signOut(); };
+  /* só o que mudou: os documentos que não mudaram ficam o mesmo objeto (a conta da ficha fica guardada e o desenho é menor) */
+  function juntarSnap(m, s) {
+    if (!s.docChanges) { var n = {}; s.forEach(function (d) { n[d.id] = d.data(); }); return n; }
+    s.docChanges().forEach(function (c) { if (c.type === 'removed') delete m[c.doc.id]; else m[c.doc.id] = c.doc.data(); });
+    return Object.assign({}, m);
+  }
   Fire.prototype.ouvir = function (h) {
     var fs = this.fs, uid = this.user.uid, paradas = [];
     function erro(e) { h.erro && h.erro(e); }
     if (this.gm) {
-      paradas.push(fs.collection('fichas').onSnapshot(function (s) {
-        var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.fichas(m);
-      }, erro));
+      var todas = {};
+      paradas.push(fs.collection('fichas').onSnapshot(function (s) { h.fichas(juntarSnap(todas, s)); }, erro));
       paradas.push(fs.doc('mestre/notas').onSnapshot(function (s) { h.mestre(s.exists ? s.data() : {}); }, erro));
       if (h.pessoas) paradas.push(fs.collection('pessoas').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.pessoas(m); }, erro));
       if (h.mestres) paradas.push(fs.collection('mestres').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.mestres(m); }, erro));
     } else {
       /* jogador: as próprias e as visíveis (duas consultas, porque as regras do Firestore exigem) */
-      var minhas = {}, visiveis = {};
+      var minhas = {}, visiveis = {}, mm = {}, vv = {};
       var juntar = function () { h.fichas(Object.assign({}, visiveis, minhas)); };
-      paradas.push(fs.collection('fichas').where('dono', '==', uid).onSnapshot(function (s) {
-        minhas = {}; s.forEach(function (d) { minhas[d.id] = d.data(); }); juntar();
-      }, erro));
-      paradas.push(fs.collection('fichas').where('visivel', '==', true).onSnapshot(function (s) {
-        visiveis = {}; s.forEach(function (d) { visiveis[d.id] = d.data(); }); juntar();
-      }, erro));
+      paradas.push(fs.collection('fichas').where('dono', '==', uid).onSnapshot(function (s) { minhas = juntarSnap(mm, s); juntar(); }, erro));
+      paradas.push(fs.collection('fichas').where('visivel', '==', true).onSnapshot(function (s) { visiveis = juntarSnap(vv, s); juntar(); }, erro));
     }
     /* virou mestre (ou deixou de ser) pelo site: avisa pra recarregar */
     var gm = this.gm, era = false;
@@ -277,7 +278,7 @@
     }, erro));
     paradas.push(fs.doc('mesa/combate').onSnapshot(function (s) { h.combate(s.exists ? s.data() : null); }, erro));
     function doc(p, f, vazio) { paradas.push(fs.doc(p).onSnapshot(function (s) { f(s.exists ? s.data() : vazio); }, erro)); }
-    function mapa(q, f) { paradas.push(q.onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); f(m); }, erro)); }
+    function mapa(q, f) { var m = {}; paradas.push(q.onSnapshot(function (s) { f(juntarSnap(m, s)); }, erro)); }
     if (h.mapa) doc('mesa/mapa', h.mapa, null);
     if (h.fundo) doc('mesa/fundo', h.fundo, null);
     if (h.cel) doc('mesa/celular', h.cel, {});
@@ -294,7 +295,8 @@
     if (h.linhas) mapa(fs.collection('linhas'), h.linhas);
     if (h.msgs) {
       /* jogador: grupo, as que chegaram pra ele e as que ele mandou (três consultas, por causa das regras) */
-      var partes = {}, qs = this.gm ? { tudo: fs.collection('msgs') } : {
+      /* mestre: só as últimas (a conversa toda de semanas pesava pra abrir) */
+      var partes = {}, qs = this.gm ? { tudo: fs.collection('msgs').orderBy('em', 'desc').limit(MAX_MSG) } : {
         grupo: fs.collection('msgs').where('para', '==', 'todos'),
         pra: fs.collection('msgs').where('para', '==', uid),
         de: fs.collection('msgs').where('deUid', '==', uid)
@@ -384,7 +386,7 @@
       o.cfgPara.molde === 'proprio' ? this.lerCenaFundo(o.para) : Promise.resolve(null)]).then(function (r) {
       var b = fs.batch();
       r[0].forEach(function (d) {
-        var t = d.data(); if (t.tipo === 'pj') return;
+        var t = d.data(); if (t.tipo === 'pj' || t.tipo === 'sh') return;
         b.set(salvo(fs, 'peca', d.id), Object.assign({}, t, { cena: o.de, k: 'peca' })); b.delete(d.ref);
       });
       r[1].forEach(function (d) {

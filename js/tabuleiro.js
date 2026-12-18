@@ -225,13 +225,15 @@
   function peca(id, t, m) {
     if (t.tipo === 'obj') return objeto(id, t, m);
     var n = tam(t), lado = n * C, f = t.ficha ? APP.ficha(t.ficha) : null, c = f && APP.pode(f) ? APP.c(t.ficha) : null;
-    var nome = nomeDe(t), foto = APP.img(t.foto), p = lugar(id, t, m), barra = '';
+    var nome = nomeDe(t), foto = APP.img(t.foto), p = lugar(id, t, m), barra = '', sh = t.fsh ? APP.shDe(id) : null;
     if (c && !c.semPV) barra = '<i class="tk-pv"><i style="transform:scaleX(' + (c.pv > 0 ? clamp(c.atual.pv / c.pv, 0, 1) : 0).toFixed(3) + ')"></i></i>';
-    var cls = 'tk tk-' + (t.tipo === 'npc' || t.tipo === 'pj' ? t.tipo : 'peca') + (APP.sel === id ? ' sel' : '') + (t.oculto ? ' oculto' : '') + (travada(t) ? ' presa' : '') +
+    else if (sh) barra = '<i class="tk-pv"><i style="transform:scaleX(' + (sh.sc.pv > 0 ? clamp(sh.sc.atual.pv / sh.sc.pv, 0, 1) : 0).toFixed(3) + ')"></i></i>';
+    var cls = 'tk tk-' + (t.tipo === 'npc' || t.tipo === 'pj' ? t.tipo : 'peca') + (t.fsh ? ' tk-sh' : '') + (APP.sel === id ? ' sel' : '') + (t.oculto ? ' oculto' : '') + (travada(t) ? ' presa' : '') +
       (podeMover(t) ? ' meu' : '') + miraCls(id) + (APP.arrasto && APP.arrasto.id === id ? ' arr' : '') + (c && !c.semPV && c.atual.pv <= 0 ? ' caido' : '') + (levou(id) ? ' levou' : '') + (JUNTO[id] ? ' junto' : '');
     return '<div class="' + cls + '" data-tk="' + h(id) + '" data-key="tk' + h(id) + '" style="width:' + lado + 'px;height:' + lado + 'px;' + onde(id, p) + '">' +
       '<div class="tk-f">' + (foto ? '<img src="' + foto + '" alt="" draggable="false">' : '<span>' + h(nome.trim().charAt(0).toUpperCase() || '?') + '</span>') + '</div>' +
-      barra + (travada(t) ? '<i class="tk-preso" aria-label="Preso">縛' + (presoN(t) > 1 ? '<small>' + presoN(t) + '</small>' : '') + '</i>' : '') + '<b class="tk-n">' + h(nome) + '</b></div>';
+      barra + (travada(t) ? '<i class="tk-preso" aria-label="Preso">縛' + (presoN(t) > 1 ? '<small>' + presoN(t) + '</small>' : '') + '</i>' : '') +
+      (t.fsh ? '<i class="tk-shk" aria-label="Shikigami">式</i>' : '') + '<b class="tk-n">' + h(nome) + '</b></div>';
   }
   /* mira (mira.js): quem dá pra atingir acende, o resto apaga; em volta de quem age, o alcance */
   var MIRA = null;
@@ -390,7 +392,13 @@
     if (!t) return '';
     var id = APP.sel, f = t.ficha ? APP.ficha(t.ficha) : null, c = f && APP.pode(f) ? APP.c(t.ficha) : null, pode = podeMover(t);
     /* no mapa só o PV tem botão; PEA e PE aparecem pra consulta (o resto fica na ficha) */
-    var st = '';
+    var st = '', sh = t.fsh ? APP.shDe(id) : null;
+    if (sh) {
+      st = '<div class="tp-st"><span class="mc-r pv">PV</span><b>' + sh.sc.atual.pv + '<small>/' + sh.sc.pv + '</small></b>' +
+        '<button class="bt mini menos" data-a="sh-st" data-v="' + h(sh.sid) + ':pv" data-n="-1" aria-label="PV menos 1">−</button>' +
+        '<button class="bt mini" data-a="sh-st" data-v="' + h(sh.sid) + ':pv" data-n="1" aria-label="PV mais 1">+</button></div>' +
+        '<p class="tp-resto"><span class="mc-r pe">PE</span> ' + sh.sc.atual.pe + '/' + sh.sc.pe + ' · Velocidade ' + sh.sc.vel + ' · shikigami de ' + h(APP.nome(sh.f, sh.fid)) + (sh.s.parcial ? ' (parcial)' : '') + '</p>';
+    }
     if (c) {
       var r0 = c.semPV ? 'pea' : 'pv', resto = ['pv', 'pea', 'pe'].filter(function (r) { return r !== r0 && !(r === 'pv' && c.semPV); });
       st = '<div class="tp-st"><span class="mc-r ' + r0 + '">' + r0.toUpperCase() + '</span><b>' + c.atual[r0] + '<small>/' + c[r0] + '</small></b>' +
@@ -403,18 +411,18 @@
       '<div class="tp-cab"><div class="tp-f' + (t.tipo === 'obj' ? ' obj' : '') + '">' + (foto ? '<img src="' + foto + '" alt="">' : '<span>' + h(nomeDe(t).charAt(0).toUpperCase()) + '</span>') + '</div>' +
       '<b>' + h(nomeDe(t)) + '</b>' + (t.oculto ? '<span class="tag">escondida</span>' : '') +
       '<button class="tp-x" data-a="tab-sel-x" aria-label="Fechar">×</button></div>' +
-      (st ? '<div class="tp-sts" data-f="' + h(t.ficha) + '">' + st + '</div>' : '') +
+      (st ? '<div class="tp-sts" data-f="' + h(sh ? sh.fid : t.ficha) + '">' + st + '</div>' : '') +
       (travada(t) ? '<p class="trava">Preso: não sai do lugar' + (APP.gm ? ' (o mestre ainda pode arrastar)' : '') + '.</p>' : '') +
       (f && pode && APP.condHtml && APP.condHtml(t.ficha) ? '<div class="tp-cds" data-f="' + h(t.ficha) + '">' + APP.condHtml(t.ficha) + '</div>' : '') +
       (!t.ficha && t.tipo !== 'obj' && APP.pecaCondHtml ? APP.pecaCondHtml(id, t) : '') + movHtml(id, t, pode) +
-      (!t.ficha && t.tipo !== 'obj' && APP.gm ? '<p class="nota mini">Peça sem ficha: aceita condição, mas não tem PV. Pra ter PV, crie um NPC na Mesa e ponha a peça dele.</p>' : '') + agir +
+      (!t.ficha && !t.fsh && t.tipo !== 'obj' && APP.gm ? '<p class="nota mini">Peça sem ficha: aceita condição, mas não tem PV. Pra ter PV, crie um NPC na Mesa e ponha a peça dele.</p>' : '') + agir +
       '<div class="tp-bts">' +
       (APP.gm && t.tipo === 'obj' ? '<input class="in mini" value="' + h(t.nome || '') + '" maxlength="40" placeholder="Nome (só você vê)" data-a-mudar="tk-nome" aria-label="Nome do objeto">' : '') +
       (pode ? '<button class="bt mini" data-a="tk-tam">Tamanho ' + tam(t) + '</button>' : '') +
       (pode && t.tipo === 'obj' ? '<button class="bt mini" data-a="tk-girar">Girar</button>' : '') +
       (pode && t.tipo !== 'obj' ? '<label class="bt mini arq">Foto<input type="file" accept="image/*" data-arquivo="tk-foto" hidden></label>' : '') +
       (APP.gm ? '<button class="bt mini" data-a="tk-oculto">' + (t.oculto ? 'Mostrar' : 'Esconder') + '</button>' : '') +
-      (f ? '<a class="bt mini" href="#/f/' + h(t.ficha) + '">Ficha</a>' : '') +
+      (f ? '<a class="bt mini" href="#/f/' + h(t.ficha) + '">Ficha</a>' : sh ? '<a class="bt mini" href="#/f/' + h(sh.fid) + '/extras">Ficha</a>' : '') +
       (pode ? '<button class="bt mini perigo" data-a="tk-tirar">Tirar</button>' : '') +
       (!pode && !agir ? '<span class="nota mini">Só o dono ou o mestre mexe nesta peça.</span>' : '') +
       '</div></div>';
@@ -563,8 +571,10 @@
     var id = APP.sel, t = selecionada(); if (!arq || !podeMover(t)) return;
     var f = t.ficha && APP.ficha(t.ficha);
     Promise.all([APP.reduzirImg(arq, 160, true, .8), f && APP.pode(f) ? APP.reduzirFoto(arq) : null]).then(function (r) {
-      var o = { foto: r[0].url };
+      var o = { foto: r[0].url }, sh = t.fsh && APP.shDe(id);
       if (r[1]) { APP.set(t.ficha, 'foto', r[1]); o.fotoDe = assinatura(r[1]); }
+      /* peça de shikigami: a foto fica no shikigami (a peça acompanha) */
+      if (sh) APP.set(sh.fid, 'shikigamis.' + sh.sid + '.foto', r[0].url);
       Object.assign(t, o); APP.render();
       return B.peca(id, o);
     }).catch(function (e) { APP.toast(e.message || 'Não consegui usar essa foto.'); });
@@ -593,6 +603,33 @@
     if (!APP.gm) doc.dono = uid();
     (APP.img(f.d.foto) ? APP.reduzirImg(f.d.foto, 160, true, .8).then(function (r) { return r.url; }, function () { return ''; }) : Promise.resolve(''))
       .then(function (foto) { doc.foto = foto; return criar(doc); });
+  };
+  /* ---------- shikigami no mapa: peça própria (tipo 'sh', ficha vazia) ligada à ficha de quem invocou (fsh) e ao shikigami (sh) ---------- */
+  APP.shDe = function (tk) {
+    var k = String(tk || '').replace(/^tk:/, ''), t = (APP.estado.tokens || {})[k]; if (!t || !t.fsh) return null;
+    var f = APP.ficha(t.fsh), s = f && APP.pode(f) && f.d.shikigamis && f.d.shikigamis[t.sh]; if (!s) return null;
+    return { tk: k, t: t, fid: t.fsh, sid: t.sh, f: f, s: s, sc: g.REGRAS.shikigami(s) };
+  };
+  APP.shPeca = function (fid, sid) {
+    var T = APP.estado.tokens || {};
+    return Object.keys(T).filter(function (k) { return T[k].fsh === fid && T[k].sh === sid; })[0] || null;
+  };
+  APP.shNoMapa = function (fid, sid, quieto, onde) {
+    var f = APP.ficha(fid), s = f && f.d.shikigamis && f.d.shikigamis[sid]; if (!s || !APP.banco || APP.shPeca(fid, sid)) return;
+    var m = APP.mapaAtual(), dono = APP.pecaDe(fid), p;
+    if (onde) p = perto(onde.x, onde.y, 1, null, false, m);
+    else if (dono) { var c0 = casa(dono.t, m); p = perto(c0.x + tam(dono.t), c0.y, 1, null, false, m); }
+    else if (quieto) return;
+    else p = perto(Math.floor(m.w / 2), Math.floor(m.h / 2), 1, null, false, m);
+    var doc = { dono: f.tipo === 'pj' && f.dono ? f.dono : uid(), ficha: '', fsh: fid, sh: sid, nome: String(s.nome || 'Shikigami').slice(0, 40), foto: APP.img(s.foto), tipo: 'sh',
+      x: p.x, y: p.y, tam: 1, oculto: false, em: Date.now(), dt: g.REGRAS.shikigami(s).vel, preso: false };
+    if (!APP.gm) doc.dono = uid();
+    APP.banco.criarToken(doc).then(function () { if (!quieto) APP.toast((s.nome || 'Shikigami') + ' no mapa. Toque nele pra agir.'); }, erro);
+  };
+  APP.shTirar = function (fid, sid) {
+    var T = APP.estado.tokens || {};
+    Object.keys(T).forEach(function (k) { if (T[k].fsh === fid && T[k].sh === sid) { delete T[k]; APP.banco.apagarToken(k).catch(function () { }); } });
+    APP.render();
   };
   A['pc-foto'] = function (arq) {
     APP.reduzirImg(arq, 160, true, .8).then(function (r) {
@@ -896,6 +933,7 @@
     var T = APP.estado.tokens || {};
     Object.keys(T).forEach(function (id) {
       var t = T[id], f = t.ficha && APP.ficha(t.ficha);
+      if (t.fsh) return shSync(id, t);
       if (!f || !APP.pode(f) || !podeMover(t)) return;
       var o = {}, nome = String(f.d.nome || 'Sem nome').slice(0, 40), sig = assinatura(f.d.foto);
       if (t.nome !== nome) o.nome = nome;
@@ -912,6 +950,17 @@
       }
       if (Object.keys(o).length) APP.banco.token(id, o).catch(function () { });
     });
+  }
+  /* shikigami: nome e Velocidade da ficha (0 se preso); sai do mapa se foi recolhido, destruído ou apagado (com folga pra ficha chegar) */
+  function shSync(id, t) {
+    var f = APP.ficha(t.fsh); if (!f || !APP.pode(f) || !podeMover(t)) return;
+    var s = f.d.shikigamis && f.d.shikigamis[t.sh];
+    if (!s || !s.invocado || s.destruido) { if (Date.now() - (t.em || 0) > 10000) APP.banco.apagarToken(id).catch(function () { }); return; }
+    var o = {}, nome = String(s.nome || 'Shikigami').slice(0, 40), dt = t.preso === true ? 0 : g.REGRAS.shikigami(s).vel, ft = APP.img(s.foto);
+    if (t.nome !== nome) o.nome = nome;
+    if ((t.foto || '') !== ft) o.foto = ft;
+    if (t.dt !== dt) o.dt = dt;
+    if (Object.keys(o).length) APP.banco.token(id, o).catch(function () { });
   }
   APP.aoFichas = sincronizar;
   APP.aoTokens = sincronizar;

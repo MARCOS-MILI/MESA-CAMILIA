@@ -34,6 +34,7 @@ async function rodar(largura) {
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: largura, height: 800 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+  await ctx.route(/www\.gstatic\.com\/firebasejs\//, (r) => r.fulfill({ body: '', contentType: 'application/javascript' }));
   // este teste é do modo local: troca a config de verdade por uma vazia
   await ctx.route(/firebase-config\.js/, (r) => r.fulfill({ body: 'window.CAM_FIREBASE = null;', contentType: 'application/javascript' }));
   const erros = [];
@@ -1059,6 +1060,71 @@ async function rodar(largura) {
   await p.evaluate((l) => l.forEach(([i, gi]) => APP.mexer(i, { 'd.grau': gi, 'd.subiu': null })), antesTodos);
   await p.evaluate((a) => APP.mexer(a.id, { 'd.grau': a.grau }), sg); await quadro(p);
 
+  // shikigami no mapa: invocar põe a peça do lado de quem invocou, ele age pela mira, leva golpe no PV dele, reage, é destruído e conta a recarga
+  await p.evaluate((i) => { APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i.npc, { 'd.dano.pv': 0, 'd.cond': null, 'd.condT': null, 'd.efeitos': null, 'd.protecao': null });
+    APP.mexer(i.pj, { 'd.cond': null, 'd.condT': null, 'd.shikigamis.sht': { nome: 'Cão Teste', estagio: 0, attr: { jujutsu: 1, fisico: 3, agilidade: 1 }, dano: { pv: 0, pe: 0 }, invocado: false, destruido: false, o: 1,
+      pre: { mor: { nome: 'Mordida Teste', tipo: 'fisica', efeitos: 2, dado: '2d6', alcance: 0, texto: 'Morde e deixa Envenenado', o: 1 } } } }); }, ids);
+  await pos(tk, 4, 4); await pos(tkNpc, 9, 4);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha [data-a="invocar"][data-v="sht"]');
+  await clicar(p, '.ficha [data-a="invocar"][data-v="sht"]:not([data-n])'); await p.waitForTimeout(400);
+  const tkS = await p.evaluate((i) => APP.shPeca(i, 'sht'), ids.pj), tS = await p.evaluate((k) => k && APP.estado.tokens[k], tkS);
+  ok(tS && tS.tipo === 'sh' && tS.x === 5 && tS.y === 4 && tS.dt === 11 && tS.nome === 'Cão Teste' && !tS.ficha, 'invocar põe o shikigami no mapa do lado de quem invocou, com a Velocidade dele');
+  ok(/Golpe[^]*3d4[^]*Mordida Teste[^]*2 PE[^]*Envenenado/.test(await txt('.ficha .sh-campo')), 'cartão Invocações mostra o golpe e as ações pré-definidas com o custo');
+  await larguraOk('Invocações com o shikigami em campo');
+  await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
+  ok(await p.isVisible('.tk.tk-sh[data-tk="' + tkS + '"] .tk-shk'), 'a peça do shikigami aparece no mapa com o selo');
+  await clicar(p, '.tk[data-tk="' + tkS + '"]');
+  if (await p.isVisible('[data-a="agir-modo"][data-v="com"]')) await clicar(p, '[data-a="agir-modo"][data-v="com"]');
+  ok(/PV\s*20\/20/.test(await txt('.tab-sel')) && /Escolha o que Cão Teste faz/.test(await txt('.tp-meu')) && /Mordida Teste/.test(await txt('.tp-meu')), 'tocar no shikigami mostra PV, PE e o que ele faz');
+  await larguraOk('Agir com o shikigami');
+  await clicar(p, '.tp-meu [data-a="sh-mira"][data-v="' + tkS + '|mor"]');
+  ok(await p.locator('.tk.mira-nao[data-tk="' + tkNpc + '"]').count() === 1, 'a mira sai da peça do shikigami: longe fica apagado');
+  await pos(tkNpc, 6, 4); await quadro(p);
+  await p.evaluate(() => { window.__r = Math.random; Math.random = () => 0.99; });
+  await clicar(p, '.tk[data-tk="' + tkNpc + '"]'); await p.waitForTimeout(400);
+  const rSh = await p.evaluate(() => APP.estado.ultima), nSh = await npcDb();
+  ok(rSh && rSh.quem === 'Cão Teste' && rSh.titulo === 'Mordida Teste' && rSh.alvoId === ids.npc && rSh.ok && rSh.ficha === 'tk:' + tkS && nSh.d.cond.envenenado && nSh.d.dano.pv > 0, 'a ação pré-definida sai em nome do shikigami e põe dano e condição no alvo');
+  ok(await p.evaluate((i) => APP.ficha(i).d.shikigamis.sht.dano.pe, ids.pj) === 2, 'a ação gasta 1 PE do shikigami por efeito');
+  if (await p.isVisible('.palco-c [data-a="nao-reagir"]')) await clicar(p, '.palco-c [data-a="nao-reagir"]');
+  await p.evaluate((i) => { APP.estado.palco = null; APP.mexer(i, { 'd.dano.pv': 0, 'd.cond': null, 'd.condT': null, 'd.efeitos': null }); APP.render(); }, ids.npc);
+  await p.evaluate((a) => APP.atacar(a.npc, 'tk:' + a.s, { tipo: 'golpe', qual: 'punho' }), { npc: ids.npc, s: tkS }); await p.waitForTimeout(400);
+  ok(await p.evaluate((i) => APP.ficha(i).d.shikigamis.sht.dano.pv, ids.pj) > 0 && await p.isVisible('.palco-c [data-a="reagir"][data-v="desviar"]'), 'golpe no shikigami tira o PV dele na ficha de quem invocou, e ele pode reagir');
+  await clicar(p, '.palco-c [data-a="reagir"][data-v="desviar"]'); await p.waitForTimeout(300);
+  ok(await p.evaluate((i) => APP.ficha(i).d.shikigamis.sht.dano.pv, ids.pj) === 0, 'o shikigami desviou: o PV volta');
+  await p.evaluate((i) => { APP.estado.palco = null; APP.mexer(i, { 'd.shikigamis.sht.dano.pv': 19 }); }, ids.pj);
+  await p.evaluate((a) => APP.atacar(a.npc, 'tk:' + a.s, { tipo: 'golpe', qual: 'punho' }), { npc: ids.npc, s: tkS }); await p.waitForTimeout(500);
+  await p.evaluate(() => { Math.random = window.__r; });
+  const sh2 = await p.evaluate((i) => APP.ficha(i).d.shikigamis.sht, ids.pj);
+  ok(sh2.destruido && !sh2.invocado && sh2.recarga === 6 && !(await p.evaluate((k) => !!APP.estado.tokens[k], tkS)), 'PV 0: o shikigami é destruído, sai do mapa e entra a recarga de 6 turnos');
+  await p.evaluate((pj) => APP.tique({ rodada: 70, turno: 0, ordem: [{ id: pj }] }, { rodada: 69 }), ids.pj); await p.waitForTimeout(200);
+  ok(await p.evaluate((i) => APP.ficha(i).d.shikigamis.sht.recarga, ids.pj) === 5, 'a recarga conta na vez de quem invocou');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
+  await p.goto(srv.url + '#/f/' + ids.pj + '/extras'); await p.waitForSelector('.ficha');
+  await p.evaluate(() => document.querySelectorAll('.ficha details').forEach((d) => { d.open = true; })); await quadro(p);
+  ok(/Ações pré-definidas\s*1\/1/.test(await txt('.ficha')) && await p.isVisible('.ficha .sh-pre') && /recarga de 6 turnos \(faltam 5\)/.test(await txt('.ficha')), 'aba Extras: ações pré-definidas e a recarga que falta');
+  await larguraOk('Extras com ação pré-definida');
+  // foto do shikigami: vai pra ficha e pra peça dele
+  const pngSh = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#3c9'; x.fillRect(0, 0, 300, 300); return c.toDataURL('image/png'); });
+  await p.setInputFiles('.ficha input[data-arquivo="sh-foto"]', { name: 's.png', mimeType: 'image/png', buffer: Buffer.from(pngSh.split(',')[1], 'base64') }); await p.waitForTimeout(500);
+  ok(/^data:image\/jpeg/.test(await p.evaluate((i) => APP.ficha(i).d.shikigamis.sht.foto || '', ids.pj)) && await p.isVisible('.ficha img.sh-f'), 'foto do shikigami entra na ficha (e vai pra peça dele no mapa)');
+  await p.evaluate((i) => APP.mexer(i.pj, { 'd.shikigamis.sht': null }), ids); await p.waitForTimeout(450);
+
+  // Domínio Simples (Anti-Domínio 1): 8 PEA e 2 PE por rodada, trava técnica, 2 turnos de recarga ao desligar
+  await p.evaluate((i) => { APP.set(i, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i, { 'd.maestria.antidominio': 1, 'd.combate.domSimples': null, 'd.combate.domSimplesRec': null }); }, ids.pj);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha .chip.dom');
+  const ds0 = await p.evaluate((i) => APP.c(i).atual, ids.pj);
+  await clicar(p, '.ficha .chip.dom');
+  const ds1 = await p.evaluate((i) => ({ a: APP.c(i).atual, tv: REGRAS.travas(APP.ficha(i).d) }), ids.pj);
+  ok(ds1.a.pea === ds0.pea - 8 && ds1.a.pe === ds0.pe - 2 && ds1.tv.tec && await p.isVisible('.ficha .chip.dom.on') && /Domínio Simples/.test(await txt('.ficha .trava')), 'Domínio Simples liga: −8 PEA, −2 PE e técnica travada');
+  await larguraOk('Domínio Simples ligado');
+  await p.evaluate((pj) => APP.tique({ rodada: 80, turno: 0, ordem: [{ id: pj }] }, { rodada: 79 }), ids.pj); await p.waitForTimeout(200);
+  ok(await p.evaluate((i) => APP.c(i).atual.pea, ids.pj) === ds0.pea - 16, 'Domínio Simples paga de novo na vez de quem usa');
+  await clicar(p, '.ficha .chip.dom.on');
+  ok(await p.isVisible('.ficha .chip.dom[disabled]') && /recarga de 2 turnos/.test(await txt('.ficha .chip.dom')) && !(await p.evaluate((i) => REGRAS.travas(APP.ficha(i).d).tec, ids.pj)), 'desligar solta as técnicas e põe 2 turnos de recarga');
+  await p.evaluate((pj) => APP.tique({ rodada: 81, turno: 0, ordem: [{ id: pj }] }, { rodada: 80 }), ids.pj); await p.waitForTimeout(200);
+  ok(/recarga de 1 turno/.test(await txt('.ficha .chip.dom')), 'a recarga do Domínio Simples conta na vez');
+  await p.evaluate((i) => { APP.set(i, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i, { 'd.maestria.antidominio': 0, 'd.combate.domSimplesRec': null }); }, ids.pj); await p.waitForTimeout(450);
+
   // versão nova do site: quem está com a cópia velha recarrega sozinho uma vez e depois vê o aviso
   const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..');
   const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8'), vj = JSON.parse(fs.readFileSync(path.join(raiz, 'versao.json'), 'utf8')).v;
@@ -1081,6 +1147,7 @@ async function computador() {
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 1366, height: 768 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+  await ctx.route(/www\.gstatic\.com\/firebasejs\//, (r) => r.fulfill({ body: '', contentType: 'application/javascript' }));
   await ctx.route(/firebase-config\.js/, (r) => r.fulfill({ body: 'window.CAM_FIREBASE = null;', contentType: 'application/javascript' }));
   const erros = [];
   const p = await ctx.newPage();

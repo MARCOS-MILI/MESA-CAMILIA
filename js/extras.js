@@ -16,10 +16,54 @@
     }).join('');
   }
   function shInvocar(s, sc) {
-    if (s.destruido) return '<p class="aviso-erro">Destruído: recarga de 6 turnos.</p>';
+    if (s.destruido) return '<p class="aviso-erro">Destruído: recarga de 6 turnos' + (n(s.recarga) ? ' (faltam ' + n(s.recarga) + ')' : '') + '. Conta sozinha na vez do dono.</p>';
     return '<div class="linha bts">' +
       '<button class="bt pri" data-a="invocar" data-v="' + h(s.id) + '">Invocar <small>' + sc.invocar.pea + ' PEA · ' + sc.invocar.pe + ' PE</small></button>' +
       '<button class="bt" data-a="invocar" data-v="' + h(s.id) + '" data-n="parcial">Parcial <small>' + sc.invocar.parcialPEA + ' PEA · ' + sc.invocar.parcialPE + ' PE por rodada</small></button></div>';
+  }
+
+  /* foto do shikigami (160 px, quadrada): vai pra peça dele no mapa */
+  function shFoto(s) {
+    var ft = APP.img(s.foto);
+    return '<div class="linha sh-foto">' + (ft ? '<img class="sh-f" src="' + ft + '" alt="">' : '<span class="sh-f vazio" aria-hidden="true">式</span>') +
+      '<label class="bt mini arq">' + (ft ? 'Trocar foto' : 'Pôr foto') + '<input type="file" accept="image/*" data-arquivo="sh-foto" data-sh="' + h(s.id) + '" hidden></label>' +
+      (ft ? '<button class="bt mini perigo" data-a="sh-foto-x" data-v="' + h(s.id) + '">Tirar foto</button>' : '<span class="nota mini">A foto aparece na peça dele no mapa.</span>') + '</div>';
+  }
+  A['sh-foto'] = function (arq, x, el) {
+    var id = APP.fichaDe(el), sid = el.getAttribute('data-sh'); if (!arq || !sid) return;
+    APP.reduzirImg(arq, 160, true, .8).then(function (r) {
+      APP.set(id, 'shikigamis.' + sid + '.foto', r.url);
+      var tk = APP.shPeca && APP.shPeca(id, sid); if (tk) APP.banco.token(tk, { foto: r.url }).catch(function () { });
+      APP.toast('Foto do shikigami salva. Ela aparece na peça dele no mapa.');
+    }, function (e) { APP.toast(e.message || 'Não consegui usar essa foto.'); });
+  };
+  A['sh-foto-x'] = function (sid, x, el) {
+    var id = APP.fichaDe(el); APP.set(id, 'shikigamis.' + sid + '.foto', null);
+    var tk = APP.shPeca && APP.shPeca(id, sid); if (tk) APP.banco.token(tk, { foto: '' }).catch(function () { });
+  };
+  /* resumo de uma ação: custo, acerto, dano, alcance e o que põe no alvo */
+  function preResumo(a) {
+    var o = [a.custo + ' PE', a.encantada ? 'Jujutsu' : 'Físico'];
+    if (a.dado) o.push(a.dado);
+    o.push(a.alcance ? a.alcance + ' m' : 'corpo a corpo');
+    if (a.cond) o.push(APP.nomeCond ? APP.nomeCond(a.cond) : a.cond);
+    if (a.cont) o.push(a.cont.nome + ' ' + a.cont.dado);
+    if (a.empurra) o.push('joga ' + a.empurra);
+    if (!a.ataque) o.push('só avisa');
+    return o.join(' · ');
+  }
+  APP.shPreResumo = preResumo;
+  function preHtml(s, sc, p) {
+    return sc.pre.map(function (a) {
+      var q = p + 'pre.' + a.id + '.', x = (s.pre || {})[a.id] || {};
+      return '<div class="item sh-pre" data-key="sp' + h(a.id) + '"><div class="grade2">' + U.campo('Ação', q + 'nome', x.nome, { ph: 'Ex.: Mordida' }) +
+        U.sel('Tipo', q + 'tipo', x.tipo || 'fisica', [['fisica', 'Física (Físico)'], ['encantada', 'Encantada (Jujutsu)']]) + '</div>' +
+        '<div class="grade2">' + U.campo('Dano', q + 'dado', x.dado, { ph: '2d6, ou vazio' }) + U.campo('Alcance (m)', q + 'alcance', x.alcance || '', { num: true, min: 0, max: 60, ph: 'vazio = do lado' }) + '</div>' +
+        '<div class="lim"><span>Efeitos<small>custa 1 PE cada</small></span>' + U.passo(q + 'efeitos', a.custo, 1, 9, 'Efeitos') + '</div>' +
+        U.area('O que faz', q + 'texto', x.texto, 'Ex.: morde e deixa Envenenado; empurra 2 quadrados') +
+        '<p class="nota mini">' + h(preResumo(a)) + '</p>' +
+        '<button class="bt perigo mini" data-a="item-apagar" data-v="' + h(p + 'pre.' + a.id) + '" data-n="a ação">Apagar ação</button></div>';
+    }).join('');
   }
 
   APP.abas.extras = function (id, f, c, d) {
@@ -32,19 +76,22 @@
       return '<details class="tec" data-key="s' + h(s.id) + '"' + U.abrirNovo(s.id) + '>' +
         '<summary><b>' + h(s.nome || 'Shikigami') + (s.invocado ? ' <i class="tag on">em campo</i>' : '') + '</b>' +
         '<span class="tec-c">' + D.SHIKIGAMI.estagios[sc.estagio] + ' · PV ' + sc.atual.pv + '/' + sc.pv + ' · PE ' + sc.atual.pe + '/' + sc.pe + ' · VEL ' + sc.vel + '</span>' +
-        '<span class="tec-e">' + sc.acoes + ' ação' + (sc.acoes > 1 ? 'ões' : '') + ' por turno</span></summary>' +
-        '<div class="tec-corpo">' +
+        '<span class="tec-e">' + sc.acoes + (sc.acoes > 1 ? ' ações pré-definidas' : ' ação pré-definida') + '</span></summary>' +
+        '<div class="tec-corpo">' + shFoto(s) +
         '<div class="grade2">' + U.campo('Nome', p + 'nome', s.nome) + U.sel('Estágio', p + 'estagio', sc.estagio, D.SHIKIGAMI.estagios.map(function (e, i) { return [i, e]; }), true) + '</div>' +
         '<h4 class="sub">Atributos ' + U.conta('PA', sc.pa.gasto, sc.pa.total) + '</h4><div class="grade2 passos">' + ats + '</div>' +
         '<div class="sts">' + shBarras(s, sc) + '</div>' +
         shInvocar(s, sc) +
+        '<h4 class="sub">Ações pré-definidas <small>' + sc.pre.length + '/' + sc.acoes + '</small></h4>' + preHtml(s, sc, p) +
+        '<button class="bt fan mini" data-a="sh-pre-novo" data-v="' + h(s.id) + '">+ Ação pré-definida</button>' +
         '<div class="linha">' + U.chk('Em campo', p + 'invocado', s.invocado) + U.chk('Destruído', p + 'destruido', s.destruido) + '</div>' +
         U.area('Habilidades e ações', p + 'texto', s.texto, 'cada ação custa em PE o número de efeitos') +
         U.avisos(sc.avisos) +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="shikigamis.' + h(s.id) + '" data-n="' + h(s.nome) + '">Apagar shikigami</button></div></details>';
     }).join('');
     var html = U.cartao('式', 'Shikigamis', '<p class="nota">3 PA (complexo +1), limite 3, dá pra zerar um atributo por +1 PA. Pede maestria de Shikigamis.</p>' +
-      '<div class="tecs">' + shs + '</div><button class="bt pri" data-a="item-novo" data-v="shikigamis">+ Shikigami</button>');
+      '<div class="tecs">' + shs + '</div><button class="bt pri" data-a="item-novo" data-v="shikigamis">+ Shikigami</button>' +
+      '<p class="nota mini">Invocado, ele aparece no mapa do lado de quem invocou. Toque nele lá pra agir: golpe (Físico, dano Físico d4) ou uma ação pré-definida. Divide a vez com quem invocou: um movimento e uma ação principal.</p>');
 
     var mcs = R.lista(d.mechas).map(function (m) {
       var mc = R.mecha(m), p = 'mechas.' + m.id + '.';
@@ -92,8 +139,15 @@
     if (!shs.length && !mcs.length) return '';
     var corpo = shs.map(function (s) {
       var sc = c.shikigamis[s.id];
-      return '<div class="item" data-key="cs' + h(s.id) + '"><b>' + h(s.nome || 'Shikigami') + '</b> <small class="nota">' + D.SHIKIGAMI.estagios[sc.estagio] + (s.invocado ? ' · em campo' : '') + '</small>' +
-        (s.invocado ? '<div class="sts">' + shBarras(s, sc) + '</div><button class="bt fan mini" data-a="sh-recolher" data-v="' + h(s.id) + '">Recolher</button>' : shInvocar(s, sc)) + '</div>';
+      if (!s.invocado) return '<div class="item" data-key="cs' + h(s.id) + '"><b>' + h(s.nome || 'Shikigami') + '</b> <small class="nota">' + D.SHIKIGAMI.estagios[sc.estagio] + '</small>' + shInvocar(s, sc) + '</div>';
+      var noMapa = APP.shPeca && APP.shPeca(id, s.id), bt = function (v, cls, corpo) { return '<button class="bt ' + cls + '" data-a="sh-agir" data-v="' + h(s.id) + ':' + h(v) + '">' + corpo + '</button>'; };
+      return '<div class="item sh-campo" data-key="cs' + h(s.id) + '">' + (APP.img(s.foto) ? '<img class="sh-f mini" src="' + APP.img(s.foto) + '" alt="">' : '') + '<b>' + h(s.nome || 'Shikigami') + '</b> <small class="nota">' + D.SHIKIGAMI.estagios[sc.estagio] + ' · em campo' + (s.parcial ? ' (parcial: qualquer golpe destrói)' : '') + '</small>' +
+        '<div class="sts">' + shBarras(s, sc) + '</div>' +
+        '<div class="linha bts">' + bt('golpe', 'fan', 'Golpe <small>' + sc.golpe + '</small>') +
+        sc.pre.map(function (a) { return bt(a.id, '', h(a.nome) + ' <small>' + h(preResumo(a)) + '</small>'); }).join('') + '</div>' +
+        '<p class="nota mini">' + (noMapa ? 'No mapa: toque nele lá pra agir num alvo. Aqui rola sem alvo.' : 'Fora do mapa. ' + (APP.pecaDe && APP.pecaDe(id) ? '' : 'Ponha ' + h(APP.nome(f, id)) + ' no mapa antes, ou ') + 'toque em Pôr no mapa.') + '</p>' +
+        '<div class="linha bts">' + (noMapa ? '' : '<button class="bt mini" data-a="sh-mapa" data-v="' + h(s.id) + '">Pôr no mapa</button>') +
+        '<button class="bt fan mini" data-a="sh-recolher" data-v="' + h(s.id) + '">Recolher</button></div></div>';
     }).join('');
     corpo += mcs.map(function (m) {
       var mc = R.mecha(m);
@@ -110,10 +164,16 @@
     var atual = R.clamp(sc.atual[rec] + Number(delta), 0, total);
     var o = {}; o['d.shikigamis.' + p[0] + '.dano.' + rec] = total - atual;
     if (rec === 'pv' && atual === 0 && sc.atual.pv > 0) {
-      o['d.shikigamis.' + p[0] + '.destruido'] = true; o['d.shikigamis.' + p[0] + '.invocado'] = false;
+      APP.shDestruido(id, p[0], o);
       APP.toast((s.nome || 'Shikigami') + ' destruído: recarga de 6 turnos.');
     }
     APP.mexer(id, o);
+  };
+  /* destruído: sai do mapa e conta 6 turnos de recarga (na vez do dono) */
+  APP.shDestruido = function (id, sid, o) {
+    var b = 'd.shikigamis.' + sid + '.';
+    o[b + 'destruido'] = true; o[b + 'invocado'] = false; o[b + 'parcial'] = null; o[b + 'recarga'] = 6;
+    if (APP.shTirar) APP.shTirar(id, sid);
   };
   A.invocar = function (sid, parcial, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), s = f.d.shikigamis[sid]; if (!s) return;
@@ -125,11 +185,32 @@
     o['d.dano.pea'] = c.pea - (c.atual.pea - pea);
     o['d.dano.pe'] = c.pe - (c.atual.pe - pe);
     o['d.shikigamis.' + sid + '.invocado'] = true;
-    APP.mexer(id, o);
+    o['d.shikigamis.' + sid + '.parcial'] = parcial ? true : null;
+    /* invocado de novo, volta inteiro */
+    o['d.shikigamis.' + sid + '.dano'] = { pv: 0, pe: 0 };
+    APP.mexer(id, o); APP.enviar(id);
     APP.efeito('gasto');
-    APP.toast((s.nome || 'Shikigami') + (parcial ? ' (parcial)' : '') + ': -' + pea + ' PEA, -' + pe + ' PE.');
+    /* aparece no mapa do lado de quem invocou (se quem invocou está no mapa) */
+    var vai = APP.shNoMapa && APP.pecaDe && APP.pecaDe(id);
+    if (vai) APP.shNoMapa(id, sid, true);
+    APP.toast((s.nome || 'Shikigami') + (parcial ? ' (parcial)' : '') + ': -' + pea + ' PEA, -' + pe + ' PE.' + (vai ? ' Já está no mapa.' : ''));
   };
-  A['sh-recolher'] = function (sid, x, el) { APP.set(APP.fichaDe(el), 'shikigamis.' + sid + '.invocado', false); };
+  A['sh-recolher'] = function (sid, x, el) {
+    var id = APP.fichaDe(el), o = {};
+    o['d.shikigamis.' + sid + '.invocado'] = false; o['d.shikigamis.' + sid + '.parcial'] = null;
+    APP.mexer(id, o); APP.enviar(id);
+    if (APP.shTirar) APP.shTirar(id, sid);
+  };
+  A['sh-mapa'] = function (sid, x, el) { if (APP.shNoMapa) APP.shNoMapa(APP.fichaDe(el), sid); };
+  A['sh-pre-novo'] = function (sid, x, el) {
+    var id = APP.fichaDe(el), novo = R.novoId();
+    APP.set(id, 'shikigamis.' + sid + '.pre.' + novo, { nome: '', tipo: 'fisica', efeitos: 1, dado: '', alcance: 0, texto: '', o: Date.now() });
+  };
+  /* da ficha: rola sem alvo (com alvo, pelo mapa) */
+  A['sh-agir'] = function (v, x, el) {
+    var p = v.split(':'), id = APP.fichaDe(el), tk = APP.shPeca && APP.shPeca(id, p[0]);
+    APP.atacar(tk ? 'tk:' + tk : id, null, { tipo: 'sh', fid: id, sid: p[0], acao: p[1] });
+  };
   A['mecha-novo'] = function (caminho, x, el) {
     var id = APP.fichaDe(el), novo = R.novoId();
     APP.set(id, caminho + '.' + novo, /armas$/.test(caminho) ? { nome: '', tipo: 'repulsora', pot: 1, o: Date.now() } : { nome: '', o: Date.now() });

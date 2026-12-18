@@ -429,6 +429,20 @@ t('manuseio: arma pesada sem Físico, amaldiçoada acima do grau, Forjador, melh
   assert.deepStrictEqual([R.manuseio({ grau: 'g1' }, crc, rc).atk, R.podeGrau('g1', crc)], [0, true]);
 });
 
+t('Domínio Simples ligado trava técnica (golpe pode)', function () {
+  var d = R.nova(); d.combate = { domSimples: true };
+  var tv = R.travas(d);
+  assert.ok(tv.tec && !tv.agir && !tv.mover && tv.por.indexOf('domsimples') >= 0);
+  d.combate = {}; assert.ok(!R.travas(d).tec);
+});
+t('shikigami: golpe Físico d4, ação pré-definida custa 1 PE por efeito e lê a condição', function () {
+  var sc = R.shikigami({ estagio: 1, attr: { jujutsu: 1, fisico: 3, agilidade: 1 }, pre: { a: { nome: 'Mordida', efeitos: 2, dado: '2d6', texto: 'deixa Envenenado' }, b: { nome: 'Uivo', tipo: 'encantada', efeitos: 1, alcance: 6 }, c: { nome: 'Outro', tipo: 'encantada' } } });
+  assert.strictEqual(sc.golpe, '3d4'); assert.strictEqual(sc.pv, 26); assert.strictEqual(sc.vel, 11);
+  var m = sc.pre.filter(function (x) { return x.id === 'a'; })[0], u = sc.pre.filter(function (x) { return x.id === 'b'; })[0];
+  assert.ok(m.custo === 2 && m.atk === 'fisico' && m.cond === 'envenenado' && m.ataque);
+  assert.ok(u.custo === 1 && u.atk === 'jujutsu' && u.alcance === 6 && !u.ataque);
+  assert.ok(sc.avisos.some(function (a) { return /uma ação encantada/.test(a); }) && sc.avisos.some(function (a) { return /3 ações pré-definidas/.test(a); }));
+});
 t('catálogo da loja: todo dano rola, preço e espaço em todos, melhorias com preço', function () {
   var L = globalThis.ITENS;
   assert.ok(L.lista.length >= 85);

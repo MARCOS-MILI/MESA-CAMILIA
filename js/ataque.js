@@ -12,7 +12,7 @@
 
   function eu() { return APP.estado.user ? APP.estado.user.uid : ''; }
   function local() { return !!APP.banco && APP.banco.tipo === 'local'; }
-  function nomeCond(id) { var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
+  function nomeCond(id) { if (id === 'domsimples') return 'em Domínio Simples'; var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
   APP.nomeCond = nomeCond;
   function condDe(id) { return D.CONDICOES.filter(function (x) { return x.id === id; })[0]; }
   function rodada() { var c = APP.estado.combate; return c && c.ordem && c.ordem.length ? n(c.rodada, 1) : 0; }
@@ -40,7 +40,8 @@
   }
   /* reagir conta como estava antes do golpe (o Imobilizado que ele mesmo pôs não impede a reação) */
   function podeReagir(aid, k) {
-    var f = APP.ficha(aid); if (!f) return false;
+    var f = APP.ficha(aid);
+    if (!f) { var p = tokDe(aid); return !!(p && p.t.fsh && APP.shDe && APP.shDe(aid) && !travaPeca(p.t, 'reagir')); }
     var lv = k && levou(aid, k), d = f.d;
     if (lv && lv.c) { var c = Object.assign({}, d.cond); delete c[lv.c]; d = Object.assign({}, d, { cond: c }); }
     return !R.travas(d).reagir;
@@ -113,6 +114,7 @@
   function pub(aid) { var a = (APP.alvos(null) || []).filter(function (x) { return x.id === aid; })[0]; return a ? a.pub : nomeF(aid); }
   /* s: {tipo: 'golpe', qual, flash} | {tipo: 'tec', id} | {tipo: 'fisica', id} */
   APP.atacar = function (ator, aid, s) {
+    if (s && s.tipo === 'sh') return atacarSh(ator, aid, s);
     var E = APP.estado, f = APP.ficha(ator), c = APP.c(ator); if (!f || !APP.pode(f) || !s) return null;
     var tv = R.travas(f.d);
     if (tv.agir) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não pode agir agora.'); return null; }
@@ -223,6 +225,53 @@
     if (G.flash && acertou && APP.flashFeito) APP.flashFeito(ator);
     return ultimo;
   };
+  /* ---------- shikigami: ator é a peça dele ('tk:ID'), ou a ficha de quem invocou quando rola sem alvo.
+     Golpe: Físico, dano Físico d4 (dano padrão do livro), não gasta PE. Ação pré-definida: 1 PE por efeito, Físico ou Jujutsu (encantada). ---------- */
+  function travaPeca(t, k) {
+    return Object.keys((t && t.cond) || {}).filter(function (c) { var x = condDe(c); return x && x.trava && x.trava[k]; })[0] || '';
+  }
+  function atacarSh(ator, aid, s) {
+    var f = APP.ficha(s.fid), sh = f && f.d.shikigamis && f.d.shikigamis[s.sid]; if (!sh || !APP.pode(f)) return null;
+    var sc = R.shikigami(sh), nome = sh.nome || 'Shikigami', p = tokDe(ator);
+    if (!sh.invocado || sh.destruido) { APP.toast(nome + ' não está em campo.'); return null; }
+    var tv = p && travaPeca(p.t, 'agir');
+    if (tv) { APP.toast(nome + ' está ' + nomeCond(tv) + ': não pode agir agora.'); return null; }
+    var a = s.acao === 'golpe' ? null : sc.pre.filter(function (x) { return x.id === s.acao; })[0];
+    if (s.acao !== 'golpe' && !a) return null;
+    if (aid && p) { var lg = APP.longe ? APP.longe(ator, aid, s) : ''; if (lg) { APP.toast(nomeF(aid) + ' está ' + lg.replace(/^longe: /, 'a ') + '.'); return null; } }
+    if (a && sc.atual.pe < a.custo) { APP.toast(nome + ' não tem PE pra ' + a.nome + ' (' + a.custo + ' PE, tem ' + sc.atual.pe + ').'); return null; }
+    var extra = a ? '−' + a.custo + ' PE de ' + nome + '.' : '';
+    if (a) { var o = {}; o['d.shikigamis.' + s.sid + '.dano.pe'] = n(sh.dano && sh.dano.pe) + a.custo; APP.mexer(s.fid, o); }
+    var atk = a ? a.atk : 'fisico', expr = a ? a.dado : sc.golpe, titulo = a ? a.nome : 'Golpe', fx = a && a.encantada ? 'energia' : 'impacto';
+    if (a && !a.ataque) {
+      var ru = R.teste(sc.attr[atk], 0); ru.texto = (a.encantada ? 'Jujutsu' : 'Físico') + ': ' + ru.texto;
+      return APP.rolagem(p ? ator : s.fid, (p ? '' : nome + ': ') + titulo, ru, { acao: 'uso', quem: nome, efeito: a.texto, extra: extra, fx: 'energia' });
+    }
+    var preso = aid ? maisDadoEm(aid) : '', md = aid ? maisDanoEm(aid) : null;
+    if (preso && expr) { expr = R.maisDados(expr, 1); extra += ' +1 dado: alvo ' + preso + '.'; }
+    var res = R.teste(sc.attr[atk], 0), crit = res.critico && !!expr;
+    if (md && expr) { expr += '+' + md.dado; extra += ' +' + md.dado + ': alvo ' + md.nome + '.'; }
+    res.texto = 'Acerto (' + (atk === 'jujutsu' ? 'JUJ' : 'FÍS') + '): ' + res.texto;
+    var dano = null, rd = expr && R.rolar(expr);
+    if (rd) { var txt = rd.texto; if (crit) { rd.total *= 2; txt += ' × 2 (crítico) = ' + rd.total; } dano = { v: Math.max(0, rd.total), txt: txt }; }
+    if (!aid) {
+      var o0 = { acao: 'teste', quem: nome, extra: extra.trim(), fx: fx, de: null };
+      if (dano) { o0.dano = dano.v; o0.danoTxt = dano.txt; }
+      return APP.rolagem(p ? ator : s.fid, (p ? '' : nome + ': ') + titulo, res, o0);
+    }
+    var dt = dtPara(ator, aid), dtU = dt === null || dt === undefined ? 0 : dt, ok = res.falha ? false : res.critico ? true : res.total >= dtU;
+    var opt = { acao: 'ataque', alvo: { id: aid, nome: pub(aid), dt: dtU }, fx: fx, quem: nome, efeito: a ? a.texto : '', extra: ('Shikigami de ' + APP.nome(f, s.fid) + '. ' + extra).trim() };
+    if (ok) {
+      if (dano) { opt.dano = dano.v; opt.danoTxt = dano.txt; }
+      if (a && a.cond) { opt.cond = a.cond; opt.condT = a.condT; }
+      if (a && a.cont) opt.cont = contTxt(a.cont);
+      if (a && a.empurra) opt.emp = a.empurra;
+      if (a && a.encantada) opt.tec = true;
+      if (escreve(aid)) opt.ap = true;
+    }
+    return APP.rolagem(p ? ator : s.fid, titulo, res, opt);
+  }
+  APP.travaPeca = travaPeca;
   /* arma em mãos: a primeira arma branca com dado (ou a primeira com dado) */
   function armaDe(f) {
     var l = R.lista(f.d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
@@ -273,7 +322,7 @@
     }
     var reage = aut && podeReagir(r.alvoId, k) && !protecaoPara(r.alvoId, r);
     if (aplica) aplicar(r, 'levou');
-    if (!reage) return;
+    if (!reage || (!f && !tokDe(r.alvoId))) return;
     pend[k] = { r: r, t: setTimeout(function () { if (pend[k]) { delete pend[k]; APP.render(); } }, 25000) };
     if (proprio && APP.palcoFixar) APP.palcoFixar(k);
   };
@@ -284,19 +333,28 @@
     var k = marca(r), f = APP.ficha(r.alvoId), p = !f && tokDe(r.alvoId), nome = f ? APP.nome(f, r.alvoId) : p ? p.t.nome || r.alvo : r.alvo, lv = levou(r.alvoId, k);
     var st = !lv ? '' : n(lv.v) === -2 ? h(lv.p || 'A proteção') + ' de ' + h(nome) + ' anulou o golpe.' :
       h(nome) + (n(lv.v) < 0 ? ' se livrou do golpe.' : ' levou o golpe' + (n(lv.v) > 0 ? ': −' + n(lv.v) + ' PV' : '') + (lv.c ? ', ' + h(nomeCond(lv.c)) : '') + '.');
-    if (!pend[k] || !f) return st ? '<p class="nota reagiu">' + st + '</p>' : feito[k] ? '<p class="nota reagiu">' + h(nome) + ' já reagiu.</p>' : '';
-    var c = APP.c(r.alvoId), res = APP.golpeResumo(r), ja = lv && n(lv.v) >= 0;
+    var sh = !f && p && p.t.fsh && APP.shDe ? APP.shDe(r.alvoId) : null;
+    if (!pend[k] || (!f && !sh)) return st ? '<p class="nota reagiu">' + st + '</p>' : feito[k] ? '<p class="nota reagiu">' + h(nome) + ' já reagiu.</p>' : '';
+    var c = f ? APP.c(r.alvoId) : { attr: sh.sc.attr }, res = APP.golpeResumo(r), ja = lv && n(lv.v) >= 0;
     return '<div class="reage">' + (st ? '<p class="reagiu">' + st + '</p>' : '') + '<p><b>' + h(nome) + '</b> ainda pode reagir. Precisa de ' + n(r.total) + ' ou mais.' +
       (res ? (ja ? ' Se der, desfaz: ' : ' Se não der: ') + '<b>' + h(res) + '</b>.' : '') + '</p><div class="linha">' +
       '<button class="bt" data-a="reagir" data-v="desviar" data-n="' + h(k) + '">Desviar <small>2d10+' + c.attr.agilidade + '</small></button>' +
       '<button class="bt" data-a="reagir" data-v="bloquear" data-n="' + h(k) + '">Bloquear <small>2d10+' + c.attr.fisico + '</small></button></div>' +
       '<button class="bt link" data-a="nao-reagir" data-n="' + h(k) + '">' + (ja ? 'Deixar assim' : 'Não reagir') + '</button>' +
-      '<p class="nota mini">Dá pra reagir por 25 segundos.</p></div>';
+      '<p class="nota mini">Dá pra reagir por 25 segundos.' + (sh ? ' Shikigami que reage perde a ação no próximo turno.' : '') + '</p></div>';
   };
   A.reagir = function (qual, k) {
     var r = fim(k); if (!r) return;
-    var f = APP.ficha(r.alvoId), c = APP.c(r.alvoId), at = qual === 'bloquear' ? 'fisico' : 'agilidade';
+    var f = APP.ficha(r.alvoId), c = f && APP.c(r.alvoId), at = qual === 'bloquear' ? 'fisico' : 'agilidade';
     APP.fecharPop && APP.fecharPop(k);
+    if (!f) {
+      var sh = APP.shDe && APP.shDe(r.alvoId); if (!sh) return;
+      var rs = APP.rolagem(r.alvoId, qual === 'bloquear' ? 'Bloquear' : 'Desviar', R.teste(sh.sc.attr[at], 0),
+        { acao: 'reacao', quem: sh.s.nome || 'Shikigami', alvo: { id: r.ficha, nome: r.quem, dt: n(r.total) }, extra: 'Perde a ação no próximo turno.' });
+      if (rs && rs.ok) desfazerSh(r, sh); else if (levou(r.alvoId, k)) APP.toast('Não deu: fica como está.');
+      if (APP.estado.folha && APP.estado.folha.tipo === 'rolagem') APP.estado.folha.de = null;
+      return;
+    }
     /* Atordoado: teste de Agilidade contra DT 20 fixa */
     var a20 = at === 'agilidade' && D.CONDICOES.some(function (x) { return x.agi20 && f.d.cond && f.d.cond[x.id]; });
     var rr = APP.rolarTeste(r.alvoId, qual === 'bloquear' ? 'Bloquear' : 'Desviar' + (a20 ? ' (Atordoado, DT 20)' : ''), c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at),
@@ -402,20 +460,46 @@
     var o = {}, msg = [];
     o['levou.' + k] = { em: n(r.em), v: n(r.dano) };
     Object.keys(t.levou || {}).sort(function (a, b) { return n(t.levou[a].em) - n(t.levou[b].em); }).slice(0, -11).forEach(function (x) { o['levou.' + x] = null; });
+    /* shikigami: o PV sai da ficha de quem invocou; PV 0 (ou invocação parcial, que cai com qualquer golpe) destrói e tira do mapa */
+    if (t.fsh && danoSh(t, r, o['levou.' + k], msg)) { APP.toast(nome + ': ' + msg.join(' · ') + '.'); APP.efeito('dano'); APP.render(); return; }
     if (r.cond && condDe(r.cond)) {
       var ja = t.cond && t.cond[r.cond], nc = novaCond(r, ja || null);
       delete nc.fid; delete nc.vamp; delete nc.vr;
       nc.dtAntes = ja ? (typeof ja.dtAntes === 'number' ? ja.dtAntes : null) : typeof t.dt === 'number' ? t.dt : null;
       o['cond.' + r.cond] = nc;
+      if (!ja) o['levou.' + k].c = r.cond;
       if (condDe(r.cond).dt0) { o.preso = true; o.dt = 0; }
       msg.push(condMsg(r.cond, nc));
     }
+    if (n(r.emp)) { o['levou.' + k].px = n(t.x); o['levou.' + k].py = n(t.y); }
     Object.keys(o).forEach(function (x) { APP.banco && por(t, x, o[x]); });
     APP.banco.token(p.tk, o).catch(function () { });
     if (n(r.emp) && APP.empurrar) { var e = APP.empurrar(aid, r.ficha, n(r.emp)); if (e) msg.push('empurrado ' + e + ' quadrado' + (e > 1 ? 's' : '')); }
-    var semPV = n(r.dano) > 0 || contDe(r.cont);
+    var semPV = !t.fsh && (n(r.dano) > 0 || contDe(r.cont));
     APP.toast(nome + ': ' + (msg.join(' · ') || 'levou o golpe') + '.' + (semPV ? ' É peça sem ficha: não tem PV pra tirar. Pra ter PV, crie um NPC na Mesa e ponha a peça dele.' : ''));
     APP.efeito('dano'); APP.render();
+  }
+  /* dano no shikigami: devolve true se ele foi destruído (a peça já saiu) */
+  function danoSh(t, r, lv, msg) {
+    var f = APP.ficha(t.fsh), s = f && f.d.shikigamis && f.d.shikigamis[t.sh]; if (!s || !APP.pode(f)) return false;
+    var sc = R.shikigami(s), dn = n(r.dano), antes = n(s.dano && s.dano.pv), o = {}, b = 'd.shikigamis.' + t.sh + '.';
+    var novo = Math.min(sc.pv, antes + (r.danoTxt ? dn : 0));
+    if (novo !== antes) { o[b + 'dano.pv'] = novo; lv.dp = novo - antes; msg.push('−' + dn + ' PV (' + (sc.pv - novo) + '/' + sc.pv + ')'); }
+    var cai = s.parcial || (novo >= sc.pv && sc.pv > 0);
+    if (cai) { APP.shDestruido(t.fsh, t.sh, o); msg.push(s.parcial ? 'invocação parcial: qualquer golpe destrói' : 'destruído', 'recarga de 6 turnos'); }
+    if (Object.keys(o).length) gravar(t.fsh, o);
+    return cai;
+  }
+  /* a reação do shikigami deu: o PV volta, a condição sai e a peça volta pro lugar */
+  function desfazerSh(r, sh) {
+    var k = marca(r), lv = levou(r.alvoId, k), t = sh.t, o = {}, b = 'd.shikigamis.' + sh.sid + '.';
+    var ot = {}; ot['levou.' + k] = { em: n(r.em), v: -1 }; por(t, 'levou.' + k, ot['levou.' + k]);
+    if (lv && n(lv.dp) > 0) { o[b + 'dano.pv'] = Math.max(0, n(sh.s.dano && sh.s.dano.pv) - n(lv.dp)); gravar(sh.fid, o); }
+    if (lv && lv.c && t.cond && t.cond[lv.c]) tirarCondPeca(sh.tk, lv.c, true);
+    if (lv && lv.px !== undefined) { ot.x = n(lv.px); ot.y = n(lv.py); t.x = ot.x; t.y = ot.y; }
+    APP.banco.token(sh.tk, ot).catch(function () { });
+    APP.toast((sh.s.nome || 'Shikigami') + ' se livrou: o golpe foi desfeito.');
+    APP.render();
   }
   function por(o, cam, v) {
     var p = cam.split('.'), x = o;
@@ -555,6 +639,16 @@
       if (n(x.t) <= 1) { o['d.protecao.' + k] = null; fim.push(x.nome || 'Proteção'); } else o['d.protecao.' + k + '.t'] = n(x.t) - 1;
     });
     if (dren) { o['d.dano.pea'] = R.mudar(d, c0, 'pea', -dren, true).dano; APP.toast(APP.nome(f, id) + ': ' + drenTxt.join(', ') + ' (drenagem).'); }
+    /* Domínio Simples: 8 PEA e 2 PE por rodada, na vez do dono; sem energia, cai e entra a recarga de 2 turnos */
+    var cb = d.combate || {};
+    if (cb.domSimples && c0) {
+      var peaJa = c0.atual.pea - dren;
+      if (peaJa - 8 < (c0.livreDoMinimo ? 0 : 1) || c0.atual.pe < 2) { o['d.combate.domSimples'] = null; o['d.combate.domSimplesRec'] = 2; fim.push('o Domínio Simples (sem energia)'); }
+      else {
+        o['d.dano.pea'] = c0.pea - (peaJa - 8); o['d.dano.pe'] = c0.pe - (c0.atual.pe - 2);
+        APP.toast(APP.nome(f, id) + ': Domínio Simples −8 PEA, −2 PE.');
+      }
+    } else if (n(cb.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(cb.domSimplesRec) <= 1 ? null : n(cb.domSimplesRec) - 1;
     /* condição que dá dano sozinha (Queimando 2d6, Envenenado 2d6, Sangrando 2d6, Eletrificado 2d8): no começo da vez, a partir da rodada depois do golpe */
     D.CONDICOES.forEach(function (cd) {
       if (!cd.dano || !(d.cond && d.cond[cd.id])) return;
@@ -573,6 +667,13 @@
       if (e.ate) return;
       var t = n(e.t) - 1;
       if (t <= 0) { o['d.efeitos.' + k] = null; fim.push(e.nome); } else o['d.efeitos.' + k + '.t'] = t;
+    });
+    /* shikigami destruído: recarga de 6 turnos, um a cada vez do dono */
+    R.lista(d.shikigamis).forEach(function (sh) {
+      if (!sh.destruido || !n(sh.recarga)) return;
+      var q = 'd.shikigamis.' + sh.id + '.';
+      if (n(sh.recarga) <= 1) { o[q + 'recarga'] = null; o[q + 'destruido'] = false; fim.push('a recarga de ' + (sh.nome || 'Shikigami')); }
+      else o[q + 'recarga'] = n(sh.recarga) - 1;
     });
     if (!Object.keys(o).length && !total) return;
     var c = APP.c(id);

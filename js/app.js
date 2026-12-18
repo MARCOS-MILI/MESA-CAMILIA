@@ -20,7 +20,14 @@
   /* ---------- utilidades ---------- */
   var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   APP.h = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); };
-  APP.img = function (s) { return typeof s === 'string' && /^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(s) ? s : ''; };
+  /* foto em base64: confere uma vez só cada texto (a conta numa foto grande, várias vezes por desenho, pesava) */
+  var imgOk = new Map();
+  APP.img = function (s) {
+    if (typeof s !== 'string' || s.length < 30) return '';
+    var v = imgOk.get(s);
+    if (v === undefined) { v = /^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(s); if (imgOk.size > 300) imgOk.clear(); imgOk.set(s, v); }
+    return v ? s : '';
+  };
   APP.n = R.n;
   APP.pegar = function (o, p) { return p.split('.').reduce(function (x, k) { return x === null || x === undefined ? undefined : x[k]; }, o); };
   APP.$ = $;
@@ -137,7 +144,10 @@
     }
     while (ak) { var nx = ak.nextSibling; a.removeChild(ak); ak = nx; }
   }
+  /* o HTML novo é lido num <template>: lá as fotos não carregam nem decodificam; só a imagem que mudou de fato carrega na tela */
+  var TPL = 'content' in document.createElement('template');
   APP.remendar = function (alvo, html) {
+    if (TPL) { var tp = document.createElement('template'); tp.innerHTML = html; filhos(alvo, tp.content); return; }
     var t = document.createElement(alvo.nodeName === 'MAIN' ? 'div' : alvo.nodeName);
     t.innerHTML = html;
     filhos(alvo, t);
@@ -363,9 +373,20 @@
   };
   /* manda a rolagem. Se as regras do console ainda forem as velhas (sem alvo, DT e efeito), manda sem esses campos */
   var BASE = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'], avisouRegras = false;
+  /* regras do console velhas: a Mesa mostra o cartão pra copiar as novas; o aviso solto aparece no máximo uma vez por dia */
+  function regrasVelhas(sim) {
+    try { if (sim) localStorage.setItem('cam:regras', '1'); else localStorage.removeItem('cam:regras'); } catch (e) { }
+    if (!!APP.estado.regrasVelhas !== !!sim) { APP.estado.regrasVelhas = !!sim; APP.render(); }
+  }
+  try { APP.estado.regrasVelhas = localStorage.getItem('cam:regras') === '1'; } catch (e) { }
+  function avisarRegras() {
+    var hoje = new Date().toDateString(), ja = '';
+    try { ja = localStorage.getItem('cam:regrasAviso') || ''; localStorage.setItem('cam:regrasAviso', hoje); } catch (e) { }
+    if (ja !== hoje) APP.toast('O Firebase está com as regras antigas: essa rolagem foi sem alvo e sem dano. Na Mesa tem o cartão Regras do Firebase pra copiar as novas.');
+  }
   function mandar(r) {
     var negou = function (e) { return e && e.code === 'permission-denied'; };
-    APP.banco.rolar(r).catch(function (e) {
+    APP.banco.rolar(r).then(function () { if (Object.keys(r).length > BASE.length && APP.estado.regrasVelhas) regrasVelhas(false); }, function (e) { throw e; }).catch(function (e) {
       /* regras sem os campos mais novos. Se quem atacou já aplicou (ap), vai sem nenhum campo do golpe,
          pra ninguém aplicar de novo; senão, só sem tec e ap */
       if (!negou(e) || !(r.tec || r.ap || r.vamp)) throw e;
@@ -379,7 +400,7 @@
       var a = r.alvo ? (r.acao === 'ataque' || r.acao === 'reacao' ? ' · contra ' + r.alvo : ' · em ' + r.alvo) + (r.dt !== undefined ? ', DT ' + r.dt + ': ' + (r.ok ? 'deu' : 'não deu') : '') : '';
       var gl = APP.golpeResumo ? APP.golpeResumo(r) : '';
       v.texto = (v.texto + a + (gl ? ' · ' + gl : '')).slice(0, 300);
-      if (APP.gm && !avisouRegras) { avisouRegras = true; APP.toast('Cole as regras novas no console do Firebase: a rolagem foi sem alvo e sem dano, e o dano não entra sozinho nos outros aparelhos.'); }
+      if (APP.gm) { regrasVelhas(true); if (!avisouRegras) { avisouRegras = true; avisarRegras(); } }
       return APP.banco.rolar(v);
     }).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); });
   }
@@ -549,7 +570,19 @@
       im.src = url;
     });
   };
-  APP.reduzirFoto = function (arq) { return APP.reduzirImg(arq, 400).then(function (r) { return r.url; }); };
+  /* foto da ficha: 256 px bastam pro tamanho em que ela aparece; a ficha inteira vai pros outros a cada mudança, então foto leve deixa o ao vivo rápido */
+  APP.reduzirFoto = function (arq) { return APP.reduzirImg(arq, 256, false, .72).then(function (r) { return r.url; }); };
+  /* fotos antigas (400 px) ficam menores uma vez, no aparelho de quem manda na ficha */
+  var encolhendo = {};
+  function encolherFotos() {
+    var E = APP.estado, eu = E.user && E.user.uid;
+    Object.keys(E.fichas).forEach(function (id) {
+      var f = E.fichas[id], ft = f && f.d && f.d.foto;
+      if (!ft || ft.length < 40000 || encolhendo[id] || !APP.pode(f) || !(f.dono === eu || (APP.banco && APP.banco.tipo === 'local'))) return;
+      encolhendo[id] = true;
+      APP.reduzirImg(ft, 256, false, .72).then(function (r) { if (r.url.length < ft.length && APP.ficha(id) && APP.ficha(id).d.foto === ft) APP.set(id, 'foto', r.url); }, function () { });
+    });
+  }
   APP.novaFicha = function (tipo, d) {
     var E = APP.estado;
     var npc = tipo !== 'pj';
@@ -601,6 +634,7 @@
         fichas: function (m) {
           Object.keys(fila).forEach(function (id) { if (m[id]) Object.keys(fila[id]).forEach(function (k) { B.por(m[id], k, fila[id][k]); }); });
           APP.estado.fichas = m; APP.estado.carregou = true; APP.aoFichas && APP.aoFichas(); APP.render();
+          setTimeout(encolherFotos, 1500);
         },
         rolagens: function (l) { var antes = APP.estado.rolagens; APP.estado.rolagens = l; APP.aoRolagens && APP.aoRolagens(l, antes); APP.aoCompras && APP.aoCompras(l); APP.render(); },
         combate: function (c) { var antes = APP.estado.combate; APP.estado.combate = c; APP.aoCombate && APP.aoCombate(c, antes); APP.render(); },
