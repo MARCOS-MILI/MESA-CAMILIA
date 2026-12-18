@@ -352,7 +352,7 @@
         armas.map(function (it) { return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9) + mais)) + '</small>'); }).join('') +
         R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = [R.maisDados(mi.dado, mais), mi.area ? 'todos em volta' : 'Arte Marcial'];
           if (mi.cond) o.push(APP.nomeCond(mi.cond)); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + '</small>'); }).join('') +
-        bt('flash:', 'bt flash', '<span>黒閃</span> Flash Negro <small>+' + c.flash + '</small>') + '</div>' +
+        '</div>' + (APP.flashNota ? APP.flashNota(c) : '') +
         '<p class="nota mini">Rola o acerto (2d10 + ' + h((D.ATRIBUTOS.filter(function (a) { return a.id === atkDe(ator); })[0] || {}).nome || '') + ') contra a DT. Se acertar, já rola o dano e tira do alvo.' +
         (c.fort ? ' Fortificado com ' + c.fort + ' PEA.' : '') + (mais ? ' Alvo Imobilizado: +1 dado.' : '') + '</p>' +
         '<details class="tp-teste"><summary>Só o teste de acerto</summary><div class="at-bts">' + D.ATRIBUTOS.map(function (at) { return bt('teste:' + at.id, 'at-bt', '<small>' + at.curto + '</small><b>' + c.attr[at.id] + '</b>'); }).join('') + '</div></details>';

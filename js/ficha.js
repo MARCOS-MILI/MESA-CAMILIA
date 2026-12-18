@@ -133,7 +133,8 @@
         }).join('') + '</div></div>';
     }).join('');
     var lm = c.lib >= 4 ? '<button class="chip lm' + (cb.limax ? ' on' : '') + '" data-a="limax">解放 Liberação Máxima' + (cb.limax ? ': ligada' : '') + '</button>' : '';
-    var html = (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
+    lm += '<button class="chip pot' + (cb.potencial ? ' on' : '') + '" data-a="potencial" aria-pressed="' + !!cb.potencial + '">120% de potencial' + (cb.potencial ? ': +1 em todos os atributos' : '') + '</button>';
+    var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
 
     var conds = D.CONDICOES.map(function (k) {
       return '<button class="chip' + (d.cond && d.cond[k.id] ? ' on' : '') + '" data-a="cond" data-v="' + k.id + '">' + k.nome + '</button>';
@@ -157,8 +158,7 @@
       armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), extraArma)) + '</small></button>'; }).join('') +
       R.lista(d.marcial).map(function (gm) { return '<button class="bt" data-a="marcial" data-v="' + h(gm.id) + '">' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(R.marcial(gm, d, c.desarmado).dado) + ' · Arte Marcial</small></button>'; }).join('') +
       '</div>' +
-      '<button class="bt flash" data-a="flash"><span>黒閃</span> Flash Negro <small>' + c.flash + '</small></button>' +
-      '</div>';
+      APP.flashNota(c) + '</div>';
     if (c.ear) golpe += '<div class="linha bts"><button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + c.attr.jujutsu + '</button><button class="bt rev" data-a="cura" data-v="6">1d6+' + c.attr.jujutsu + ' (custa o dobro)</button></div>';
     html += U.cartao('拳', 'Golpe', golpe, '', U.q('g:golpe', 'soco, Fortificar e Flash Negro'));
 
@@ -203,6 +203,11 @@
     if (tem && APP.semLigados) APP.semLigados(f.d, k, o);
     APP.mexer(id, o); APP.enviar(id); if (APP.pecasJa) APP.pecasJa();
   };
+  A.potencial = function (x, y, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), on = !(f.d.combate && f.d.combate.potencial);
+    APP.set(id, 'combate.potencial', on);
+    APP.toast(on ? '120% de potencial: +1 em todos os atributos até o fim do combate.' : '120% de potencial desligado.');
+  };
   A.limax = function (x, y, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id);
     APP.set(id, 'combate.limax', !(f.d.combate && f.d.combate.limax));
@@ -241,20 +246,71 @@
     var extra = (c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '. ' : '') +
       (gr ? (gr.dado ? 'Amaldiçoada ' + gr.nome + ': +' + gr.dado + '. ' : gr.nome + ' (fere maldição). ') : '') + (mn.txt ? 'Acerto: ' + mn.txt + '. ' : '');
     /* Flash Negro: o dano é (3 × Liberação + PEA do fortificar) × 2, no lugar do dano do golpe */
-    if (flash) { extra = 'Flash Negro: (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
+    if (flash) { extra = 'Flash Negro (20 natural fortificado): (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
     return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk };
   }
   APP.golpePrep = golpePrep;
   APP.pagarFort = pagarFort;
   APP.efeitoTec = efeitoTec;
-  function golpe(id, qual, flash) {
+  /* golpe sem alvo: rola o acerto e o dano juntos. 20 natural com golpe fortificado vira Flash Negro; sem fortificar, dano dobrado */
+  function golpe(id, qual) {
     var al = APP.alvoDe && APP.alvoDe(id);
-    if (al && APP.atacar) { APP.atacar(id, al.id, { tipo: 'golpe', qual: qual, flash: flash }); return; }
-    var f = APP.ficha(id), c = APP.c(id), lm = !!(f.d.combate && f.d.combate.limax), gp = golpePrep(id, qual, flash);
-    if (!gp || !pagarFort(id, c)) return;
-    APP.rolarExpr(id, gp.nome, gp.expr, opcoes(id, 'dano', { flash: flash, bonus: gp.bonus, dobrar: lm, extra: gp.extra, de: null }));
+    if (al && APP.atacar) { APP.atacar(id, al.id, { tipo: 'golpe', qual: qual }); return; }
+    var f = APP.ficha(id), c = APP.c(id), lm = !!(f.d.combate && f.d.combate.limax), gp = golpePrep(id, qual, false);
+    if (!gp) return;
+    var at = (APP.estado.atkAttr || {})[id] || 'fisico', nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === at; })[0] || {}).curto || at;
+    var res = R.teste(c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at) + n(gp.atk));
+    var flash = res.critico && c.fort > 0;
+    if (flash) gp = golpePrep(id, qual, true);
+    if (!pagarFort(id, c)) return;
+    var rd = R.rolar(gp.expr); if (!rd) return;
+    var txt = rd.texto;
+    if (gp.bonus) { rd.total += gp.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + gp.bonus + ' = ' + rd.total; }
+    if (lm && !flash) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
+    else if (res.critico && !flash) { rd.total *= 2; txt += ' × 2 (crítico) = ' + rd.total; }
+    res.texto = 'Acerto (' + nomeAt + '): ' + res.texto;
+    APP.rolagem(id, gp.nome, res, { acao: 'teste', dano: Math.max(0, rd.total), danoTxt: txt, flash: flash, extra: gp.extra, de: null, fx: flash ? '' : 'impacto' });
+    if (flash) APP.flashFeito(id);
   }
-  A.golpe = function (qual, x, el) { golpe(APP.fichaDe(el), qual, false); };
+  A.golpe = function (qual, x, el) { golpe(APP.fichaDe(el), qual); };
+  /* subiu de grau (o mestre subiu na Mesa): o que ganhou, o que liberou e o que falta distribuir */
+  APP.subiuHtml = function (id) {
+    var f = APP.ficha(id), s = f && f.d.subiu; if (!s || !APP.pode(f)) return '';
+    var c = APP.c(id), d0 = JSON.parse(JSON.stringify(f.d)); d0.grau = n(s.de);
+    var c0 = R.calc(d0), nv0 = n(c0.grau.nivel), nv = n(c.grau.nivel);
+    var mais = [['PV', c.semPV ? 0 : c.pv - c0.pv], ['PEA', c.pea - c0.pea], ['PE', c.pe - c0.pe], ['PM', c.pm.total - c0.pm.total], ['PA', c.pa.total - c0.pa.total]]
+      .filter(function (x) { return x[1]; }).map(function (x) { return '<b>' + (x[1] > 0 ? '+' : '') + x[1] + '</b> ' + x[0]; });
+    var novo = [];
+    if (nv0 < 4 && nv >= 4 && !c.esp.maldicao) novo.push('Especialização Técnica liberada (aba Maestria)');
+    D.MAESTRIAS.forEach(function (m) { m.niveis.forEach(function (lv, i) { if (lv.grau && lv.grau > nv0 && lv.grau <= nv) novo.push(m.nome + ' ' + (i + 1) + ' liberado: ' + lv.t); }); });
+    var pa = c.pa.total - c.pa.gasto, pm = c.pm.total - c.pm.gasto, falta = [];
+    if (pa > 0) falta.push('<a class="bt mini" href="#/f/' + h(id) + '/ficha">Distribuir ' + pa + ' PA</a>');
+    if (pm > 0) falta.push('<a class="bt mini" href="#/f/' + h(id) + '/maestria">Distribuir ' + pm + ' PM</a>');
+    return U.cartao('昇', 'Subiu pra ' + h(c.grau.nome), '<p>' + (mais.length ? 'Ganhou ' + mais.join(' · ') + '.' : 'Nada muda na conta com esse grau.') + '</p>' +
+      (novo.length ? '<ul class="subiu-n">' + novo.map(function (x) { return '<li>' + h(x) + '</li>'; }).join('') + '</ul>' : '') +
+      (falta.length ? '<p class="nota">PV, PEA e PE já subiram. Falta escolher onde pôr os pontos:</p><div class="linha bts">' + falta.join('') + '</div>' : '<p class="nota">Tudo distribuído.</p>') +
+      '<button class="bt fan mini" data-a="subiu-ok">Entendi</button>', 'subiu');
+  };
+  A['subiu-ok'] = function (x, y, el) { var id = APP.fichaDe(el); APP.mexer(id, { 'd.subiu': null }); };
+  /* Flash Negro não é escolha: sai sozinho no 20 natural do golpe fortificado (livro, Fortificar) */
+  APP.flashNota = function (c) {
+    return '<p class="nota flash-n"><span class="k">黒閃</span> <b>Flash Negro</b>: sai sozinho quando o golpe fortificado (soco ou arma) tira 20 natural no acerto. ' +
+      (c.fort ? 'Agora daria (3 × ' + c.lib + ' + ' + c.fort + ') × 2 = <b>' + c.flash + '</b>, no lugar do dano do golpe.' : 'Sem fortificar não tem Flash Negro.') + '</p>';
+  };
+  /* Flash Negro acertou: +5 PE pra quem acertou, 120% de potencial (o primeiro da cena) e +1 na Visualização da alma (o primeiro da vida) */
+  APP.flashFeito = function (id) {
+    var f = APP.ficha(id); if (!f) return;
+    var d = f.d, o = {}, av = d.almaVis || {}, msg = ['+5 PE'];
+    APP.status(id, 'pe', 5, false);
+    if (!(d.combate && d.combate.potencial)) { o['d.combate.potencial'] = true; msg.push('120% de potencial (+1 em todos os atributos até o fim do combate)'); }
+    if (!av.flash) {
+      o['d.almaVis.flash'] = true;
+      if (!av.reforcar) { o['d.almaVis.reforcar'] = true; msg.push('Visualização da alma 1'); }
+      else if (!av.contorno) { o['d.almaVis.contorno'] = true; msg.push('Visualização da alma 2'); }
+    }
+    APP.mexer(id, o);
+    APP.toast('Flash Negro! ' + APP.nome(f, id) + ': ' + msg.join(' · ') + '. Tira 1 turno de qualquer recarga.');
+  };
   /* golpe de Arte Marcial: com alvo, ataque completo (Físico contra a DT); sem alvo, só rola o dano */
   A.marcial = function (gid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), gm = f && f.d.marcial && f.d.marcial[gid]; if (!gm) return;
@@ -262,7 +318,6 @@
     if ((al || mi.area) && APP.atacar) { APP.atacar(id, al ? al.id : null, { tipo: 'marcial', id: gid }); return; }
     APP.rolarExpr(id, gm.nome || 'Golpe marcial', mi.dado, opcoes(id, 'dano', { extra: 'Arte Marcial (ação completa).', de: null }));
   };
-  A.flash = function (x, y, el) { golpe(APP.fichaDe(el), 'punho', true); };
   A.cura = function (tipo, x, el) {
     var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id);
     var r = R.rolar((tipo === '6' ? '1d6+' : '1d20+') + c.attr.jujutsu);
@@ -392,11 +447,11 @@
     ident += U.chk('Energia Amaldiçoada Reversa' + (c.earPermitida ? '' : ' (não disponível)'), 'ear', d.ear, !c.earPermitida && !d.ear);
     ident += '<div class="resumos">' + (c.esp.resumo ? '<p><b>' + h(c.esp.tipo ? c.esp.tipo.nome : c.esp.nome) + ':</b> ' + h(c.esp.resumo) + '</p>' : '') +
       (c.pec.resumo ? '<p><b>' + h(c.pec.nome) + ':</b> ' + h(c.pec.resumo) + '</p>' : '') + '</div>';
-    var html = U.cartao('名', 'Quem é', ident);
+    var html = APP.subiuHtml(id) + U.cartao('名', 'Quem é', ident);
 
     var ats = D.ATRIBUTOS.map(function (at) {
       var bruto = n(d.attr[at.id], 1), ef = c.attr[at.id], lim = c.limites[at.id];
-      var acima = lim && ef > lim;
+      var acima = lim && ef - (c.potencial && ef > 0 ? 1 : 0) > lim;
       return '<div class="at" data-key="at-' + at.id + '"><div class="at-n"><b>' + at.nome + '</b><small>' + at.bonus + ' por ponto · limite ' + (lim || 'livre') + '</small></div>' +
         (ef !== bruto ? '<span class="at-ef" title="valor usado nas contas">' + ef + '</span>' : '') +
         '<div class="' + (acima ? 'acima' : '') + '">' + U.passo('attr.' + at.id, bruto, 1, 20, at.nome) + '</div></div>';

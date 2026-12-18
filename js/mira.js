@@ -58,7 +58,7 @@
   function acaoDe(v) {
     var p = String(v || '').split(':'), arg = p.slice(1).join(':');
     if (p[0] === 'golpe') return { tipo: 'golpe', qual: arg || 'punho' };
-    if (p[0] === 'flash') return { tipo: 'golpe', qual: 'punho', flash: true };
+    if (p[0] === 'flash') return { tipo: 'golpe', qual: 'punho' };
     if (p[0] === 'usar') return { tipo: 'tec', id: arg };
     if (p[0] === 'fisica') return { tipo: 'fisica', id: arg };
     if (p[0] === 'marcial') return { tipo: 'marcial', id: arg };
@@ -104,7 +104,7 @@
         armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>'); }).join('') +
         R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = [mi.dado, mi.area ? 'todos em volta' : 'corpo a corpo'];
           if (mi.cond) o.push(APP.nomeCond(mi.cond)); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>'); }).join('') +
-        bt('flash:', 'bt flash', '<span>黒閃</span> Flash Negro <small>+' + c.flash + '</small>') + '</div>';
+        '</div>' + (APP.flashNota ? APP.flashNota(c) : '');
     } else if (aba === 'tec' && tv.tec) {
       html += '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu.</p>';
     } else if (aba === 'tec') {

@@ -213,6 +213,10 @@
     if (d.pec === 'rf') pv = 1;
     if (esp.semPV) pv = 0;
     pv = Math.max(0, pv); pea = Math.max(0, pea); pe = Math.max(0, pe);
+    /* 120% de potencial (primeiro Flash Negro da cena, ou Expansão de Domínio): +1 em todos os atributos pros testes, golpes e Velocidade.
+       PV, PEA e PE totais não mudam (ver docs). Atributo zerado fixo (Restrição) continua zero. */
+    var potencial = !!(d.combate && d.combate.potencial);
+    if (potencial) D.ATRIBUTOS.forEach(function (at) { if (zera.indexOf(at.id) < 0) a[at.id] += 1; });
 
     /* equipamento */
     /* cada item ocupa o espaço dele vezes a quantidade (sem espaço = 1); mochila soma espaços na bagagem */
@@ -295,7 +299,7 @@
       lib: lib, libIni: libIni, earPermitida: earPermitida, ear: !!d.ear && earPermitida,
       livreDoMinimo: restrito,
       bagagem: bagagem, carga: carga, lento: lento,
-      fort: fort,
+      fort: fort, potencial: potencial,
       desarmado: Math.max(1, a.fisico) + Math.floor(fort / 6) + 'd4',
       flash: (3 * lib + fort) * 2,
       tecnicas: tecs, shikigamis: shCalc,

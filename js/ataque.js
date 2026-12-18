@@ -139,9 +139,9 @@
     var lm = !!(f.d.combate && f.d.combate.limax), preso = !area ? maisDadoEm(aid) : '', md = !area ? maisDanoEm(aid) : null;
     var G = { titulo: 'Ataque', attr: 'fisico', expr: '', bonus: 0, dobrar: false, flash: false, extra: '', cond: '', condT: 0, cont: '', emp: 0, fx: '', efeito: '', fisica: '' };
     if (s.tipo === 'golpe') {
-      var gp = APP.golpePrep(ator, s.qual, s.flash); if (!gp) return null;
+      var gp = APP.golpePrep(ator, s.qual, false); if (!gp) return null;
       if (!APP.pagarFort(ator, c)) return null;
-      G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.flash = !!s.flash; G.atk = n(gp.atk);
+      G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.atk = n(gp.atk);
       G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
@@ -175,9 +175,10 @@
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
     } else return null;
     var res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk));
-    /* 20 natural no golpe: fortificado vira Flash Negro; sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
-    if (s.tipo === 'golpe' && res.critico && !G.flash) {
-      if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.extra = gf.extra; } }
+    /* 20 natural no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
+       sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
+    if (s.tipo === 'golpe' && res.critico) {
+      if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.dobrar = false; G.extra = gf.extra; } }
       else if (!G.dobrar) G.crit = true;
     }
     if (s.tipo === 'marcial' && res.critico && !G.dobrar) G.crit = true;
@@ -218,8 +219,8 @@
       else if (area) opt.extra = ((info0 && info0.presos ? 'Em todos os presos: ' : 'Área: ') + nomes.join(', ') + '. ' + (G.extra || '')).trim();
       ultimo = APP.rolagem(ator, G.titulo, res, opt);
     });
-    /* Flash Negro que acerta: quem acertou recupera 5 PE */
-    if (G.flash && acertou) APP.status(ator, 'pe', 5, false);
+    /* Flash Negro que acerta: quem acertou recupera 5 PE, ganha o 120% e a Visualização (o alvo perde 5 PE no aplicar) */
+    if (G.flash && acertou && APP.flashFeito) APP.flashFeito(ator);
     return ultimo;
   };
   /* arma em mãos: a primeira arma branca com dado (ou a primeira com dado) */
@@ -342,6 +343,11 @@
       var vp = vampiro(aid, lv.dp, o, vs);
       if (vp) { lv.vf = vp.fid; lv.vq = vp.q; msg.push(vp.nome + ' recupera ' + vp.q + ' PV'); }
     } else lv.v = 0;
+    /* Flash Negro: o alvo perde 5 PE (guarda quanto saiu de fato, pra desfazer) */
+    if (/^Flash Negro/.test(String(r.titulo || '')) && n(r.dano) > 0) {
+      var mp = R.mudar(f.d, c, 'pe', -5, false);
+      if (mp.dano !== n(d.dano && d.dano.pe)) { o['d.dano.pe'] = mp.dano; lv.pe = mp.dano - n(d.dano && d.dano.pe); msg.push('−5 PE (Flash Negro)'); }
+    }
     var ct = contDe(r.cont);
     if (r.cond && condDe(r.cond)) {
       var nv = novaCond(r, d.cond && d.cond[r.cond] ? (d.condT || {})[r.cond] || {} : null);
@@ -468,6 +474,7 @@
     var dp = lv.dp !== undefined ? n(lv.dp) : n(lv.v);
     if (dp > 0 && !c.semPV) o['d.dano.pv'] = Math.max(0, n(f.d.dano && f.d.dano.pv) - dp);
     if (lv.pm) o['d.cond.premorte'] = null;
+    if (n(lv.pe) > 0) o['d.dano.pe'] = Math.max(0, n(f.d.dano && f.d.dano.pe) - n(lv.pe));
     if (lv.c) { o['d.cond.' + lv.c] = null; o['d.condT.' + lv.c] = null; semLigados(f.d, lv.c, o); }
     if (lv.cc && lv.cx) o['d.condT.' + lv.cc] = lv.cx;
     if (lv.e) o['d.efeitos.' + lv.e] = null;

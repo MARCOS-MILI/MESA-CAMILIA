@@ -70,12 +70,47 @@
     html += iniciativa(true);
     html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
       '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');
+    html += subirHtml(ids);
     if (APP.conferirHtml) html += APP.conferirHtml();
     if (APP.lojaMesaHtml) html += APP.lojaMesaHtml();
     html += U.cartao('賽', 'Rolagens', APP.feed(E.rolagens, 40) + (E.rolagens.length ? '<button class="bt fan mini" data-a="limpar-rolagens">Limpar rolagens</button>' : ''), 'rol-c');
     if (APP.banco.tipo !== 'local') html += quemMestre();
     html += U.cartao('記', 'Anotações do mestre', '<textarea class="in notas-m" rows="6" data-mestre="texto" placeholder="só você vê">' + h(APP.mestre.texto) + '</textarea>');
     return html + '</div>';
+  };
+
+  /* ---------- subir de grau: o mestre decide quem sobe (livro, Evolução de ficha). A ficha mostra o que ganhou e o que falta distribuir ---------- */
+  function subirHtml(ids) {
+    var pjs = ids.filter(function (id) { return APP.estado.fichas[id].tipo === 'pj'; });
+    if (!pjs.length) return '';
+    var li = pjs.map(function (id) {
+      var f = APP.ficha(id), c = APP.c(id), prox = c.graus[c.gi + 1];
+      return '<li data-key="sg' + h(id) + '"><div><b>' + h(APP.nome(f, id)) + '</b><small>' + h(c.grau.nome) + (f.d.subiu ? ' · acabou de subir' : '') + '</small></div>' +
+        (prox ? '<button class="bt mini" data-a="subir" data-v="' + h(id) + '">Subir pra ' + h(prox.nome) + '</button>' : '<span class="tag">grau máximo</span>') + '</li>';
+    }).join('');
+    return U.cartao('昇', 'Subir de grau', '<ul class="usar subir-l">' + li + '</ul>' +
+      '<button class="bt fan" data-a="subir-todos">Todos os jogadores sobem 1 grau</button>' +
+      '<p class="nota mini">PV, PEA, PE, PA e PM sobem sozinhos pela espécie. A ficha de cada um avisa o que ganhou e o que falta distribuir.</p>', 'subir-c');
+  }
+  function subir(id) {
+    var f = APP.ficha(id), c = APP.c(id); if (!f || !c.graus[c.gi + 1]) return false;
+    var o = { 'd.grau': c.gi + 1 };
+    /* se ainda não viu o aviso da subida anterior, o aviso junta as duas */
+    o['d.subiu'] = { de: f.d.subiu ? n(f.d.subiu.de) : c.gi, para: c.gi + 1, em: Date.now() };
+    APP.mexer(id, o); APP.enviar(id);
+    return true;
+  }
+  A.subir = function (id) {
+    var f = APP.ficha(id); if (!f || !subir(id)) return;
+    APP.toast(APP.nome(f, id) + ' subiu pra ' + APP.c(id).grau.nome + '.'); APP.efeito('gasto');
+  };
+  A['subir-todos'] = function () {
+    APP.abrir({ tipo: 'confirmar', titulo: 'Todos os jogadores sobem 1 grau?', texto: 'Cada ficha de jogador vai pro grau seguinte. Dá pra voltar pelo campo Grau da ficha.', acao: 'subir-todos-ok', v: '', botao: 'Subir todos' });
+  };
+  A['subir-todos-ok'] = function () {
+    APP.estado.folha = null;
+    var q = Object.keys(APP.estado.fichas).filter(function (id) { return APP.estado.fichas[id].tipo === 'pj'; }).filter(subir).length;
+    APP.toast(q ? q + ' ficha' + (q > 1 ? 's subiram' : ' subiu') + ' de grau.' : 'Ninguém pra subir.'); APP.render();
   };
 
   /* quem é mestre: os do e-mail (regras do console) e os que um mestre escolheu aqui (mestres/{uid}) */
@@ -148,6 +183,8 @@
     Object.keys(APP.estado.fichas).forEach(function (id) {
       var f = APP.estado.fichas[id];
       if (f.d.combate && f.d.combate.limax) APP.set(id, 'combate.limax', false);
+      /* o 120% de potencial do Flash Negro dura até o fim do combate */
+      if (f.d.combate && f.d.combate.potencial) APP.set(id, 'combate.potencial', false);
     });
     gravarCombate(null);
   };

@@ -215,6 +215,18 @@ t('desarmado, fortificar e Flash Negro', function () {
   assert.strictEqual(R.maisDados('1d8+2', 1), '2d8+2');
 });
 
+t('120% de potencial: +1 em todos os atributos, sem mexer no PV total', function () {
+  var sem = R.calc(ficha(function (d) { d.attr.fisico = 3; }));
+  var com = R.calc(ficha(function (d) { d.attr.fisico = 3; d.combate.potencial = true; }));
+  assert.ok(com.potencial && !sem.potencial);
+  globalThis.DADOS.ATRIBUTOS.forEach(function (a) { assert.strictEqual(com.attr[a.id], sem.attr[a.id] + 1, a.id); });
+  assert.deepStrictEqual([com.pv, com.pea, com.pe, com.vel], [sem.pv, sem.pea, sem.pe, sem.vel + 1]);
+  assert.strictEqual(com.desarmado, '4d4');
+  assert.ok(!com.avisos.some(function (x) { return /acima do limite/.test(x); }));
+  var rac = R.calc(ficha(function (d) { d.pec = 'rac'; d.combate.potencial = true; }));
+  assert.strictEqual(rac.attr.jujutsu, 0);
+});
+
 t('shikigami: PV, PE e invocação por estágio', function () {
   var s = R.shikigami({ estagio: 1, attr: { jujutsu: 1, fisico: 3, agilidade: 2 } });
   assert.deepStrictEqual([s.pv, s.pe, s.vel, s.pa.total, s.pa.gasto], [8 + 12 + 6, 4 + 2 + 2, 12, 4, 3]);

@@ -162,6 +162,19 @@ async function rodar(largura) {
   await clicar(p, '[data-a="ajuda"][data-v="g:golpe"]');
   ok(/Flash Negro/.test(await txt('.ajs')), 'o ? do golpe explica o Flash Negro');
   await clicar(p, '.folha-x');
+  // Flash Negro não é botão: o golpe sem alvo rola acerto e dano, e o 20 natural fortificado vira Flash Negro
+  ok(await p.locator('[data-a="flash"]').count() === 0 && /sai sozinho/.test(await txt('.golpe .flash-n')), 'Flash Negro não é botão: o golpe explica quando ele sai');
+  const idG = await p.evaluate(() => APP.rota().id);
+  const danoG = await p.evaluate((i) => { window.__rg = Math.random; Math.random = () => 0.99; const d0 = JSON.parse(JSON.stringify(APP.ficha(i).d.dano)); APP.mexer(i, { 'd.combate.fort': 6 }); return d0; }, idG); await quadro(p);
+  await clicar(p, '.golpe [data-a="golpe"][data-v="punho"]'); await quadro(p);
+  const rG = await p.evaluate((i) => ({ r: APP.estado.ultima, flash: APP.c(i).flash }), idG);
+  ok(/^Flash Negro/.test(rG.r.titulo) && /Acerto \(FÍS\)/.test(rG.r.texto) && rG.r.dano === rG.flash && rG.r.critico, 'soco fortificado sem alvo: o 20 natural vira Flash Negro (' + rG.r.dano + ')');
+  ok(await p.evaluate((i) => APP.c(i).potencial && APP.ficha(i).d.almaVis.reforcar === true, idG) && /\+1 em todos/.test(await txt('.chip.pot')), 'primeiro Flash Negro: 120% de potencial e Visualização da alma');
+  await clicar(p, '.folha-x');
+  await p.evaluate((a) => { Math.random = window.__rg; APP.mexer(a.i, { 'd.combate.fort': 0, 'd.combate.potencial': null, 'd.almaVis.reforcar': false, 'd.almaVis.flash': null, 'd.dano': a.d }); }, { i: idG, d: danoG }); await quadro(p);
+  await clicar(p, '.golpe [data-a="golpe"][data-v="punho"]'); await quadro(p);
+  ok(await p.evaluate(() => /^Soco/.test(APP.estado.ultima.titulo) && /Acerto/.test(APP.estado.ultima.texto) && APP.estado.ultima.danoTxt.length > 0), 'soco sem alvo rola o acerto e o dano juntos');
+  await clicar(p, '.folha-x');
 
   // aba Ficha (aberta pelo botão Editar ficha do topo)
   ok(/Editar ficha/.test(await txt('.ficha-topo .editar')), 'ficha já criada tem o botão Editar ficha');
@@ -406,6 +419,18 @@ async function rodar(largura) {
   const pvSoco2 = await pvNpc();
   await clicar(p, '.palco-c [data-a="reagir"][data-v="desviar"]'); await p.waitForTimeout(500);
   ok(pvSoco2 === Math.max(0, pvCheio - socoMax) && await pvNpc() === pvCheio && Object.values((await npcDb()).levou || {}).some((l) => l.v === -1) && !((await npcDb()).d.cond || {}).premorte, 'desviou: o golpe que já tinha entrado é desfeito (' + pvSoco2 + ' volta pra ' + (await pvNpc()) + ')');
+  // Flash Negro pelo mapa: o NPC perde 5 PE, quem acertou recupera 5 e ganha o 120%; se o NPC desviar, os 5 PE voltam
+  ok(!(await p.isVisible('.tp-agir [data-v="flash:"]')) && /sai sozinho/.test(await txt('.tp-agir .flash-n')), 'no mapa também não tem botão de Flash Negro');
+  const fl0 = await p.evaluate((i) => { const f0 = APP.ficha(i.pj).d.combate.fort || 0, pe0 = (APP.ficha(i.pj).d.dano || {}).pe || 0, npe0 = (APP.ficha(i.npc).d.dano || {}).pe || 0; APP.mexer(i.pj, { 'd.combate.fort': 6, 'd.dano.pe': 6, 'd.combate.potencial': null, 'd.almaVis.flash': null }); APP.mexer(i.npc, { 'd.dano.pe': 0, 'd.dano.pv': 0 }); return { f0: f0, pe0: pe0, npe0: npe0, pe: APP.c(i.pj).atual.pe, flash: APP.c(i.pj).flash, npcPe: APP.c(i.npc).atual.pe }; }, ids);
+  await quadro(p);
+  await clicar(p, '.tp-agir [data-v="golpe:punho"]');
+  await p.waitForFunction(() => /Flash Negro/.test((document.querySelector('.palco-c:not(.sai)') || {}).textContent || ''));
+  const fl = await p.evaluate((i) => ({ r: Object.values(JSON.parse(localStorage.getItem('cam:db')).rolagens).sort((a, b) => b.em - a.em)[0], pe: APP.c(i.pj).atual.pe, pot: APP.c(i.pj).potencial, npcPe: APP.c(i.npc).atual.pe }), ids);
+  ok(/^Flash Negro/.test(fl.r.titulo) && fl.r.ok && fl.r.dano === fl0.flash, 'soco fortificado com 20 natural vira Flash Negro com o dano do livro (' + fl.r.dano + ' = ' + fl0.flash + ')');
+  ok(fl.pe === fl0.pe + 5 && fl.pot && fl.npcPe === fl0.npcPe - 5, 'Flash Negro: +5 PE em quem acertou, 120% de potencial e -5 PE no alvo (' + fl0.npcPe + ' para ' + fl.npcPe + ')');
+  await clicar(p, '.palco-c [data-a="reagir"][data-v="desviar"]'); await p.waitForTimeout(500);
+  ok(await p.evaluate((i) => APP.c(i.npc).atual.pe, ids) === fl0.npcPe, 'desviou do Flash Negro: os 5 PE do alvo voltam');
+  await p.evaluate((i) => { APP.mexer(i.pj, { 'd.combate.fort': i.f0, 'd.combate.potencial': null, 'd.dano.pe': i.pe0 }); APP.mexer(i.npc, { 'd.dano.pe': i.npe0 }); }, Object.assign({ f0: fl0.f0, pe0: fl0.pe0, npe0: fl0.npe0 }, ids)); await quadro(p);
   await p.evaluate((a) => APP.mexer(a.i, { 'd.dano.pv': a.d }), { i: ids.npc, d: pvCheio - pvDepois1 }); await p.waitForTimeout(200);
   await clicar(p, '.tp-abas [data-v="tec"]');
   ok(await p.isVisible('.tp-agir .bt[disabled]:has-text("Espinhos")') && /só em alvo Imobilizado/.test(await txt('.tp-agir')), 'técnica que depende do alvo preso fica travada');
@@ -1015,6 +1040,24 @@ async function rodar(largura) {
   await larguraOk('Bolsa com itens da loja');
   await p.goto(srv.url + '#/mesa'); await p.waitForSelector('.mesa');
   ok(await p.isVisible('.mesa [data-a="loja-abrir"]'), 'cartão Loja na tela Mesa');
+
+  // subir de grau pelo mestre: PV, PEA, PE, PA e PM sobem sozinhos; a ficha avisa o que ganhou e o que falta distribuir
+  await p.waitForSelector('.subir-c');
+  const sg = await p.evaluate(() => { const id = Object.keys(APP.estado.fichas).find((i) => APP.estado.fichas[i].tipo === 'pj' && APP.c(i).gi < 3); const c = APP.c(id); return { id, gi: c.gi, pv: c.pv, pm: c.pm.total, grau: APP.estado.fichas[id].d.grau }; });
+  await clicar(p, '.subir-c [data-a="subir"][data-v="' + sg.id + '"]');
+  const sg2 = await p.evaluate((id) => { const c = APP.c(id); return { gi: c.gi, pv: c.pv, pm: c.pm.total, subiu: APP.ficha(id).d.subiu }; }, sg.id);
+  ok(sg2.gi === sg.gi + 1 && sg2.pv > sg.pv && sg2.pm > sg.pm && sg2.subiu && sg2.subiu.de === sg.gi, 'mestre sobe o grau na Mesa e PV e PM sobem sozinhos (' + sg.pv + ' para ' + sg2.pv + ' PV)');
+  await p.goto(srv.url + '#/f/' + sg.id + '/combate'); await p.waitForSelector('.cartao.subiu');
+  ok(/Subiu pra/.test(await txt('.cartao.subiu')) && /Ganhou[^]*PV[^]*PM/.test(await txt('.cartao.subiu')) && /Distribuir \d+ P[AM]|Tudo distribuído/.test(await txt('.cartao.subiu')), 'a ficha avisa o que ganhou e o que falta distribuir');
+  await larguraOk('aviso de subir de grau');
+  await clicar(p, '.cartao.subiu [data-a="subiu-ok"]');
+  ok(await p.locator('.cartao.subiu').count() === 0, 'Entendi tira o aviso');
+  await p.goto(srv.url + '#/mesa'); await p.waitForSelector('.subir-c');
+  const antesTodos = await p.evaluate(() => Object.keys(APP.estado.fichas).filter((i) => APP.estado.fichas[i].tipo === 'pj').map((i) => [i, APP.c(i).gi]));
+  await clicar(p, '[data-a="subir-todos"]'); await clicar(p, '.folha [data-a="subir-todos-ok"]');
+  ok(await p.evaluate((l) => l.every(([i, gi]) => APP.c(i).gi === Math.min(gi + 1, APP.c(i).graus.length - 1)), antesTodos), 'Todos os jogadores sobem 1 grau');
+  await p.evaluate((l) => l.forEach(([i, gi]) => APP.mexer(i, { 'd.grau': gi, 'd.subiu': null })), antesTodos);
+  await p.evaluate((a) => APP.mexer(a.id, { 'd.grau': a.grau }), sg); await quadro(p);
 
   // versão nova do site: quem está com a cópia velha recarrega sozinho uma vez e depois vê o aviso
   const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..');

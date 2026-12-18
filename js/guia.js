@@ -37,7 +37,7 @@
     ['戦', 'No combate', [
       '**PV, PEA e PE**: use os botões −5, −1, +1 e +5, ou toque no número pra digitar quanto.',
       '**Usar** na técnica já tira o PEA, o PE e o PV que ela custa, e rola o dano se tiver. Se não tiver PEA, ele avisa (sempre sobra 1).',
-      '**Golpe**: escolha quanto PEA usar pra fortificar e toque no Soco ou na arma. O Flash Negro fica logo embaixo.',
+      '**Golpe**: escolha quanto PEA usar pra fortificar e toque no Soco ou na arma. O soco e a arma já rolam o acerto junto; se o golpe fortificado tirar 20 natural, vira Flash Negro sozinho.',
       '**Condições**: toque pra marcar e desmarcar. As que vieram de um ataque mostram quantos turnos faltam e o que te impedem de fazer.',
       '**Imobilizado** não anda, não ataca e não reage. **Agarrado** só não anda. Tem o botão **Se soltar** (Físico contra a DT de quem prendeu, 12 se não tiver): se der, a condição sai na hora e todo mundo vê **Se soltou**; se não, **Continua preso**.',
       'Preso duas vezes (duas correntes, por exemplo) aparece **2 vezes**: cada Se soltar que dá tira uma, e só sai de vez na última.',
