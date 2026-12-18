@@ -141,7 +141,7 @@
     if (s.tipo === 'golpe') {
       var gp = APP.golpePrep(ator, s.qual, s.flash); if (!gp) return null;
       if (!APP.pagarFort(ator, c)) return null;
-      G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.flash = !!s.flash;
+      G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.flash = !!s.flash; G.atk = n(gp.atk);
       G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
@@ -174,7 +174,7 @@
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
     } else return null;
-    var res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr));
+    var res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk));
     /* 20 natural no golpe: fortificado vira Flash Negro; sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico && !G.flash) {
       if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.extra = gf.extra; } }

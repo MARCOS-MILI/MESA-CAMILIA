@@ -84,6 +84,7 @@
     h.guardadas && h.guardadas(clone(db.guardadas));
     h.cel && h.cel(db.mesa.celular || {});
     h.ajuda && h.ajuda(db.mesa.ajuda || {});
+    h.loja && h.loja(clone(db.mesa.loja || {}));
     h.linhas && h.linhas(clone(db.linhas));
     h.msgs && h.msgs(lista(db.msgs).sort(function (a, b) { return a.em - b.em; }));
   };
@@ -167,6 +168,7 @@
     return this.salvar(db);
   };
   Local.prototype.ajuda = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.ajuda)) db.mesa.ajuda = {}; return db.mesa.ajuda; }, c); };
+  Local.prototype.loja = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.loja)) db.mesa.loja = {}; return db.mesa.loja; }, c); };
   Local.prototype.cel = function (c) { return this.mexerEm(function (db) { if (!obj(db.mesa.celular)) db.mesa.celular = {}; return db.mesa.celular; }, c); };
   Local.prototype.linha = function (id, doc) { var db = this.ler(); db.linhas[id] = Object.assign(db.linhas[id] || {}, clone(doc)); return this.salvar(db); };
   Local.prototype.apagarLinha = function (id) { var db = this.ler(); delete db.linhas[id]; return this.salvar(db); };
@@ -280,6 +282,7 @@
     if (h.fundo) doc('mesa/fundo', h.fundo, null);
     if (h.cel) doc('mesa/celular', h.cel, {});
     if (h.ajuda) doc('mesa/ajuda', h.ajuda, {});
+    if (h.loja) doc('mesa/loja', h.loja, {});
     if (h.tokens) mapa(this.gm ? fs.collection('tokens') : fs.collection('tokens').where('oculto', '==', false), h.tokens);
     function salvos(k, f) {
       paradas.push(fs.collection('mestre').where('k', '==', k).onSnapshot(function (s) {
@@ -397,6 +400,8 @@
   };
   Fire.prototype.cel = function (c) { return this.juntar('mesa/celular', c); };
   Fire.prototype.ajuda = function (c) { return this.juntar('mesa/ajuda', c); };
+  /* loja: catálogo, aberta ou fechada, salários (todo logado lê, só o mestre grava: regra de mesa/*) */
+  Fire.prototype.loja = function (c) { return this.juntar('mesa/loja', c); };
   Fire.prototype.linha = function (id, doc) { return this.fs.collection('linhas').doc(id).set(doc, { merge: true }); };
   Fire.prototype.apagarLinha = function (id) { return this.fs.collection('linhas').doc(id).delete(); };
   Fire.prototype.msg = function (doc) { return this.fs.collection('msgs').add(doc); };

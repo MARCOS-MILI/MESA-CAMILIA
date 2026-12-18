@@ -685,6 +685,21 @@ function falso(R) {
   await m.click('[data-a="mestre-tirar"]');
   ok(await esperar(k, () => !document.querySelector('.nav a[href="#/mesa"]') && APP.gm === false).then(async (r) => r || await k.waitForFunction(() => APP.gm === false, null, { timeout: 8000 }).then(() => true, () => false)), 'tirar de mestre volta a ser jogador');
 
+  // loja: o jogador compra com as regras de verdade (grava só a ficha dele e a rolagem), o aparelho do mestre baixa o estoque
+  await m.evaluate((id) => { APP.mexer(id, { 'd.dinheiro': 20000 }); APP.enviar(id); return APP.banco.loja({ aberta: true, 'itens.faca.estoque': 3 }); }, idAna);
+  await j.goto(srv.url + '#/loja'); await j.waitForSelector('.lj-l');
+  ok(await esperar(j, () => !!document.querySelector('[data-key="itfaca"] [data-a="loja-comprar"]') && /20\.000¥/.test(document.querySelector('.lj-quem').textContent)), 'jogador vê a loja aberta com o dinheiro da ficha');
+  await j.click('[data-key="itfaca"] [data-a="loja-comprar"]'); await quadro(j);
+  await j.click('.folha [data-a="loja-ok"]'); await j.waitForTimeout(500);
+  base = await db(j);
+  const fAna = base['fichas/' + idAna].d;
+  ok(fAna.dinheiro === 18500 && Object.values(fAna.equip || {}).some((e) => e.loja === 'faca'), 'compra tira o dinheiro e põe o item na Bolsa (Firestore)');
+  ok(Object.keys(base).some((x) => x.startsWith('rolagens/') && base[x].acao === 'compra' && base[x].alvoId === 'faca'), 'compra vai pro histórico com as regras de hoje');
+  ok(await esperar(m, () => { const l = JSON.parse(localStorage.getItem('fakefs') || '{}')['mesa/loja']; return l && l.itens.faca.estoque === 2 && Object.keys(l.contadas || {}).length === 1; }), 'aparelho do mestre baixa o estoque da compra do jogador');
+  ok(await j.evaluate(() => firebase.firestore().doc('mesa/loja').set({ aberta: true, itens: { faca: { estoque: 99 } } }, { merge: true }).then(() => 'gravou', (e) => e.code)) === 'permission-denied', 'jogador não mexe na loja (só o mestre)');
+  await m.reload(); await m.waitForSelector('.nav'); await m.waitForTimeout(800);
+  ok((await db(m))['mesa/loja'].itens.faca.estoque === 2, 'mestre abrindo de novo não conta a mesma compra duas vezes');
+
   // sair
   await j.click('[data-a="sair"]');
   await j.waitForSelector('.entrada');

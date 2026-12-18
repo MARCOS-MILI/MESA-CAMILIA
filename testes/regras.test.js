@@ -2,6 +2,7 @@
 'use strict';
 require('../js/dados.js');
 require('../js/regras.js');
+require('../js/itens.js');
 var R = globalThis.REGRAS;
 var assert = require('assert');
 
@@ -373,6 +374,61 @@ t('golpe de Arte Marcial: Físico, dado do golpe ou o soco, condição de 1 turn
   assert.deepStrictEqual([b.dado, b.cond, b.condT], ['4d4', 'caido', 1]);
   var m = R.marcial({ nome: 'Giro', dado: '1d8', texto: 'Múltiplos Alvos: acerta todos em volta.' }, d, '4d4');
   assert.deepStrictEqual([m.area, m.centro], [2, 'eu']);
+});
+
+t('equipamento: espaço na bagagem, mochila, dinheiro começa em 0', function () {
+  var d = ficha(function (x) { x.attr.fisico = 2; });
+  assert.strictEqual(d.dinheiro, 0);
+  d.equip = { a: { nome: 'Velho', q: 2 }, b: { nome: 'Lança', q: 1, espaco: 2 }, c: { nome: 'Agulhas', q: 3, espaco: 0 } };
+  var c = R.calc(d);
+  assert.deepStrictEqual([c.carga, c.bagagem], [4, 5]);
+  d.equip.m = { nome: 'Mochila', q: 1, espaco: 0, bagagem: 4 };
+  c = R.calc(d);
+  assert.deepStrictEqual([c.carga, c.bagagem, c.avisos.some(function (a) { return /bagagem/.test(a); })], [4, 9, false]);
+  d.equip.b.q = 4;
+  assert.ok(R.calc(d).avisos.some(function (a) { return /Carregando 10 de 9/.test(a); }));
+});
+
+t('arma: dano com melhoria, dado do Forjador e bônus amaldiçoado; alcance, branca e iene', function () {
+  assert.strictEqual(R.armaDado({ dado: '2d8+4' }), '2d8+4');
+  assert.strictEqual(R.armaDado({ dado: '2d8+4', grau: 'g3', mais: 1, melh: { a: { dano: '+2' } } }), '3d8+4+2+1d4');
+  assert.strictEqual(R.armaDado({ dado: '10', grau: 'g1' }), '10+2d8');
+  assert.strictEqual(R.armaDado({ dado: '2d6', grau: 'semi' }), '2d6');
+  assert.strictEqual(R.alcanceArma({ nome: 'Lança', texto: 'Arremesso até 4 m.', alcance: 0 }), 0);
+  assert.strictEqual(R.alcanceArma({ nome: 'Pistola' }), 20);
+  assert.strictEqual(R.alcanceArma({ nome: 'Arco', alcance: 8 }), 8);
+  assert.deepStrictEqual([R.armaBranca({ dado: '2d6', alcance: 6, branca: true }), R.armaBranca({ dado: '2d6' }), R.armaBranca({ nome: 'Pistola', dado: '10' })], [true, true, false]);
+  assert.deepStrictEqual([R.iene(17000), R.iene(0), R.iene(2500000)], ['17.000¥', '0¥', '2.500.000¥']);
+});
+
+t('manuseio: arma pesada sem Físico, amaldiçoada acima do grau, Forjador, melhoria de acerto, Restrição', function () {
+  var d = ficha(function (x) { x.grau = 1; x.attr.fisico = 3; });
+  var c = R.calc(d);
+  assert.strictEqual(R.manuseio({ pesada: true }, c, d).atk, -3);
+  assert.strictEqual(R.manuseio({ grau: 's2' }, c, d).atk, 0);
+  assert.strictEqual(R.manuseio({ grau: 'g2' }, c, d).atk, -2);
+  assert.strictEqual(R.manuseio({ grau: 'g1' }, c, d).atk, -6);
+  assert.strictEqual(R.manuseio({ melh: { a: { atk: 1 } } }, c, d).atk, 1);
+  assert.deepStrictEqual([R.podeGrau('s2', c), R.podeGrau('g2', c), R.podeGrau('semi', c)], [true, false, true]);
+  d.espec = 'Forjador de Armas';
+  assert.deepStrictEqual([R.manuseio(null, c, d).atk, R.manuseio({ nome: 'Faca' }, c, d).atk, R.manuseio({ grau: 'g4' }, c, d).atk], [-2, -2, 0]);
+  var rc = ficha(function (x) { x.grau = 1; x.pec = 'rac'; });
+  var crc = R.calc(rc);
+  assert.deepStrictEqual([R.manuseio({ grau: 'g1' }, crc, rc).atk, R.podeGrau('g1', crc)], [0, true]);
+});
+
+t('catálogo da loja: todo dano rola, preço e espaço em todos, melhorias com preço', function () {
+  var L = globalThis.ITENS;
+  assert.ok(L.lista.length >= 85);
+  var ids = {};
+  L.lista.forEach(function (it) {
+    assert.ok(!ids[it.id], 'id repetido: ' + it.id); ids[it.id] = true;
+    assert.ok(!it.dado || R.rolar(it.dado), 'dano não rola: ' + it.id);
+    assert.ok(it.preco > 0 && it.espaco >= 0, 'preço ou espaço: ' + it.id);
+    Object.keys(it.melh).forEach(function (k) { assert.ok(it.melh[k].preco > 0 && it.melh[k].nome); });
+  });
+  assert.strictEqual(L.salarios.g3, 17000);
+  assert.ok(L.lista.filter(function (it) { return it.cat === 'fogo'; }).every(function (it) { return !it.branca && it.alcance > 0; }));
 });
 
 console.log('\n' + certos + ' certos, ' + errados + ' errados');

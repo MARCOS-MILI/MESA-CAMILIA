@@ -37,6 +37,7 @@
       tecnicas: {}, marcial: {}, votos: {}, repertorio: {}, equip: {}, shikigamis: {}, mechas: {},
       almaVis: { reforcar: false, contorno: false }, encarnacao: false,
       combate: { fort: 0, limax: false, arma: '' },
+      dinheiro: 0,
       notas: ''
     };
     if (tipo === 'npc-maldicao') r.malTipo = 'vingativo';
@@ -214,9 +215,16 @@
     pv = Math.max(0, pv); pea = Math.max(0, pea); pe = Math.max(0, pe);
 
     /* equipamento */
-    var equip = lista(d.equip), carga = 0, pesada = false;
-    equip.forEach(function (it) { carga += Math.max(0, n(it.q, 1)); if (it.pesada) pesada = true; });
-    var bagagem = 3 + a.fisico;
+    /* cada item ocupa o espaço dele vezes a quantidade (sem espaço = 1); mochila soma espaços na bagagem */
+    var equip = lista(d.equip), carga = 0, pesada = false, mochila = 0;
+    equip.forEach(function (it) {
+      var q = Math.max(0, n(it.q, 1));
+      carga += q * espacoDe(it);
+      if (n(it.bagagem) > 0 && q > 0) mochila = Math.max(mochila, n(it.bagagem));
+      if (it.pesada) pesada = true;
+    });
+    carga = Math.round(carga * 10) / 10;
+    var bagagem = 3 + a.fisico + mochila;
     if (carga > bagagem) avisos.push('Carregando ' + carga + ' de ' + bagagem + ' na bagagem.');
     var lento = pesada && a.fisico < 5;
     var vel = 10 + a.agilidade + n(aj.vel) - (lento ? 2 : 0);
@@ -473,12 +481,50 @@
     if (r.uso !== 'protege') delete r.contra;
     return r;
   }
-  /* alcance de uma arma em metros (0 = corpo a corpo): "Alcance de 15 metros", ou arma de tiro sem número (20 m) */
+  /* alcance de uma arma em metros (0 = corpo a corpo): o campo alcance, "Alcance de 15 metros", ou arma de tiro sem número (20 m) */
   function alcanceArma(it) {
+    if (it && n(it.alcance) > 0) return clamp(Math.round(n(it.alcance)), 1, 200);
+    if (it && typeof it.alcance === 'number') return 0;
     var s = String((it && it.nome) || '') + ' ' + String((it && it.texto) || ''), m = s.match(/alcance\s+(?:de\s+)?(\d+)\s*(?:m\b|metros?)/i);
     if (m) return clamp(n(m[1]), 1, 200);
     return /pistola|rev[oó]lver|rifle|fuzil|espingarda|\barco\b|besta|arremess|disparo|tiro/i.test(s) ? 20 : 0;
   }
+  /* ---------- equipamento e loja ---------- */
+  function espacoDe(it) { return it && it.espaco !== undefined && it.espaco !== '' && it.espaco !== null ? Math.max(0, n(it.espaco)) : 1; }
+  /* grau da arma amaldiçoada (DADOS.AMALD), ou null se for comum */
+  function armaGrau(it) { var gid = it && it.grau; return gid ? D.AMALD.filter(function (x) { return x.id === gid; })[0] || null : null; }
+  /* arma branca soma o Físico no dano: o campo branca manda; sem ele, tudo que não é de longe */
+  function armaBranca(it) { return it && typeof it.branca === 'boolean' ? it.branca : !alcanceArma(it); }
+  /* dano completo da arma: o dado + dado a mais (Forjador avançado) + melhorias de dano + bônus amaldiçoado do grau */
+  function armaDado(it) {
+    if (!it || !it.dado || !rolar(it.dado)) return it && it.dado ? String(it.dado) : '';
+    var e = maisDados(String(it.dado).replace(/\s+/g, ''), clamp(Math.round(n(it.mais)), 0, 5));
+    lista(it.melh).forEach(function (m) { var x = String(m.dano || '').replace(/\s+/g, ''); if (x && rolar(x.replace(/^\+/, ''))) e += (/^[+-]/.test(x) ? '' : '+') + x; });
+    var gr = armaGrau(it);
+    if (gr && gr.dado) e += '+' + gr.dado;
+    return e;
+  }
+  /* modificador no teste de acerto do golpe com esta arma (qual = 'punho' ou o item): devolve {atk, txt} */
+  function manuseio(it, c, d) {
+    var atk = 0, txt = [], restr = !!(c && c.pec && c.pec.restricao), forj = /forjador/i.test(String((d && d.espec) || ''));
+    if (it && typeof it === 'object') {
+      lista(it.melh).forEach(function (m) { if (n(m.atk)) { atk += n(m.atk); txt.push((m.nome || 'Melhoria') + ' ' + (n(m.atk) > 0 ? '+' : '') + n(m.atk)); } });
+      if (it.pesada && c && c.attr && c.attr.fisico < 5) { atk -= 3; txt.push('arma pesada com Físico menor que 5: -3'); }
+      var gr = armaGrau(it), meu = c && c.grau ? n(c.grau.nivel) : 0;
+      if (gr && !restr && gr.nivel - meu > 1) { var p = 2 * (gr.nivel - meu - 1); atk -= p; txt.push('arma ' + gr.nome + ', acima do que ' + (c.grau.nome || 'o grau') + ' maneja: -' + p); }
+      if (forj && !gr) { atk -= 2; txt.push('Forjador com arma não amaldiçoada: -2'); }
+    } else if (forj) { atk -= 2; txt.push('Forjador desarmado: -2'); }
+    return { atk: atk, txt: txt.join('; ') };
+  }
+  /* pode comprar (e manejar sem penalidade) arma desse grau: até 1 acima do grau de quem compra. Restrição Amaldiçoada maneja qualquer uma */
+  function podeGrau(gid, c) {
+    var gr = D.AMALD.filter(function (x) { return x.id === gid; })[0];
+    if (!gr || (c && c.pec && c.pec.restricao)) return true;
+    return gr.nivel <= (c && c.grau ? n(c.grau.nivel) : 0) + 1;
+  }
+  /* ienes com ponto de milhar: 17000 -> "17.000¥" */
+  function iene(v) { var x = Math.round(n(v)); return (x < 0 ? '-' : '') + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '¥'; }
+
   function tecAlvo(t, d) {
     var lm = !!(d && d.combate && d.combate.limax), x2 = lm ? 2 : 1;
     var det = detectar(t, d), tc = tecnica(t, { limax: lm });
@@ -593,6 +639,7 @@
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
-    detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma
+    detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,
+    espacoDe: espacoDe, armaGrau: armaGrau, armaBranca: armaBranca, armaDado: armaDado, manuseio: manuseio, podeGrau: podeGrau, iene: iene
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -60,7 +60,7 @@ async function rodar(largura) {
 
   // como usar
   await clicar(p, '.inicio .guia-l'); await p.waitForSelector('.guia');
-  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 8, 'como usar abre na parte do jogador');
+  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 9, 'como usar abre na parte do jogador');
   ok(/Fazer a ficha do zero/.test(await txt('.guia')) && /Já tenho ficha/.test(await txt('.guia')) && /Atualizar ficha/.test(await txt('.guia')), 'guia explica fazer a ficha e atualizar a antiga');
   await larguraOk('como usar (jogador)');
   await clicar(p, '.guia-seg a[href$="/mestre"]');
@@ -898,6 +898,123 @@ async function rodar(largura) {
   await clicar(p, '[data-a="cel-sinal"]');
   await clicar(p, '[data-a="cel-ruido"][data-v="0"]');
   ok(await p.evaluate(() => APP.cel.embaralhar('abc', 0) === 'abc' && APP.cel.embaralhar('', 3) === ''), 'sem interferência o texto não muda');
+
+  // loja: dinheiro na Bolsa, aberta e fechada, comprar, versão amaldiçoada, bloqueio pelo grau, melhoria, estoque, salário, criar, Forjador, catálogo do mestre
+  const db = () => p.evaluate(() => JSON.parse(localStorage.getItem('cam:db')));
+  const lojaId = await p.evaluate(() => { const d = REGRAS.nova('pj'); d.nome = 'Comprador Teste'; d.grau = 1; d.attr.fisico = 2; d.attr.jujutsu = 3; return APP.novaFicha('pj', d); });
+  const eqDe = async (loja) => Object.values((await db()).fichas[lojaId].d.equip || {}).filter((e) => e.loja === loja);
+  await p.goto(srv.url + '#/f/' + lojaId + '/bolsa'); await p.waitForSelector('.din-c');
+  await preencher(p, 'input[data-k="dinheiro"]', '60000'); await p.waitForTimeout(500); await quadro(p);
+  ok(/60\.000¥/.test(await txt('.din-v')) && (await db()).fichas[lojaId].d.dinheiro === 60000, 'Bolsa: dinheiro da ficha em ienes, salvo');
+  await larguraOk('Bolsa com dinheiro');
+  await clicar(p, '.din-c a[data-a="loja-com"]'); await p.waitForSelector('.loja'); await quadro(p);
+  ok(await p.inputValue('.lj-quem select') === lojaId && /60\.000¥/.test(await txt('.lj-din')), 'a loja abre com o personagem da Bolsa e o dinheiro dele');
+  ok(/fechada/i.test(await txt('.lj-topo .tag')), 'a loja começa fechada');
+  await larguraOk('Loja');
+  await p.evaluate(() => { APP.gm = false; APP.render(); }); await quadro(p);
+  ok(/fechada/.test(await txt('.lj-fechada')) && await p.locator('[data-a="loja-comprar"]').count() === 0 && await p.locator('.nav [href="#/mesa"]').count() === 0, 'loja fechada: o jogador só olha');
+  await p.evaluate(() => { APP.gm = true; });
+  await p.goto(srv.url + '#/loja/mestre'); await p.waitForSelector('.lj-ab'); await quadro(p);
+  await larguraOk('Loja do mestre');
+  await clicar(p, '.lj-ab [data-a="loja-abrir"][data-v="1"]'); await p.waitForTimeout(100);
+  ok((await db()).mesa.loja.aberta === true && /aberta/.test(await txt('.lj-topo .tag')), 'o mestre abre a loja');
+  await clicar(p, '[data-a="loja-cat"][data-v="media"]');
+  await clicar(p, '[data-a="loja-ed"][data-v="katana"]');
+  await preencher(p, 'input[data-lk="itens.katana.estoque"]', '1');
+  await preencher(p, 'input[data-lk="itens.katana.preco"]', '12000');
+  await p.waitForTimeout(600);
+  ok((await db()).mesa.loja.itens.katana.estoque === 1 && (await db()).mesa.loja.itens.katana.preco === 12000, 'catálogo: o mestre muda preço e estoque');
+  await larguraOk('Catálogo aberto');
+  await p.goto(srv.url + '#/loja'); await p.waitForSelector('.lj-l'); await quadro(p);
+  await clicar(p, '[data-a="loja-cat"][data-v="media"]');
+  ok(/12\.000¥/.test(await txt('[data-key="itkatana"] .lj-p')) && /restam 1/.test(await txt('[data-key="itkatana"]')), 'vitrine mostra o preço e o estoque novos');
+  await clicar(p, '[data-key="itkatana"] [data-a="loja-comprar"]');
+  ok(/Comprar Katana/.test(await txt('#folha')) && /48\.000¥/.test(await txt('#folha')), 'confirmação mostra quanto sobra');
+  await clicar(p, '[data-a="loja-ok"]'); await p.waitForTimeout(300); await quadro(p);
+  let d1 = await db();
+  ok(d1.fichas[lojaId].d.dinheiro === 48000 && (await eqDe('katana')).length === 1 && d1.mesa.loja.itens.katana.estoque === 0, 'comprar: tira o dinheiro, põe na Bolsa e baixa o estoque');
+  ok(Object.values(d1.rolagens).some((r) => r.acao === 'compra' && r.alvoId === 'katana' && /Comprou Katana/.test(r.titulo)), 'a compra vai pro histórico');
+  ok(/esgotado/i.test(await txt('[data-key="itkatana"]')) && await p.isDisabled('[data-key="itkatana"] [data-a="loja-comprar"]'), 'esgotado não compra');
+  // jogador: grau 3 compra arma até Semi-Grau 2; Grau 2 bloqueado
+  await p.evaluate(() => { APP.gm = false; APP.render(); }); await quadro(p);
+  const opDis = (v) => p.$eval('[data-key="itespada-longa"] option[value="espada-longa|' + v + '"]', (o) => o.disabled);
+  ok(await opDis('g2') && !(await opDis('s2')) && /acima do seu grau/.test(await txt('[data-key="itespada-longa"] option[value="espada-longa|g1"]')), 'versão amaldiçoada acima de 1 grau do personagem fica bloqueada');
+  await p.selectOption('[data-key="itespada-longa"] select', 'espada-longa|g3'); await quadro(p);
+  ok(/Falta 6\.000¥/.test(await txt('[data-key="itespada-longa"]')) && await p.isDisabled('[data-key="itespada-longa"] [data-a="loja-comprar"]'), 'sem dinheiro, diz quanto falta');
+  await p.selectOption('[data-key="itespada-longa"] select', 'espada-longa|g4'); await quadro(p);
+  ok(/29\.000¥/.test(await txt('[data-key="itespada-longa"] .lj-p')) && /2d8\+4\+1d2/.test(await txt('[data-key="itespada-longa"] .lj-st')), 'Grau 4 soma 20.000¥ e +1d2 de dano');
+  await clicar(p, '[data-key="itespada-longa"] [data-a="loja-comprar"]');
+  await clicar(p, '[data-a="loja-ok"]'); await p.waitForTimeout(300); await quadro(p);
+  const el = (await eqDe('espada-longa'))[0];
+  ok(el && el.grau === 'g4' && /amaldiçoada \(Grau 4\)/.test(el.nome) && (await db()).fichas[lojaId].d.dinheiro === 19000, 'jogador compra com a loja aberta: arma amaldiçoada Grau 4');
+  await clicar(p, '[data-key="itespada-longa"] .lj-mel summary');
+  await clicar(p, '[data-key="itespada-longa"] [data-a="loja-mel"][data-v="espada-longa|afiar"]');
+  await clicar(p, '[data-a="loja-ok"]'); await p.waitForTimeout(300); await quadro(p);
+  const el2 = (await eqDe('espada-longa'))[0];
+  ok(el2.melh && el2.melh.afiar && el2.melh.afiar.dano === '+2' && (await db()).fichas[lojaId].d.dinheiro === 15500, 'melhoria comprada vai pro item (3.500¥)');
+  const eqEl = (await db()).fichas[lojaId].d.equip, elId = Object.keys(eqEl).find((k) => eqEl[k].loja === 'espada-longa');
+  ok(await p.evaluate(([id, e]) => /2d8\+4\+2\+1d2/.test(APP.golpePrep(id, e, false).expr) && APP.golpePrep(id, e, false).bonus === 2, [lojaId, elId]), 'no golpe: dano com melhoria e grau, mais o Físico');
+  // estoque baixa pelo aparelho do mestre quando o jogador compra
+  await p.evaluate(() => { APP.gm = true; }); await p.goto(srv.url + '#/loja/mestre'); await p.waitForSelector('.lj-ab');
+  await clicar(p, '[data-a="loja-cat"][data-v="municao"]');
+  await clicar(p, '[data-a="loja-ed"][data-v="bala-curta"]');
+  await preencher(p, 'input[data-lk="itens.bala-curta.estoque"]', '5'); await p.waitForTimeout(600);
+  await p.goto(srv.url + '#/loja'); await p.waitForSelector('.lj-l');
+  await p.evaluate(() => { APP.gm = false; APP.render(); }); await quadro(p);
+  await clicar(p, '[data-a="loja-cat"][data-v="municao"]');
+  for (let i = 0; i < 2; i++) { await clicar(p, '[data-key="itbala-curta"] [data-a="loja-comprar"]'); await clicar(p, '[data-a="loja-ok"]'); await p.waitForTimeout(250); }
+  ok((await eqDe('bala-curta')).length === 1 && (await eqDe('bala-curta'))[0].q === 2 && (await db()).mesa.loja.itens['bala-curta'].estoque === 5, 'munição junta na mesma linha; sem o mestre, o estoque fica');
+  await p.evaluate(() => { APP.gm = true; APP.aoCompras(APP.estado.rolagens); }); await p.waitForTimeout(300);
+  await p.evaluate(() => APP.aoCompras(APP.estado.rolagens)); await p.waitForTimeout(300);
+  ok((await db()).mesa.loja.itens['bala-curta'].estoque === 3, 'o aparelho do mestre conta as compras do jogador uma vez só');
+  // salário e dinheiro na aba do mestre
+  await p.goto(srv.url + '#/loja/mestre'); await p.waitForSelector('.lj-dins');
+  const din0 = (await db()).fichas[lojaId].d.dinheiro;
+  await clicar(p, '[data-a="loja-salario"]');
+  ok(/Comprador Teste: \+17\.000¥/.test(await txt('#folha')), 'salário do Grau 3: 17.000¥');
+  await clicar(p, '[data-a="loja-salario-ok"]'); await p.waitForTimeout(300);
+  ok((await db()).fichas[lojaId].d.dinheiro === din0 + 17000, 'pagar o salário soma no dinheiro');
+  await preencher(p, '[data-key="d' + lojaId + '"] .lj-q', '500');
+  await clicar(p, '[data-key="d' + lojaId + '"] [data-a="loja-din"][data-n="-1"]'); await p.waitForTimeout(300);
+  ok((await db()).fichas[lojaId].d.dinheiro === din0 + 16500, 'o mestre tira dinheiro de um jogador');
+  // item novo do mestre: começa fora da loja, depois vai pra venda; dar de graça
+  await clicar(p, '[data-a="loja-cat"][data-v="outro"]');
+  await clicar(p, '[data-a="loja-novo"]'); await p.waitForTimeout(100);
+  const novoId = await p.evaluate(() => APP.estado.lojaEd);
+  await preencher(p, 'input[data-lk="itens.' + novoId + '.nome"]', 'Amuleto Teste');
+  await preencher(p, 'input[data-lk="itens.' + novoId + '.preco"]', '700'); await p.waitForTimeout(600);
+  ok((await db()).mesa.loja.itens[novoId].on === false, 'item novo do mestre começa fora da loja');
+  await p.goto(srv.url + '#/loja'); await p.waitForSelector('.lj-l'); await clicar(p, '[data-a="loja-cat"][data-v="outro"]');
+  ok(!/Amuleto Teste/.test(await txt('.lj-l')), 'fora da loja não aparece na vitrine');
+  await p.goto(srv.url + '#/loja/mestre'); await p.waitForSelector('.lj-cat'); await clicar(p, '[data-a="loja-cat"][data-v="outro"]');
+  if (!(await p.isVisible('input[data-lk="itens.' + novoId + '.on"]'))) await clicar(p, '[data-a="loja-ed"][data-v="' + novoId + '"]');
+  await clicar(p, 'input[data-lk="itens.' + novoId + '.on"]'); await p.waitForTimeout(500);
+  await p.selectOption('#lj-dar', lojaId); await clicar(p, '[data-a="loja-dar"][data-v="' + novoId + '"]'); await p.waitForTimeout(300);
+  ok((await eqDe(novoId)).length === 1 && (await db()).mesa.loja.itens[novoId].on === true, 'mestre põe à venda e dá de graça pra uma ficha');
+  await p.goto(srv.url + '#/loja'); await p.waitForSelector('.lj-l'); await clicar(p, '[data-a="loja-cat"][data-v="outro"]');
+  ok(/Amuleto Teste/.test(await txt('.lj-l')) && /700¥/.test(await txt('[data-key="it' + novoId + '"]')), 'à venda aparece na vitrine');
+  // criar item e Forjador de Armas
+  await p.goto(srv.url + '#/loja/criar'); await p.waitForSelector('[data-a="loja-criar"]');
+  await preencher(p, 'input[data-lr="nome"]', 'Cutelo Teste');
+  await preencher(p, 'input[data-lr="dado"]', '2d6+1');
+  await clicar(p, '[data-a="loja-criar"]'); await p.waitForTimeout(300);
+  const cut = Object.values((await db()).fichas[lojaId].d.equip).find((e) => e.nome === 'Cutelo Teste');
+  ok(cut && cut.feito === true && cut.branca === true && cut.dado === '2d6+1', 'criar item: vai pra Bolsa marcado como feito por quem joga');
+  ok(/Forjador de Armas/.test(await txt('#tela')) && await p.locator('[data-a="loja-forjar"]').count() === 0, 'sem a especialização, amaldiçoar explica quem faz');
+  await larguraOk('Criar item');
+  await p.evaluate((id) => APP.mexer(id, { 'd.espec': 'Forjador de Armas', 'd.grau': 4 }), lojaId); await quadro(p);
+  ok(/Semi-Grau 2/.test(await txt('#tela')), 'Forjador básico no Semi-Grau 1: a arma vira Semi-Grau 2');
+  const eqTudo = (await db()).fichas[lojaId].d.equip, cutId = Object.keys(eqTudo).find((k) => eqTudo[k].nome === 'Cutelo Teste');
+  await p.evaluate(() => { window.__rnd = Math.random; Math.random = () => 0.99; });
+  await clicar(p, '[data-a="loja-forjar"][data-v="' + cutId + '|s2"]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { Math.random = window.__rnd; });
+  ok((await db()).fichas[lojaId].d.equip[cutId].grau === 's2', 'Forjador amaldiçoa a arma com o teste de Jujutsu');
+  await p.evaluate(() => APP.acoes.fechar());
+  await p.goto(srv.url + '#/f/' + lojaId + '/bolsa'); await p.waitForSelector('.din-c');
+  ok(/Feita por quem joga/.test(await txt('.aba-corpo')) && /Amaldiçoada Semi-Grau 2/.test(await txt('.aba-corpo')) && /2d6\+1\+1d6/.test(await txt('.aba-corpo')), 'Bolsa mostra quem fez, o grau e o dano com tudo');
+  await larguraOk('Bolsa com itens da loja');
+  await p.goto(srv.url + '#/mesa'); await p.waitForSelector('.mesa');
+  ok(await p.isVisible('.mesa [data-a="loja-abrir"]'), 'cartão Loja na tela Mesa');
 
   // versão nova do site: quem está com a cópia velha recarrega sozinho uma vez e depois vê o aviso
   const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..');

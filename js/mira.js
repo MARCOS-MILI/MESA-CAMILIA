@@ -101,7 +101,7 @@
     if (aba === 'ataque') {
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
       html += (APP.atkChips ? APP.atkChips(fid) : '') + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>') +
-        armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>'); }).join('') +
+        armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>'); }).join('') +
         R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = [mi.dado, mi.area ? 'todos em volta' : 'corpo a corpo'];
           if (mi.cond) o.push(APP.nomeCond(mi.cond)); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>'); }).join('') +
         bt('flash:', 'bt flash', '<span>黒閃</span> Flash Negro <small>+' + c.flash + '</small>') + '</div>';

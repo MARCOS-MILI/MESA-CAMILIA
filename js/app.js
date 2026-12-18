@@ -76,6 +76,7 @@
     if (p[0] === 'mesa') return { tela: 'mesa' };
     if (p[0] === 'mapa') return { tela: 'mapa' };
     if (p[0] === 'guia') return { tela: 'guia', aba: p[1] || '' };
+    if (p[0] === 'loja') return { tela: 'loja', aba: p[1] || 'vitrine' };
     if (p[0] === 'cel') return { tela: 'cel', c: p.slice(1).map(decodeURIComponent).join('/') };
     return { tela: 'inicio' };
   };
@@ -157,6 +158,7 @@
     else if (r.tela === 'mesa' && APP.gm && APP.telas.mesa) tela = APP.telas.mesa();
     else if (r.tela === 'mapa' && APP.telas.mapa) tela = APP.telas.mapa();
     else if (r.tela === 'cel' && APP.telas.cel) tela = APP.telas.cel(r);
+    else if (r.tela === 'loja' && APP.telas.loja) tela = APP.telas.loja(r);
     else tela = APP.telas.inicio();
     document.body.setAttribute('data-tela', E.modo === 'ok' ? r.tela : 'entrada');
     APP.remendar($('#topo'), APP.topo(r));
@@ -179,6 +181,8 @@
         '<a class="nav-i nav-cel' + (r.tela === 'cel' ? ' on' : '') + '" href="#/cel" aria-label="Celular' + (nl ? ', ' + nl + ' novas' : '') + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
         (nl ? '<b class="nav-n">' + (nl > 9 ? '9+' : nl) + '</b>' : '') + '</a>' +
+        '<a class="nav-i nav-loja' + (r.tela === 'loja' ? ' on' : '') + '" href="#/loja" aria-label="Loja">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12.5H6.2L5 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>' +
         (APP.gm ? '<a class="nav-i' + (r.tela === 'mesa' ? ' on' : '') + '" href="#/mesa">Mesa</a>' : '') +
         '<button class="nav-i sair" data-a="sair" title="Sair (' + h(quem) + ')" aria-label="Sair"><i class="nav-u">' + h((quem || '?').charAt(0).toUpperCase()) + '</i><span>' + h(quem) + '</span></button>' +
         '</nav>';
@@ -217,10 +221,10 @@
   };
 
   /* lista de rolagens (todos veem) */
-  APP.rolTot = function (r) { return '<div class="rol-tot">' + (r.acao === 'uso' ? '<span class="k">術</span>' : APP.h(r.total)) + '</div>'; };
+  APP.rolTot = function (r) { return '<div class="rol-tot">' + (r.acao === 'uso' ? '<span class="k">術</span>' : r.acao === 'compra' ? '<span class="k">¥</span>' : APP.h(r.total)) + '</div>'; };
   /* "contra Fulano · DT 13 · acertou", "Desviar contra 17 · conseguiu", "em Fulano" */
   APP.rolAlvo = function (r) {
-    var h = APP.h; if (!r.alvo) return '';
+    var h = APP.h; if (!r.alvo || r.acao === 'compra') return '';
     if (r.acao === 'ataque') return '<em class="rol-a">contra ' + h(r.alvo) + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? 'acertou' : 'errou') + '</b>' : '') + '</em>';
     if (r.acao === 'reacao') return '<em class="rol-a">contra o ataque de ' + h(r.alvo) + (r.dt !== undefined ? ' (' + h(r.dt) + ') · <b>' + (r.ok ? 'conseguiu' : 'não conseguiu') + '</b>' : '') + '</em>';
     if (r.acao === 'soltar') return '<em class="rol-a">pra sair do que ' + h(r.alvo) + ' fez' + (r.dt !== undefined ? ' · DT ' + h(r.dt) + ' · <b>' + (r.ok ? (r.condT > 0 ? 'soltou uma, falta ' + h(r.condT) : 'se soltou') : 'continua preso') + '</b>' : '') + '</em>';
@@ -589,7 +593,7 @@
         APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false;
         APP.estado.fichas = {}; APP.estado.rolagens = []; APP.estado.combate = null;
         APP.estado.tokens = {}; APP.estado.msgs = []; APP.estado.linhas = {}; APP.estado.linhasOk = false; APP.estado.mapa = null; APP.estado.fundo = null; APP.estado.cel = {};
-        APP.estado.pessoas = {}; APP.estado.mestres = {}; APP.estado.ajuda = {};
+        APP.estado.pessoas = {}; APP.estado.mestres = {}; APP.estado.ajuda = {}; APP.estado.loja = {};
         APP.render(); return;
       }
       APP.estado.modo = 'ok'; APP.estado.user = s.user; APP.gm = !!s.gm; APP.estado.carregou = false;
@@ -598,7 +602,7 @@
           Object.keys(fila).forEach(function (id) { if (m[id]) Object.keys(fila[id]).forEach(function (k) { B.por(m[id], k, fila[id][k]); }); });
           APP.estado.fichas = m; APP.estado.carregou = true; APP.aoFichas && APP.aoFichas(); APP.render();
         },
-        rolagens: function (l) { var antes = APP.estado.rolagens; APP.estado.rolagens = l; APP.aoRolagens && APP.aoRolagens(l, antes); APP.render(); },
+        rolagens: function (l) { var antes = APP.estado.rolagens; APP.estado.rolagens = l; APP.aoRolagens && APP.aoRolagens(l, antes); APP.aoCompras && APP.aoCompras(l); APP.render(); },
         combate: function (c) { var antes = APP.estado.combate; APP.estado.combate = c; APP.aoCombate && APP.aoCombate(c, antes); APP.render(); },
         mestre: function (n) { APP.mestre = { texto: n.texto || '', nomes: n.nomes || {} }; APP.render(); },
         mapa: function (m) { APP.estado.mapa = m; APP.render(); },
@@ -611,6 +615,7 @@
         msgs: function (l) { var antes = APP.estado.msgs; APP.estado.msgs = l; APP.aoMsgs && APP.aoMsgs(l, antes); APP.render(); },
         pessoas: function (m) { APP.estado.pessoas = m; APP.render(); },
         ajuda: function (m) { APP.estado.ajuda = m || {}; APP.render(); },
+        loja: function (m) { APP.estado.loja = m || {}; APP.aoLoja && APP.aoLoja(); APP.render(); },
         mestres: function (m) { APP.estado.mestres = m; APP.render(); },
         virouMestre: function (sim) {
           /* recarrega uma vez só (se as regras do console estiverem velhas, não fica em laço) */

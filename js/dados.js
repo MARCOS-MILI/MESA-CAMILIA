@@ -50,6 +50,19 @@
     { id: 'esp4', nome: 'Especial 4', pm: 15, pa: 11, nivel: 6, cheio: true }
   ];
 
+  /* arma amaldiçoada: bônus de dano pelo grau da arma (livro, p. 115). nivel na mesma escala dos graus.
+     semi: arma comum carregada por muito tempo (fere maldição, sem bônus). esp: desperta uma habilidade (o mestre escreve). */
+  var AMALD = [
+    { id: 'semi', nome: 'Semi-amaldiçoada', curto: 'Semi', nivel: -1, dado: '' },
+    { id: 'g4', nome: 'Grau 4', curto: 'G4', nivel: 0, dado: '1d2' },
+    { id: 'g3', nome: 'Grau 3', curto: 'G3', nivel: 1, dado: '1d4' },
+    { id: 's2', nome: 'Semi-Grau 2', curto: 'SG2', nivel: 2, dado: '1d6' },
+    { id: 'g2', nome: 'Grau 2', curto: 'G2', nivel: 3, dado: '1d8' },
+    { id: 's1', nome: 'Semi-Grau 1', curto: 'SG1', nivel: 4, dado: '1d10' },
+    { id: 'g1', nome: 'Grau 1', curto: 'G1', nivel: 5, dado: '2d8' },
+    { id: 'esp', nome: 'Grau Especial', curto: 'Esp', nivel: 6, dado: '', habilidade: true }
+  ];
+
   /* zera: atributos que ficam em 0. limites: troca o limite (0 = sem limite). semEAR: não aprende Energia Reversa.
      soHumano: só Humano pode ter. semMaestria: zero em todas as maestrias, Liberação inclusive. */
   var PECULIARIDADES = {
@@ -172,7 +185,7 @@
   g.DADOS = {
     ATRIBUTOS: ATRIBUTOS, ESPECIES: ESPECIES, GRAUS: GRAUS, GRAUS_MALDICAO: GRAUS_MALDICAO,
     PECULIARIDADES: PECULIARIDADES, MAESTRIAS: MAESTRIAS, CONDICOES: CONDICOES, FISICAS: FISICAS, LIMITACOES: LIMITACOES,
-    SHIKIGAMI: SHIKIGAMI, MECHA: MECHA,
+    SHIKIGAMI: SHIKIGAMI, MECHA: MECHA, AMALD: AMALD,
     LIMITE_NATURAL: 4, TROCA: { pv: 10, pea: 10, pe: 2 }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

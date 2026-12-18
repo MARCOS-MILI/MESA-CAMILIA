@@ -113,8 +113,8 @@
     if (!novos.length) return;
     novos.sort(function (a, b) { return b.em - a.em; });
     novos.forEach(function (x) { if (APP.resolver) APP.resolver(x); });
-    /* Vampirismo só vai pro histórico (e pro aviso de quem cura), não cobre o golpe no meio da tela */
-    novos = novos.filter(function (x) { return x.acao !== 'vamp'; });
+    /* Vampirismo e compra da loja só vão pro histórico (e pro aviso de quem cura), não cobrem o golpe no meio da tela */
+    novos = novos.filter(function (x) { return x.acao !== 'vamp' && x.acao !== 'compra'; });
     if (!novos.length) { APP.render(); return; }
     /* no meio da tela, o golpe que este aparelho tem que responder (área: vários de uma vez), senão o mais novo */
     var r = novos.filter(function (x) { return APP.pendente && APP.pendente(x); })[0] || novos[0], meu = !!(APP.pendente && APP.pendente(r));
@@ -349,7 +349,7 @@
     if (aba === 'ataque') {
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); }), mais = preso(alvoId) ? 1 : 0;
       html += APP.atkChips(ator) + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(R.maisDados(c.desarmado, mais)) + '</small>') +
-        armas.map(function (it) { return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, Math.floor(c.fort / 9) + mais)) + '</small>'); }).join('') +
+        armas.map(function (it) { return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9) + mais)) + '</small>'); }).join('') +
         R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = [R.maisDados(mi.dado, mais), mi.area ? 'todos em volta' : 'Arte Marcial'];
           if (mi.cond) o.push(APP.nomeCond(mi.cond)); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + '</small>'); }).join('') +
         bt('flash:', 'bt flash', '<span>黒閃</span> Flash Negro <small>+' + c.flash + '</small>') + '</div>' +

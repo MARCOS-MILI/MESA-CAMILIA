@@ -66,7 +66,9 @@
   A.passo = function (k, delta, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id); if (!f) return;
     var w = el.closest('.passo'), min = Number(w.getAttribute('data-min')), max = Number(w.getAttribute('data-max'));
-    var v = R.clamp(n(APP.pegar(f.d, k)) + Number(delta), min, max);
+    var cur = APP.pegar(f.d, k);
+    if ((cur === undefined || cur === '') && /^equip\.[^.]+\.(espaco|q)$/.test(k)) cur = 1; /* item antigo sem espaço conta 1 */
+    var v = R.clamp(n(cur) + Number(delta), min, max);
     APP.set(id, k, v);
   };
 
@@ -152,7 +154,7 @@
       '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' +
       '<p class="nota">Punho +' + extraPunho + ' dado' + (extraPunho === 1 ? '' : 's') + ' · arma +' + extraArma + ' dado' + (extraArma === 1 ? '' : 's') + '</p>' +
       '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small></button>' +
-      armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(it.dado, extraArma)) + '</small></button>'; }).join('') +
+      armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), extraArma)) + '</small></button>'; }).join('') +
       R.lista(d.marcial).map(function (gm) { return '<button class="bt" data-a="marcial" data-v="' + h(gm.id) + '">' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(R.marcial(gm, d, c.desarmado).dado) + ' · Arte Marcial</small></button>'; }).join('') +
       '</div>' +
       '<button class="bt flash" data-a="flash"><span>黒閃</span> Flash Negro <small>' + c.flash + '</small></button>' +
@@ -226,17 +228,21 @@
   /* o golpe sem rolar: dado, nome, bônus do Flash Negro e texto (o ataque.js usa no ataque completo) */
   function golpePrep(id, qual, flash) {
     var f = APP.ficha(id), c = APP.c(id);
-    var expr = c.desarmado, nome = 'Soco', bonus = 0;
+    var expr = c.desarmado, nome = 'Soco', bonus = 0, it = null;
     if (qual && qual !== 'punho') {
-      var it = f.d.equip && f.d.equip[qual]; if (!it) return null;
-      expr = R.maisDados(it.dado, Math.floor(c.fort / 9)); nome = it.nome || 'Arma';
+      it = f.d.equip && f.d.equip[qual]; if (!it) return null;
+      /* dano da arma com melhorias e bônus amaldiçoado; fortificar soma dado */
+      expr = R.maisDados(R.armaDado(it), Math.floor(c.fort / 9)); nome = it.nome || 'Arma';
       /* arma branca soma o Físico de quem usa (livro); arma de tiro não */
-      if (!R.alcanceArma(it)) bonus = c.attr.fisico;
+      if (R.armaBranca(it)) bonus = c.attr.fisico;
     }
-    var extra = (c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '.' : '');
+    /* acerto: melhoria, arma pesada sem Físico, arma amaldiçoada acima do grau, Forjador */
+    var mn = R.manuseio(it, c, f.d), gr = R.armaGrau(it);
+    var extra = (c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '. ' : '') +
+      (gr ? (gr.dado ? 'Amaldiçoada ' + gr.nome + ': +' + gr.dado + '. ' : gr.nome + ' (fere maldição). ') : '') + (mn.txt ? 'Acerto: ' + mn.txt + '. ' : '');
     /* Flash Negro: o dano é (3 × Liberação + PEA do fortificar) × 2, no lugar do dano do golpe */
     if (flash) { extra = 'Flash Negro: (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
-    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim() };
+    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk };
   }
   APP.golpePrep = golpePrep;
   APP.pagarFort = pagarFort;
@@ -481,7 +487,7 @@
     marcial: function () { return { nome: 'Golpe marcial', melhorias: 0, dado: '', texto: '' }; },
     votos: function () { return { t: '' }; },
     repertorio: function () { return { t: '', b: 0, attr: 'intelecto' }; },
-    equip: function () { return { nome: '', q: 1, dado: '', pesada: false, texto: '' }; }
+    equip: function () { return { nome: '', q: 1, espaco: 1, dado: '', pesada: false, texto: '' }; }
   };
   APP.modelos = MODELOS;
   A['item-novo'] = function (lista, x, el) {
@@ -625,21 +631,38 @@
   };
   A['rolar-item'] = function (caminho, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), it = APP.pegar(f.d, caminho);
-    if (it && it.dado) APP.rolarExpr(id, it.nome || 'Rolagem', it.dado);
+    if (it && it.dado) APP.rolarExpr(id, it.nome || 'Rolagem', caminho.indexOf('equip.') === 0 ? R.armaDado(it) : it.dado);
   };
 
   /* ---------- aba Bolsa ---------- */
+  var GRAUS_ARMA = [['', 'Não']].concat(D.AMALD.map(function (x) { return [x.id, x.nome]; }));
   APP.abas.bolsa = function (id, f, c, d) {
     var eq = R.lista(d.equip).map(function (it) {
-      var p = 'equip.' + it.id + '.';
-      return '<div class="item" data-key="e' + h(it.id) + '"><div class="grade2">' + U.campo('Item', p + 'nome', it.nome) + U.campo('Dano', p + 'dado', it.dado, { ph: 'ex.: 1d8+2' }) + '</div>' +
-        '<div class="linha"><span class="nota">Quantidade</span>' + U.passo(p + 'q', n(it.q, 1), 0, 99) + U.chk('Pesada', p + 'pesada', it.pesada) + '</div>' +
+      var p = 'equip.' + it.id + '.', arma = it.dado && R.rolar(it.dado), tot = arma ? R.armaDado(it) : '', gr = R.armaGrau(it);
+      var al = typeof it.alcance === 'number' ? it.alcance : R.alcanceArma(it);
+      var mel = R.lista(it.melh).map(function (m) {
+        return '<li data-key="em' + h(m.id) + '"><b>' + h(m.nome || 'Melhoria') + '</b> ' + h(m.efeito || '') +
+          ' <button class="bt link mini" data-a="item-apagar" data-v="' + h(p + 'melh.' + m.id) + '" data-n="a melhoria ' + h(m.nome || '') + '" aria-label="Tirar melhoria">×</button></li>';
+      }).join('');
+      var tags = [gr ? (gr.id === 'semi' ? 'Semi-amaldiçoada' : 'Amaldiçoada ' + gr.nome) : '', it.feito ? 'Feita por quem joga' : '', it.loja ? 'Da loja' : '', n(it.bagagem) > 0 ? '+' + n(it.bagagem) + ' espaços na bagagem' : '']
+        .filter(Boolean).map(function (t) { return '<span class="tag">' + h(t) + '</span>'; }).join('');
+      return '<div class="item" data-key="e' + h(it.id) + '">' + (tags ? '<div class="chips">' + tags + '</div>' : '') +
+        '<div class="grade2">' + U.campo('Item', p + 'nome', it.nome) + U.campo('Dano', p + 'dado', it.dado, { ph: 'ex.: 1d8+2' }) + '</div>' +
+        (tot && tot !== String(it.dado).replace(/\s+/g, '') ? '<p class="nota mini">Dano com tudo: <b>' + h(tot) + '</b>' + (it.mais ? ' (Forjador: +' + n(it.mais) + ' dado)' : '') + '</p>' : '') +
+        '<div class="linha"><span class="par"><span class="nota">Quantidade</span>' + U.passo(p + 'q', n(it.q, 1), 0, 99) + '</span><span class="par"><span class="nota">Espaço</span>' + U.passo(p + 'espaco', R.espacoDe(it), 0, 20) + '</span></div>' +
+        '<div class="grade2">' + U.campo('Alcance (m, 0 = corpo a corpo)', p + 'alcance', al, { num: true, min: 0, max: 200 }) + U.sel('Amaldiçoada', p + 'grau', it.grau || '', GRAUS_ARMA) + '</div>' +
+        '<div class="linha">' + U.chk('Pesada', p + 'pesada', it.pesada) + (arma ? U.chk('Arma branca (soma Físico)', p + 'branca', R.armaBranca(it)) : '') + '</div>' +
+        (mel ? '<ul class="mel-l">' + mel + '</ul>' : '') +
         U.area('Detalhes', p + 'texto', it.texto) +
-        '<div class="linha">' + (it.dado && R.rolar(it.dado) ? '<button class="bt" data-a="rolar-item" data-v="equip.' + h(it.id) + '">Rolar ' + h(it.dado) + '</button>' : '') +
+        '<div class="linha">' + (arma ? '<button class="bt" data-a="rolar-item" data-v="equip.' + h(it.id) + '">Rolar ' + h(tot) + '</button>' : '') +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="equip.' + h(it.id) + '" data-n="' + h(it.nome) + '">Apagar</button></div></div>';
     }).join('');
-    var html = U.cartao('具', 'Equipamento', (c.lento ? '<p class="aviso-erro">Arma pesada com Físico menor que 5: DT +3 e velocidade -2.</p>' : '') + eq +
-      '<button class="bt fan" data-a="item-novo" data-v="equip">+ Item</button>', '', U.conta('Bagagem', c.carga, c.bagagem));
+    var din = '<div class="din"><b class="din-v">' + h(R.iene(d.dinheiro)) + '</b>' + U.campo('Quanto tem (¥)', 'dinheiro', n(d.dinheiro), { num: true, min: 0, cls: 'din-in' }) + '</div>' +
+      '<a class="bt pri" href="#/loja" data-a="loja-com" data-v="' + h(id) + '">Abrir a loja com ' + h(APP.nome(f, id)) + '</a>';
+    var html = U.cartao('円', 'Dinheiro', din, 'din-c');
+    html += U.cartao('具', 'Equipamento', (c.lento ? '<p class="aviso-erro">Arma pesada com Físico menor que 5: acerto -3 (DT +3) e velocidade -2.</p>' : '') +
+      (c.carga > c.bagagem ? '<p class="aviso-erro">Passou da bagagem: ' + c.carga + ' de ' + c.bagagem + ' espaços (3 + Físico' + (c.bagagem > 3 + c.attr.fisico ? ' + mochila' : '') + ').</p>' : '') + eq +
+      '<button class="bt fan" data-a="item-novo" data-v="equip">+ Item</button> <a class="bt fan" href="#/loja/criar" data-a="loja-com" data-v="' + h(id) + '">Criar ou amaldiçoar item</a>', '', U.conta('Bagagem', c.carga, c.bagagem));
     var ats = D.ATRIBUTOS.map(function (a) { return [a.id, a.nome]; });
     var rep = R.lista(d.repertorio).map(function (r) {
       var p = 'repertorio.' + r.id + '.';

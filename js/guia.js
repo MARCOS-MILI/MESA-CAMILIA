@@ -86,6 +86,15 @@
       'O ícone de celular no topo abre o celular: o **grupo da mesa** e conversa com cada um.',
       'Toque no microfone pra gravar um áudio e toque de novo pra mandar, se o mestre deixar.',
       'O mestre pode cortar o sinal ou pôr interferência. A mensagem chega embaralhada e o áudio chiando: faz parte do jogo.'
+    ]],
+    ['店', 'Dinheiro e loja', [
+      'O dinheiro do personagem fica na **Bolsa**, no cartão **Dinheiro** (em ¥). Cada ficha tem o seu.',
+      'O ícone de sacola no topo abre a **Loja**. Escolha em **Entrar na loja com** qual personagem vai comprar.',
+      'Só dá pra comprar com a loja **aberta** (o mestre abre e fecha). **Comprar** tira o dinheiro e põe o item na Bolsa na hora.',
+      'Toda arma pode sair **amaldiçoada** (escolha em **Versão**). Ela soma dano pelo grau e fere maldição. Grau acima de 1 do seu fica bloqueado. Arma comum não fere maldição.',
+      'Depois de ter o item, as **Melhorias** dele aparecem pra comprar (mais dano, mais acerto).',
+      'A Bolsa conta o **espaço** de cada item: a bagagem é 3 + Físico (mochila soma). Arma pesada com Físico menor que 5 tira 3 do acerto e 2 da Velocidade.',
+      '**Criar item** põe um item feito por você na Bolsa, marcado pro mestre ver. Quem tem a especialização **Forjador de Armas** amaldiçoa arma lá (Jujutsu DT 15), e o **Fabricador de Talismãs** faz talismã vazio.'
     ]]
   ];
 
@@ -131,6 +140,13 @@
       'Crie contatos (Diretor, Número desconhecido, Mãe) e fale como eles.',
       'No controle da linha: **cortar a linha de todo mundo**, cortar só um jogador, **interferência** de 0 a 3 e deixar ou não mandar áudio.',
       '**Grampo**: você lê as conversas dos jogadores entre eles.'
+    ]],
+    ['店', 'Loja e dinheiro', [
+      'Em **Mesa**, o cartão **Loja** abre e fecha a loja. Aberta, quem joga compra na hora; fechada, só olha.',
+      'Na aba **Mestre** da Loja: o dinheiro de cada jogador (dar e tirar), **Pagar o salário do mês** (o valor de cada grau dá pra mudar; Grau 3 começa em 17.000¥) e quais graus de arma amaldiçoada a loja vende.',
+      '**Catálogo**: as armas do livro já vêm com preço. Toque numa pra mudar preço, estoque (vazio é sem limite), dano e melhorias, ou desligar **À venda**. **+ Item novo** cria arma ou item seu (começa fora da loja). **Dar de graça** põe direto na Bolsa de alguém.',
+      'Você compra mesmo com a loja fechada e pra qualquer ficha, NPC também. O estoque baixa sozinho quando alguém compra, com a sua Mesa aberta.',
+      'Arma marcada como amaldiçoada ou semi-amaldiçoada na Bolsa (campo **Amaldiçoada**) já soma o dano do grau no ataque.'
     ]],
     ['解', 'Regras da mesa', [
       'Toque em qualquer **?** e em **Completar** pra escrever a regra do jeito da mesa. O texto aparece pra todos no lugar do resumo.',

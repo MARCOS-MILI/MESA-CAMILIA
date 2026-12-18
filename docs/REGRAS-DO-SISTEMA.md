@@ -89,6 +89,12 @@ Novos (14/12/2026):
 - C15. A ordem da iniciativa não muda sozinha quando a Velocidade muda no meio do combate.
 - C16. O limite de metros vale pro jogador; o mestre pode passar (só aparece o aviso).
 
+Loja (18/12/2026):
+
+- C17. Tabela de preços e salários (itens 49 e 50): inventada pelo Claude, o mestre ajusta.
+- C18. Arma pesada como -3 no acerto (item 43) e manejar arma acima do grau como -2 por grau além da folga (item 45).
+- C19. A loja vende arma amaldiçoada até 1 grau acima de quem compra.
+
 ## Suposições da reconstrução (09/12/2026)
 
 O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.js` em diante foram reescritos a partir deste resumo. Onde o resumo não fecha a conta, a ficha assume o seguinte (tudo num lugar só em `js/dados.js`, fácil de trocar):
@@ -132,3 +138,16 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 39. Condição de dano por turno rola a partir da rodada seguinte ao golpe, no começo da vez de quem está com ela. Se a técnica tem dano por turno próprio e põe essa condição, vale o dado da técnica.
 40. Pré-Morte, Desmaiado e Inconsciente travam tudo (não anda, não age, não reage).
 41. Golpe de Arte Marcial (Técnica de Combate, livro p. 106): no combate vira ataque como o soco. Acerta com Físico contra a DT, não gasta PEA, corpo a corpo, ação completa. Dano: o dado escrito no golpe (vazio, o soco). 20 natural dobra, como no golpe. O efeito lido do texto ("deixa o alvo Derrubado", "Sangrando"...) dura 1 turno; "múltiplos alvos" pega todos em volta. As melhorias (+1 PM cada) só entram na conta de PM: o que cada uma faz precisa estar escrito em "Como funciona".
+
+## Loja e itens (18/12/2026)
+
+42. Bagagem = 3 + Físico, mais a maior mochila que a pessoa carrega (a mochila da loja dá +4). Cada item ocupa o `espaco` dele vezes a quantidade. Passar do limite só avisa.
+43. Arma pesada com Físico menor que 5: o livro diz DT +3 e Velocidade -2. O site põe -3 no teste de acerto de quem usa (mesmo efeito que subir a DT em 3). A Velocidade -2 fica por conta da mesa.
+44. Arma amaldiçoada é uma versão de qualquer arma: soma o dado do grau no dano (Grau 4 1d2, Grau 3 1d4, Semi-Grau 2 1d6, Grau 2 1d8, Semi-Grau 1 1d10, Grau 1 2d8). Semi-amaldiçoada não soma dado. Arma de grau especial é habilidade, não sai na loja.
+45. Manejar arma amaldiçoada: até 1 grau acima do seu não muda nada (a folga do livro). Cada grau a mais tira 2 do acerto. Restrição Amaldiçoada maneja qualquer uma. A loja só vende até 1 grau acima de quem compra; o mestre pode dar qualquer uma.
+46. Dano de arma troca o do punho; arma branca soma o Físico (marcado no item, "Arma branca"). Arma de fogo, arco e besta não somam. Arma do livro com "x2" no dano (katana) virou o dado em dobro (2d4x2 = 4d4).
+47. Forjador de Armas: a básica amaldiçoa uma arma que a pessoa tem até 2 graus abaixo do dela (teste de Jujutsu DT 15); a avançada, até o grau dela (DT 14) e mais 1 dado de dano. Golpe desarmado ou com arma não amaldiçoada, com a especialização, tem -2 no acerto. "2 graus abaixo" segue a lista de graus de arma (Grau 4, Grau 3, Semi-Grau 2, Grau 2...).
+48. Fabricador de Talismãs: o botão gasta 1d12 PEA (1d10 na avançada) e põe um talismã vazio na Bolsa.
+49. Preços inventados pelo Claude, a partir do salário de 17.000¥ por mês no Grau 3 (pedido do Marcos). Faca 1.500¥, espada longa 9.000¥, pistola 35.000¥. A versão amaldiçoada soma: Semi 8.000¥, Grau 4 20.000¥, Grau 3 45.000¥, Semi-Grau 2 90.000¥, Grau 2 180.000¥, Semi-Grau 1 350.000¥, Grau 1 700.000¥. Salário por grau: 12.000¥ (Grau 4) até 120.000¥ (especial). O mestre muda tudo na aba Mestre da loja.
+50. Melhorias que vêm prontas nas armas (o mestre troca): arma branca ganha "Lâmina afiada" (+2 no dano, 40% do preço) e "Empunhadura sob medida" (+1 no acerto, 50%); arma de fogo ganha mira (+1 no acerto) e reforço (+2 no dano).
+51. Semi-amaldiçoada sozinha (arma comum que fica com a pessoa muito tempo, ou que recebe energia): o Marcos pediu pra deixar pra depois. Por enquanto o mestre ou o jogador marca "Semi" no item, à mão.
