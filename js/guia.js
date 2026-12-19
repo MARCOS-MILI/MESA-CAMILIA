@@ -111,7 +111,7 @@
     ['師', 'Quem é mestre', [
       'É mestre quem tem o e-mail do Google na lista das **regras do Firebase** (no console), ou quem outro mestre escolheu aqui no site.',
       'Pra tornar mestre alguém que entra com usuário e senha: a pessoa entra no site uma vez, e você vai em **Mesa**, cartão **Quem é mestre**, **Tornar mestre**. O site dela recarrega sozinho.',
-      'Se aparecer o cartão **Regras do Firebase** na Mesa, o console ainda está com as regras velhas: toque em **Copiar regras** e cole em console.firebase.google.com, **Firestore Database**, **Regras**, **Publicar**. Sem isso o dano não entra sozinho nos outros aparelhos.',
+      'Se aparecer o cartão **Regras do Firebase** na Mesa, o console ainda está com as regras velhas: toque em **Copiar regras** e cole em console.firebase.google.com, **Firestore Database**, **Regras**, **Publicar**. O site funciona assim mesmo, mas as rolagens chegam mais devagar nos outros.',
       'O mestre ganha a aba **Mesa** e vê todas as fichas. O resto é jogador e vê só a própria ficha.'
     ]],
     ['帳', 'Antes da sessão', [

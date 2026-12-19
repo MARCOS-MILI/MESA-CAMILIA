@@ -113,19 +113,27 @@ function falso(R) {
   const temDel = (o) => o && typeof o === 'object' && Object.keys(o).some((k) => o[k] === DEL || temDel(o[k]));
   let seq = 0;
 
+  /* como o Firestore de verdade: dado com undefined (ou caminho pai e filho na mesma escrita) é recusado na hora, sem promessa */
+  const invalido = (v) => v === undefined || typeof v === 'function' || (!!v && typeof v === 'object' && v !== DEL && Object.keys(v).some((k) => invalido(v[k])));
+  const checar = (obj, upd) => {
+    if (invalido(obj)) throw erro('invalid-argument');
+    if (upd) { const ks = Object.keys(obj); if (ks.some((a) => ks.some((b) => b.indexOf(a + '.') === 0))) throw erro('invalid-argument'); }
+  };
   function docSnap(p, d) { return { id: p.split('/').pop(), exists: d !== undefined, data: () => clone(d), ref: docRef(p) }; }
   function docRef(p) {
     return {
       id: p.split('/').pop(), path: p,
       async get() { const d = ler()[p]; if (!podeLer(p, d) && !(d === undefined && podeLer(p, {}))) throw erro('permission-denied'); return docSnap(p, d); },
-      async set(data, opt) {
+      set(data, opt) { checar(data); return this.set0(data, opt); },
+      async set0(data, opt) {
         const db = ler(), antes = db[p];
         let depois = opt && opt.merge && antes ? clone(antes) : {};
         if (opt && opt.merge) fundir(depois, data); else { if (temDel(data)) throw erro('invalid-argument'); depois = clone(data); }
         if (!podeEscrever(p, antes, depois)) throw erro('permission-denied');
         db[p] = depois; gravar(db);
       },
-      async update(obj) {
+      update(obj) { checar(obj, true); return this.update0(obj); },
+      async update0(obj) {
         const db = ler(), antes = db[p];
         if (antes === undefined) throw erro('not-found');
         const depois = clone(antes);
@@ -158,8 +166,16 @@ function falso(R) {
       orderBy: (f, dir) => consulta(col, filtros, [f, dir || 'asc'], lim),
       limit: (n) => consulta(col, filtros, ordem, n),
       async get() { if (!podeConsultar(col, filtros)) throw erro('permission-denied'); return rodar().snap; },
-      onSnapshot(next, err) {
+      onSnapshot(next0, err) {
         if (!podeConsultar(col, filtros)) { setTimeout(() => err && err(erro('permission-denied')), 5); return () => { }; }
+        /* docChanges, como o Firestore: o app só troca os documentos que mudaram */
+        let prev = null;
+        const next = (snap) => {
+          const atual = {}, ch = [];
+          snap.docs.forEach((d) => { atual[d.id] = JSON.stringify(d.data()); if (!prev || !(d.id in prev)) ch.push({ type: 'added', doc: d }); else if (prev[d.id] !== atual[d.id]) ch.push({ type: 'modified', doc: d }); });
+          if (prev) Object.keys(prev).forEach((id) => { if (!(id in atual)) ch.push({ type: 'removed', doc: { id, data: () => undefined } }); });
+          prev = atual; snap.docChanges = () => ch; next0(snap);
+        };
         const s = { next, sig: null, ler: rodar };
         subs.push(s); setTimeout(() => { const v = rodar(); s.sig = sinal(v.sig); next(v.snap); }, 5);
         return () => { const i = subs.indexOf(s); if (i >= 0) subs.splice(i, 1); };
@@ -172,7 +188,7 @@ function falso(R) {
     doc: (p) => docRef(p),
     collection: (c) => Object.assign(consulta(c, [], null, 0), {
       doc: (id) => docRef(c + '/' + (id || ('auto' + Date.now().toString(36) + (seq++)))),
-      async add(data) { const r = docRef(c + '/auto' + Date.now().toString(36) + (seq++)); await r.set(data); return r; }
+      add(data) { checar(data); const r = docRef(c + '/auto' + Date.now().toString(36) + (seq++)); return r.set(data).then(() => r); }
     }),
     batch() {
       const ops = [];
@@ -708,15 +724,39 @@ function falso(R) {
   await m.goto(srv.url + '#/mesa'); await m.waitForSelector('.mesa');
   await m.evaluate(() => { const id = Object.keys(APP.estado.fichas)[0]; APP.rolarTeste(id, 'Teste velho', 2, 0, { acao: 'teste', quieto: true }); });
   ok(await esperar(m, () => !!document.querySelector('.regras-c [data-a="regras-copiar"]:not([disabled])')), 'regras antigas no console: a Mesa mostra o cartão Regras do Firebase');
-  ok(await esperar(m, () => /regras antigas/.test((document.querySelector('#toast') || document.body).textContent)), 'avisa uma vez que as regras estão antigas');
   base = await db(m);
   ok(Object.keys(base).some((x) => x.startsWith('rolagens/') && base[x].titulo === 'Teste velho' && !('acao' in base[x])), 'com as regras antigas a rolagem ainda vai pra mesa (só os campos básicos)');
+  ok(await m.evaluate(() => { const r = APP.estado.rolagens.find((x) => x.titulo === 'Teste velho'); return !!r && r.acao === 'teste' && !/\u2063|\{/.test(r.texto); }), 'o que não cabe nas regras antigas vai escondido no texto e volta ao ler (sem aparecer)');
+  // regras antigas: a jogadora soca o NPC e o PV dele cai e fica (antes a rolagem ia sem o dano e nada entrava)
+  await j.evaluate(() => localStorage.setItem('falso:velhas', '1'));
+  await m.evaluate((id) => { APP.mexer(id, { 'd.dano.pv': 0 }); APP.enviar(id); }, idNpc);
+  await j.goto(srv.url + '#/f/' + idAna + '/combate'); await j.waitForSelector('.nav'); await j.waitForTimeout(600);
+  const pvV0 = await m.evaluate((id) => APP.c(id).atual.pv, idNpc);
+  await j.evaluate((a) => { window.__r = Math.random; Math.random = () => 0.99; APP.atacar(a.ana, a.npc, { tipo: 'golpe', qual: 'punho' }); Math.random = window.__r; }, { ana: idAna, npc: idNpc });
+  base = await db(j);
+  const rVelho = Object.values(base).filter((r) => r && r.alvoId === undefined && /\u2063/.test(r.texto || '') && /"acao":"ataque"/.test(r.texto)).pop();
+  ok(!!rVelho && Object.keys(rVelho).every((x) => ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'].includes(x)) && rVelho.texto.length <= 300, 'regras antigas: o ataque da jogadora grava só os campos básicos, com o golpe no texto');
+  const danoV = rVelho ? JSON.parse(rVelho.texto.split('\u2063')[1]).dano : 0;
+  ok(danoV > 0 && await esperar(m, (a) => APP.c(a.id).atual.pv === a.pv, { id: idNpc, pv: pvV0 - danoV }), 'regras antigas: o aparelho do mestre tira o PV do NPC (' + danoV + ')');
+  await m.waitForTimeout(1500);
+  ok(await m.evaluate((a) => APP.c(a.id).atual.pv === a.pv, { id: idNpc, pv: pvV0 - danoV }) && (await db(m))['fichas/' + idNpc].d.dano.pv === danoV, 'e o PV não volta sozinho (fica gravado)');
+  if (await m.$('.palco-c [data-a="nao-reagir"]')) { await m.click('.palco-c [data-a="nao-reagir"]'); await quadro(m); }
+  if (await m.$('.palco-c')) { await m.click('.palco-c'); await m.waitForSelector('.palco-c', { state: 'detached' }).catch(() => { }); }
+  // regras antigas e Vampirismo: a jogadora perde PV presa pelo NPC, o aparelho do mestre cura o NPC
+  await m.evaluate((a) => { APP.mexer(a.npc, { 'd.dano.pv': 6 }); APP.mexer(a.ana, { 'd.dano.pv': 0, 'd.cond.imobilizado': true, 'd.condT.imobilizado': { t: 3, de: 'Bruto', por: 'Laço', dt: 12, fid: a.npc, vamp: 50 } }); APP.enviarTudo(); }, { npc: idNpc, ana: idAna });
+  await esperar(j, (id) => !!(APP.ficha(id).d.condT || {}).imobilizado, idAna);
+  await j.evaluate((id) => APP.status(id, 'pv', -4), idAna);
+  ok(await esperar(m, (id) => APP.ficha(id).d.dano.pv === 4, idNpc) && await esperar(j, (id) => APP.c(id).atual.pv === APP.c(id).pv - 4, idAna), 'regras antigas: Vampirismo cura quem prendeu e o preso continua com o dano');
+  await m.evaluate((a) => { APP.mexer(a.npc, { 'd.dano.pv': 0 }); APP.mexer(a.ana, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.dano.pv': 0 }); APP.enviarTudo(); }, { npc: idNpc, ana: idAna });
+  await j.evaluate(() => { localStorage.removeItem('falso:velhas'); APP.estado.folha = null; APP.estado.palco = null; APP.render(); });
   await m.fill('#rg-emails', MESTRE + ', outro@teste.com');
   await m.click('[data-a="regras-copiar"]');
   const copiado = await m.evaluate(() => navigator.clipboard.readText().catch(() => ''));
   ok(copiado.includes("['" + MESTRE + "', 'outro@teste.com']") && !copiado.includes('email.do.mestre') && /rules_version/.test(copiado), 'Copiar regras põe os e-mails de mestre só no texto copiado');
   ok(!JSON.stringify(await db(m)).includes('outro@teste.com'), 'e-mail de mestre não vai pro banco');
-  await m.evaluate(() => { localStorage.removeItem('falso:velhas'); const id = Object.keys(APP.estado.fichas)[0]; APP.rolarTeste(id, 'Teste novo', 2, 0, { acao: 'teste', quieto: true }); });
+  await m.evaluate(() => localStorage.removeItem('falso:velhas'));
+  await m.reload(); await m.waitForSelector('.mesa');
+  await m.evaluate(() => { const id = Object.keys(APP.estado.fichas)[0]; APP.rolarTeste(id, 'Teste novo', 2, 0, { acao: 'teste', quieto: true }); });
   ok(await esperar(m, () => !document.querySelector('.regras-c')), 'regras novas coladas: o cartão some sozinho');
 
   // sair

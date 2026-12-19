@@ -437,6 +437,8 @@ form.linha { margin: 0; }
   transition: transform .15s;
 }
 .flutua:active { transform: scale(.92); }
+.flutua.secreta { box-shadow: 0 0 0 3px #e0414a, 0 6px 18px rgba(0, 0, 0, .5); }
+.flutua.secreta::after { content: 'secreta'; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: #e0414a; color: #fff; font: 600 10px/1 Oswald, sans-serif; letter-spacing: .04em; text-transform: uppercase; padding: 3px 6px; border-radius: 6px; pointer-events: none; }
 .flutua svg { width: 30px; height: 30px; }
 .toast {
   position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 60; max-width: calc(100% - 32px);

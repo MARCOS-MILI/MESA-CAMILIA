@@ -96,7 +96,7 @@
     var E = APP.estado; if (!E.regrasVelhas || !APP.banco || APP.banco.tipo === 'local') return '';
     buscarRegras();
     var u = APP.banco.auth && APP.banco.auth.currentUser, em = u && u.email && u.emailVerified && !/@marcos-mili\.github\.io$/.test(u.email) ? u.email : '';
-    return U.cartao('注', 'Regras do Firebase', '<p>O Firebase recusou uma rolagem com alvo e dano: as regras coladas no console são de antes. Até trocar, a rolagem vai sem alvo e o dano não entra sozinho no celular dos outros.</p>' +
+    return U.cartao('注', 'Regras do Firebase', '<p>As regras coladas no console do Firebase são de antes. O site dá um jeito e o dano entra assim mesmo, mas cada rolagem fica mais lenta pra chegar nos outros. Cole as novas quando puder.</p>' +
       '<label class="campo"><span>E-mails de mestre (conta Google), separados por vírgula</span><input class="in" id="rg-emails" value="' + h(em) + '" autocomplete="off" inputmode="email"></label>' +
       '<p class="nota mini">Ponha o seu e o de quem mais for mestre pelo Google. Os e-mails vão só pro que você copiar: o site não guarda.</p>' +
       '<button class="bt pri" data-a="regras-copiar"' + (regrasTxt ? '' : ' disabled') + '>' + (regrasTxt ? 'Copiar regras' : 'Carregando as regras...') + '</button>' +

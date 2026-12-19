@@ -70,7 +70,8 @@
   APP.enviar = function (id) {
     var c = fila[id]; delete fila[id]; clearTimeout(tempo[id]);
     if (!c || !APP.banco) return;
-    APP.banco.gravar(id, c).catch(function (e) { APP.toast('Não salvou: ' + (e && (e.code || e.message) || 'erro')); });
+    /* o Firestore recusa na hora (sem promessa) dado inválido: vira o mesmo aviso, sem parar quem chamou */
+    Promise.resolve().then(function () { return APP.banco.gravar(id, c); }).catch(function (e) { APP.toast('Não salvou: ' + (e && (e.code || e.message) || 'erro')); });
   };
   APP.enviarTudo = function () { Object.keys(fila).forEach(APP.enviar); };
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') APP.enviarTudo(); });
@@ -176,6 +177,8 @@
     APP.remendar($('#folha'), APP.folha());
     $('#folha').classList.toggle('aberta', !!E.folha);
     $('#flutua').hidden = E.modo !== 'ok' || r.tela === 'cel';
+    /* rolagem secreta ligada: nada do mestre vai pros jogadores, então o botão de dado avisa */
+    $('#flutua').classList.toggle('secreta', !!(APP.gm && E.secreta));
     APP.aposDesenhar.forEach(function (f) { f(r); });
   };
 
@@ -371,37 +374,57 @@
     APP.render();
     return r;
   };
-  /* manda a rolagem. Se as regras do console ainda forem as velhas (sem alvo, DT e efeito), manda sem esses campos */
-  var BASE = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'], avisouRegras = false;
-  /* regras do console velhas: a Mesa mostra o cartão pra copiar as novas; o aviso solto aparece no máximo uma vez por dia */
+  /* manda a rolagem. Se as regras do console ainda forem as velhas (só os campos básicos), o resto do golpe vai escondido no fim do texto */
+  var BASE = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'];
+  var EXTRA = ['acao', 'alvo', 'alvoId', 'dt', 'ok', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap', 'vamp'], SEP = '\u2063';
+  /* regras do console velhas: a Mesa mostra o cartão pra copiar as novas (sem aviso solto: o site funciona assim mesmo) */
   function regrasVelhas(sim) {
     try { if (sim) localStorage.setItem('cam:regras', '1'); else localStorage.removeItem('cam:regras'); } catch (e) { }
     if (!!APP.estado.regrasVelhas !== !!sim) { APP.estado.regrasVelhas = !!sim; APP.render(); }
   }
   try { APP.estado.regrasVelhas = localStorage.getItem('cam:regras') === '1'; } catch (e) { }
-  function avisarRegras() {
-    var hoje = new Date().toDateString(), ja = '';
-    try { ja = localStorage.getItem('cam:regrasAviso') || ''; localStorage.setItem('cam:regrasAviso', hoje); } catch (e) { }
-    if (ja !== hoje) APP.toast('O Firebase está com as regras antigas: essa rolagem foi sem alvo e sem dano. Na Mesa tem o cartão Regras do Firebase pra copiar as novas.');
+  /* o console velho só aceita os campos básicos e o texto até 300: o golpe (alvo, dano, condição...) vai em JSON depois de um separador invisível.
+     Quem lê tira de volta (APP.desempacotar), então o dano entra sozinho igual com as regras novas */
+  function empacotar(r) {
+    var v = {}, x = {};
+    BASE.forEach(function (k) { if (r[k] !== undefined) v[k] = r[k]; });
+    EXTRA.forEach(function (k) { if (r[k] !== undefined && r[k] !== '') x[k] = r[k]; });
+    var pac = function () { return SEP + JSON.stringify(x); };
+    /* cabe em 300 com folga pro texto: encurta o que é só pra ler */
+    if (pac().length > 240 && x.danoTxt) x.danoTxt = String(x.dano || 1);
+    ['fx', 'alvo'].forEach(function (k) { if (pac().length > 240) delete x[k]; });
+    var p = pac();
+    v.texto = String(r.texto || '').slice(0, Math.max(0, 300 - p.length)) + p;
+    return v;
   }
+  APP.desempacotar = function (r) {
+    var i = r && typeof r.texto === 'string' ? r.texto.indexOf(SEP) : -1; if (i < 0) return r;
+    var x = null; try { x = JSON.parse(r.texto.slice(i + 1)); } catch (e) { }
+    r.texto = r.texto.slice(0, i);
+    if (x && typeof x === 'object') EXTRA.forEach(function (k) {
+      var t = typeof x[k]; if (r[k] === undefined && (t === 'string' || t === 'number' || t === 'boolean')) r[k] = t === 'string' ? x[k].slice(0, k === 'danoTxt' ? 120 : 40) : x[k];
+    });
+    return r;
+  };
+  /* recusou nesta sessão: as próximas já vão do jeito velho (sem esperar duas recusas), e a cada 2 minutos tenta de novo o jeito novo */
+  var velhasEm = 0;
   function mandar(r) {
-    var negou = function (e) { return e && e.code === 'permission-denied'; };
-    APP.banco.rolar(r).then(function () { if (Object.keys(r).length > BASE.length && APP.estado.regrasVelhas) regrasVelhas(false); }, function (e) { throw e; }).catch(function (e) {
+    var negou = function (e) { return e && e.code === 'permission-denied'; }, extra = Object.keys(r).length > BASE.length;
+    var rolar = function (x) { return Promise.resolve().then(function () { return APP.banco.rolar(x); }); };
+    if (extra && velhasEm && Date.now() - velhasEm < 120000) { rolar(empacotar(r)).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); }); return; }
+    rolar(r).then(function () { if (extra) { velhasEm = 0; if (APP.estado.regrasVelhas) regrasVelhas(false); } }, function (e) { throw e; }).catch(function (e) {
       /* regras sem os campos mais novos. Se quem atacou já aplicou (ap), vai sem nenhum campo do golpe,
          pra ninguém aplicar de novo; senão, só sem tec e ap */
       if (!negou(e) || !(r.tec || r.ap || r.vamp)) throw e;
       var s = Object.assign({}, r), tira = r.ap ? ['tec', 'ap', 'vamp', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'] : ['tec', 'vamp'];
       tira.forEach(function (k) { delete s[k]; });
       if (r.ap && APP.golpeResumo && APP.golpeResumo(r)) s.texto = (s.texto + ' · ' + APP.golpeResumo(r)).slice(0, 300);
-      return APP.banco.rolar(s);
+      return rolar(s);
     }).catch(function (e) {
-      if (!(negou(e) && Object.keys(r).length > BASE.length)) throw e;
-      var v = {}; BASE.forEach(function (k) { v[k] = r[k]; });
-      var a = r.alvo ? (r.acao === 'ataque' || r.acao === 'reacao' ? ' · contra ' + r.alvo : ' · em ' + r.alvo) + (r.dt !== undefined ? ', DT ' + r.dt + ': ' + (r.ok ? 'deu' : 'não deu') : '') : '';
-      var gl = APP.golpeResumo ? APP.golpeResumo(r) : '';
-      v.texto = (v.texto + a + (gl ? ' · ' + gl : '')).slice(0, 300);
-      if (APP.gm) { regrasVelhas(true); if (!avisouRegras) { avisouRegras = true; avisarRegras(); } }
-      return APP.banco.rolar(v);
+      if (!(negou(e) && extra)) throw e;
+      velhasEm = Date.now();
+      if (APP.gm) regrasVelhas(true);
+      return rolar(empacotar(r));
     }).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); });
   }
   APP.rolarExpr = function (id, titulo, expr, opt) {
@@ -636,7 +659,7 @@
           APP.estado.fichas = m; APP.estado.carregou = true; APP.aoFichas && APP.aoFichas(); APP.render();
           setTimeout(encolherFotos, 1500);
         },
-        rolagens: function (l) { var antes = APP.estado.rolagens; APP.estado.rolagens = l; APP.aoRolagens && APP.aoRolagens(l, antes); APP.aoCompras && APP.aoCompras(l); APP.render(); },
+        rolagens: function (l) { l.forEach(APP.desempacotar); var antes = APP.estado.rolagens; APP.estado.rolagens = l; APP.aoRolagens && APP.aoRolagens(l, antes); APP.aoCompras && APP.aoCompras(l); APP.render(); },
         combate: function (c) { var antes = APP.estado.combate; APP.estado.combate = c; APP.aoCombate && APP.aoCombate(c, antes); APP.render(); },
         mestre: function (n) { APP.mestre = { texto: n.texto || '', nomes: n.nomes || {} }; APP.render(); },
         mapa: function (m) { APP.estado.mapa = m; APP.render(); },

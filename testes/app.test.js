@@ -61,7 +61,7 @@ async function rodar(largura) {
 
   // como usar
   await clicar(p, '.inicio .guia-l'); await p.waitForSelector('.guia');
-  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 9, 'como usar abre na parte do jogador');
+  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 10, 'como usar abre na parte do jogador');
   ok(/Fazer a ficha do zero/.test(await txt('.guia')) && /Já tenho ficha/.test(await txt('.guia')) && /Atualizar ficha/.test(await txt('.guia')), 'guia explica fazer a ficha e atualizar a antiga');
   await larguraOk('como usar (jogador)');
   await clicar(p, '.guia-seg a[href$="/mestre"]');
