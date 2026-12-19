@@ -511,5 +511,15 @@ t('Crítico a partir de 18 e Flash Negro na técnica (combinado com o mestre)', 
   assert.strictEqual(R.tecAlvo({ dado: '2d6' }, d).critMin, 20);
 });
 
+t('Propriedade de Aura: Liberação 3, 1 PM, texto e efeito do golpe', function () {
+  var d = R.nova(); d.aura = { tipo: 'explosiva', efeito: 'estoura' };
+  var c = R.calc(d);
+  assert.ok(c.pm.itens.some(function (i) { return i.nome === 'Propriedade de Aura' && i.v === 1; }));
+  assert.ok(c.avisos.some(function (a) { return /Liberação 3/.test(a); }) && R.aura(d, c) === null);
+  d.maestria.liberacao = 3; c = R.calc(d);
+  var a = R.aura(d, c);
+  assert.ok(a && a.fx === 'fogo' && /Aura explosiva: estoura/.test(a.txt) && !c.avisos.some(function (x) { return /Liberação 3/.test(x); }));
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

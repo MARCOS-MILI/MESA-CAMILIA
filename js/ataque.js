@@ -273,7 +273,7 @@
     if (s.tipo === 'golpe') {
       var gp = APP.golpePrep(ator, s.qual, false); if (!gp) return null;
       if (!APP.pagarFort(ator, c)) return null;
-      G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.atk = n(gp.atk);
+      G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.atk = n(gp.atk); G.fx = gp.fx || '';
       G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
@@ -307,6 +307,7 @@
       G.cond = mi0.cond; G.condT = mi0.condT; G.emp = mi0.empurra; G.fx = 'impacto'; G.atk = n(mi0.atkMod); G.golpes = mi0.golpes; G.sr = mi0.sr;
       if (mi0.cont) G.cont = contTxt(mi0.cont);
       G.extra = ('Arte Marcial (ação completa).' + (preso && mi0.dado ? ' +1 dado: alvo ' + preso + '.' : '') + (mi0.golpes > 1 ? ' ' + mi0.golpes + ' golpes, cada um -4 no acerto.' : '') + (mi0.sr ? ' Quebra de Guarda: -2 no acerto, sem reação.' : '')).trim();
+      var auM = R.aura(f.d, c); if (auM) { G.fx = auM.fx; G.extra += ' ' + auM.txt; }
       var oM = {};
       if (prepSai) { oM['d.carga.m' + s.id] = null; G.extra += ' Preparado na vez anterior (já pago).'; }
       else if (mi0.pe) {

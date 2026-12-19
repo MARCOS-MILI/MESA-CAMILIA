@@ -214,10 +214,19 @@
     ]
   };
 
+  /* Propriedade de Aura (Liberação 3, 1 PM): característica da energia que vale nos golpes. fx = efeito no mapa */
+  var AURAS = [
+    { id: 'eletrica', nome: 'Elétrica', fx: 'raio' },
+    { id: 'aspera', nome: 'Áspera', fx: 'corte' },
+    { id: 'densa', nome: 'Densa', fx: 'impacto' },
+    { id: 'explosiva', nome: 'Explosiva', fx: 'fogo' },
+    { id: 'outra', nome: 'Outra', fx: 'energia' }
+  ];
+
   g.DADOS = {
     ATRIBUTOS: ATRIBUTOS, ESPECIES: ESPECIES, GRAUS: GRAUS, GRAUS_MALDICAO: GRAUS_MALDICAO,
     PECULIARIDADES: PECULIARIDADES, MAESTRIAS: MAESTRIAS, CONDICOES: CONDICOES, FISICAS: FISICAS, LIMITACOES: LIMITACOES, MARCIAL_EF: MARCIAL_EF, MARCIAL_LIM: MARCIAL_LIM,
-    SHIKIGAMI: SHIKIGAMI, MECHA: MECHA, AMALD: AMALD,
+    SHIKIGAMI: SHIKIGAMI, MECHA: MECHA, AMALD: AMALD, AURAS: AURAS,
     LIMITE_NATURAL: 4, TROCA: { pv: 10, pea: 10, pe: 2 }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

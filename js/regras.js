@@ -264,6 +264,9 @@
     pmGasto += pm('Especialização avançada', d.especAv ? 2 : 0);
     lista(d.mechas).forEach(function (me) { pmGasto += pm('Mecha ' + (me.nome || ''), 3 + clamp(Math.round(n(me.nivel, 1)), 1, 3) - 1); });
     lista(d.marcial).forEach(function (gm) { pmGasto += pm('Golpe ' + (gm.nome || ''), 2 + n(gm.melhorias)); });
+    /* Propriedade de Aura: abre na Liberação 3 e custa 1 PM */
+    pmGasto += pm('Propriedade de Aura', d.aura && d.aura.tipo ? 1 : 0);
+    if (d.aura && d.aura.tipo && lib < 3) avisos.push('Propriedade de Aura pede Liberação 3.');
     pmGasto += pm('Trocas', n(tr.pv) + n(tr.pea) + n(tr.pe));
     var pmTotal = G.pm + (d.pec === 'seminata' ? semis : 0) + n(aj.pm);
     if (pmGasto > pmTotal) avisos.push('Gastou ' + pmGasto + ' PM de ' + pmTotal + '.');
@@ -422,6 +425,14 @@
     rodada = n(rodada);
     if (!rc || !n(rc.ate) || !rodada || rodada < n(rc.r) || rodada >= n(rc.ate)) return 0;
     return Math.max(1, n(rc.ate) - rodada - (rodada === n(rc.r) ? 1 : 0));
+  }
+
+  /* Propriedade de Aura de quem tem Liberação 3: texto e efeito no mapa pro golpe (soco, arma, golpe marcial) */
+  function aura(d, c) {
+    var a = d && d.aura, t = a && D.AURAS.filter(function (x) { return x.id === a.tipo; })[0];
+    if (!t || !c || c.lib < 3) return null;
+    var nome = String(a.nome || 'Aura ' + t.nome.toLowerCase()).slice(0, 40);
+    return { nome: nome, fx: t.fx, txt: nome + (a.efeito ? ': ' + String(a.efeito).slice(0, 120) : '') + ' (reforço simples não segura).' };
   }
 
   /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural e, regra da mesa (19/12/2026), também com 8+8 e 9+9
@@ -792,7 +803,7 @@
 
   g.REGRAS = {
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
-    mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
+    mudar: mudar, rolar: rolar, teste: teste, aura: aura, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp, subirDano: subirDano,
     acUsado: acUsado, acCabe: acCabe, acFalta: acFalta, recargaFalta: recargaFalta,
     detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,

@@ -292,9 +292,10 @@
     var mn = R.manuseio(it, c, f.d), gr = R.armaGrau(it);
     var extra = (c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '. ' : '') +
       (gr ? (gr.dado ? 'Amaldiçoada ' + gr.nome + ': +' + gr.dado + '. ' : gr.nome + ' (fere maldição). ') : '') + (mn.txt ? 'Acerto: ' + mn.txt + '. ' : '');
+    var au = R.aura(f.d, c); if (au) extra += au.txt + ' ';
     /* Flash Negro: o dano é (3 × Liberação + PEA do fortificar) × 2, no lugar do dano do golpe */
     if (flash) { extra = 'Flash Negro (crítico fortificado): (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
-    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk };
+    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk, fx: au ? au.fx : '' };
   }
   APP.golpePrep = golpePrep;
   APP.pagarFort = pagarFort;
@@ -316,7 +317,7 @@
     if (lm && !flash) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
     else if (res.critico && !flash) { rd.total *= 2; txt += ' × 2 (crítico) = ' + rd.total; }
     res.texto = 'Acerto (' + nomeAt + '): ' + res.texto;
-    APP.rolagem(id, gp.nome, res, { acao: 'teste', dano: Math.max(0, rd.total), danoTxt: txt, flash: flash, extra: gp.extra, de: null, fx: flash ? '' : 'impacto' });
+    APP.rolagem(id, gp.nome, res, { acao: 'teste', dano: Math.max(0, rd.total), danoTxt: txt, flash: flash, extra: gp.extra, de: null, fx: flash ? '' : gp.fx || 'impacto' });
     if (flash) APP.flashFeito(id);
   }
   A.golpe = function (qual, x, el) { golpe(APP.fichaDe(el), qual); };
@@ -772,6 +773,13 @@
       }).join('') + '</ol>';
       html += U.cartao(tr.kanji, tr.nome, nivs, 'arvore', U.passo('maestria.' + tr.id, nv, min, tr.niveis.length, tr.nome));
     });
+    /* Propriedade de Aura (Liberação 3, 1 PM): característica da energia que vale nos golpes */
+    var au = d.aura || {};
+    html += U.cartao('気', 'Propriedade de Aura', c.lib < 3 ? '<p class="nota">Abre com Liberação 3 (custa 1 PM): a energia ganha uma característica própria, como elétrica ou explosiva, que vale nos golpes.</p>' :
+      '<p class="nota mini">Custa 1 PM. Vale no soco, na arma e no golpe marcial (aparece na rolagem e no mapa), e reforço simples não segura. O que ela faz, você combina com o mestre. O livro ainda deixa gastar +1 PT numa técnica simples ligada a ela (crie na aba Técnicas).</p>' +
+      '<div class="grade2">' + U.sel('Característica', 'aura.tipo', au.tipo || '', [['', 'Nenhuma']].concat(D.AURAS.map(function (x) { return [x.id, x.nome]; }))) +
+      U.campo('Nome', 'aura.nome', au.nome || '', { ph: 'ex.: Aura elétrica' }) + '</div>' +
+      U.campo('O que faz (combinado com o mestre)', 'aura.efeito', au.efeito || '', { ph: 'ex.: o golpe dá um choque leve' }), 'aura');
     html += U.cartao('専', 'Especialização', U.campo('Especialização técnica', 'espec', d.espec) + U.chk('Especialização avançada (2 PM, a partir do Semi-Grau 1)', 'especAv', d.especAv));
     var gm = R.lista(d.marcial).map(function (gl) {
       var p = 'marcial.' + gl.id + '.', mi = R.marcial(gl, d, c.desarmado), ef = gl.ef || {}, lm = gl.lim || {};

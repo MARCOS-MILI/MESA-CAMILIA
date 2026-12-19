@@ -867,6 +867,17 @@ async function rodar(largura) {
     'Liberação Máxima rola o teste DT 15 sozinha: 2 natural não liga, 20 natural liga, tocar de novo desliga');
   if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
   await semFolha();
+  // Propriedade de Aura (Liberação 3, 1 PM): aparece no golpe e muda o efeito no mapa
+  const au0 = await p.evaluate((pj) => { const lib0 = (APP.ficha(pj).d.maestria || {}).liberacao, pm0 = APP.c(pj).pm.gasto;
+    APP.mexer(pj, { 'd.maestria.liberacao': 3, 'd.aura': { tipo: 'eletrica', nome: 'Aura de teste', efeito: 'choque leve' } });
+    const c = APP.c(pj), gp = APP.golpePrep(pj, 'punho', false); return { lib0: lib0, pmA: pm0, pmB: c.pm.gasto, extra: gp.extra, fx: gp.fx, item: c.pm.itens.some((i) => i.nome === 'Propriedade de Aura') }; }, ids.pj);
+  await p.evaluate((a) => { Math.random = () => 0.5; const r = APP.atacar(a.pj, a.npc, { tipo: 'golpe', qual: 'punho' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(400);
+  const rAu = (await ultRol(/^Soco$/))[0];
+  await p.goto(srv.url + '#/f/' + ids.pj + '/maestria'); await p.waitForSelector('[data-k="aura.tipo"]', { state: 'attached' });
+  ok(au0.item && au0.pmB >= au0.pmA + 1 && /Aura de teste: choque leve/.test(au0.extra) && au0.fx === 'raio' && rAu && rAu.fx === 'raio' && await p.locator('[data-k="aura.efeito"]').count() === 1,
+    'Propriedade de Aura: 1 PM, aparece no golpe e o soco sai com o efeito elétrico (' + (rAu && rAu.fx) + ')');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.aura': null, 'd.maestria.liberacao': a.lib }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond.premorte': null }); }, { pj: ids.pj, npc: ids.npc, lib: au0.lib0 === undefined ? 1 : au0.lib0 }); await semFolha();
   // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await pos(tk, 26, 2); await quadro(p);
