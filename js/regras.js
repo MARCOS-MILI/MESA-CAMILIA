@@ -424,12 +424,12 @@
     return Math.max(1, n(rc.ate) - rodada - (rodada === n(rc.r) ? 1 : 0));
   }
 
-  /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural. */
-  function teste(valor, bonus, rng) {
+  /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural (ou a partir de cm, da técnica que tem crítico maior) */
+  function teste(valor, bonus, rng, cm) {
     var r = rolar('2d10', rng);
     var nat = r.total, mod = n(valor) + n(bonus);
     return {
-      nat: nat, mod: mod, total: nat + mod, critico: nat === 20, falha: nat === 2, dados: r.partes[0].vals,
+      nat: nat, mod: mod, total: nat + mod, critico: nat >= (n(cm) || 20), falha: nat === 2, dados: r.partes[0].vals,
       texto: '2d10 (' + r.partes[0].vals.join(', ') + ')' + (mod ? (mod > 0 ? ' + ' : ' - ') + Math.abs(mod) : '') + ' = ' + (nat + mod)
     };
   }
@@ -599,6 +599,8 @@
     var x = Object.assign({}, t);
     x.cond = fm.cond || ''; x.condT = n(fm.condT); x.contDado = fm.contDado || ''; x.contT = n(fm.contT); x.contNome = fm.contNome || ''; x.contAte = '';
     x.empurra = n(fm.empurra);
+    if (n(fm.critMin)) x.critMin = fm.critMin;
+    if (fm.flash !== undefined) x.flash = fm.flash;
     if (fm.semDano) { x.dado = ''; x.comGolpe = ''; }
     if (!x.uso && (fm.semDano || fm.cond || fm.contDado || n(fm.empurra))) x.uso = 'ataque';
     return x;
@@ -631,7 +633,9 @@
       anula: v('anula') === 'tudo' ? 'tudo' : 'tec', contra: uso === 'protege' ? contra : '', emSi: emSi, emSiT: emSi ? clamp(Math.round(n(v('emSiT'))) || 1, 1, 20) : 0, protUsos: clamp(Math.round(n(v('protUsos'))), 0, 9),
       protT: v('protT') !== undefined && v('protT') !== '' ? clamp(Math.round(n(v('protT'))), 0, 20) : tc.duracao, duracao: tc.duracao,
       presos: presos && !area, comGolpe: cg === 'punho' || cg === 'arma' || (d && d.equip && d.equip[cg]) ? cg : '',
-      conc: conc, carga: carga, imprecisao: tc.imprecisao, recarga: tc.recarga, max: !!t.max };
+      conc: conc, carga: carga, imprecisao: tc.imprecisao, recarga: tc.recarga, max: !!t.max,
+      /* crítico a partir de (2d10 natural, combinado com o mestre) e Flash Negro no crítico (só se a técnica tem dano) */
+      critMin: n(t.critMin) ? clamp(Math.round(n(t.critMin)), 3, 20) : 20, flash: !!t.flash && !!(dado || cg) };
   }
   /* golpe de Arte Marcial (Técnica de Combate do livro): acerta com Físico, não gasta PEA, é corpo a corpo e o efeito dura 1 turno.
      Dano: o dado do golpe (vazio, o soco). Condição e empurrão saem do texto, como na técnica; "múltiplos alvos" pega todos em volta. */

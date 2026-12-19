@@ -23,7 +23,7 @@
         tab(['O que', 'DT'], [['Ataque físico (soco, corte, arremesso)', '**Velocidade do alvo** (12 se não tiver)'], ['Ativar técnica inata', '12'], ['Fortificar ou imbuir', '12'], ['Invocar Shikigami', '12'],
           ['Barreira simples ou cortina', '12'], ['Liberação Máxima', '15'], ['Expansão de Domínio', '18'], ['Técnica Máxima', '18'], ['Barreira Vazia ou Pura', '20'], ['Estabilizar sangramento (Intelecto)', '16'], ['Se soltar de Congelado (Físico)', '16']]) +
         sub('Dados naturais (só os dois dados, sem somar nada)') +
-        tab(['Saiu', 'O que acontece'], [['**20**', 'Crítico: passa em qualquer DT. Soco e arma sem tabela dão **dano dobrado**. Golpe fortificado vira **Flash Negro**.'], ['**2**', 'Falha crítica: erra mesmo que a soma passasse, e algo ruim acontece.']]) +
+        tab(['Saiu', 'O que acontece'], [['**20**', 'Crítico: passa em qualquer DT. Soco e arma sem tabela dão **dano dobrado**. Golpe fortificado vira **Flash Negro**. Técnica pode ter crítico maior (ex.: 18 a 20) se o mestre combinar.'], ['**2**', 'Falha crítica: erra mesmo que a soma passasse, e algo ruim acontece.']]) +
         p('**Ajuda** (fora do combate): quem ajuda soma o atributo dele no teste de quem faz. A DT não muda.') +
         ex('Exemplo', ['Murillo (Físico 4) tenta arrombar uma porta de madeira, DT 12. Rola 2d10 = 9, soma 4 = **13**. Passou.', 'Se tivesse saído 1 e 1 (**2 natural**), falhava mesmo somando, e o mestre inventa o problema.']);
     }],

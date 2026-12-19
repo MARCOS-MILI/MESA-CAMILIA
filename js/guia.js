@@ -55,6 +55,7 @@
       'Soco e arma são Principal; fortificar o golpe também gasta a Complementar. Técnica de ataque é Principal, técnica que não ataca é Complementar, Técnica Máxima, golpe marcial e Expansão de Domínio são Completa. Andar mais é Complementar e Correr é Completa.',
       'Acabou? Toque em **Terminei a vez**: o mestre vê na iniciativa. **Como funciona o turno** abre a explicação animada (ela também abre sozinha no começo do combate).',
       '**Concentração** e **Carregamento**: o botão vira **Concentrar** ou **Carregar**, paga e rola agora, e numa vez seguinte vira **Soltar** (ação livre, sem pagar de novo). No Carregamento, cada rodada esperando sobe o dano uma categoria, até o limite da técnica.',
+      'Técnica com **Crítico a partir de** (ex.: 18) e **No crítico dá Flash Negro** (aba Técnicas, combinado com o mestre): o crítico sai mais fácil e vira Flash Negro. Técnica que sai no soco ou na arma paga o Fortificar junto no Carregar.',
       '**Recarga** conta sozinha: o botão fica travado mostrando os turnos que faltam. **Uso Limitado** é uma vez por combate. **Imprecisão** rola 1d6 antes: se cair na falha, a técnica não sai, mas já gastou.',
       'Desviou ou bloqueou? Aparece **Contra-atacar**: o outro não reage, mas você perde a próxima vez, e dois seguidos não dá.'
     ]],
@@ -66,7 +67,7 @@
       '**Efeito Imediato** pega quem está dentro ao abrir e fecha na sua vez seguinte. **Terreno** pega de novo e cobra a manutenção a cada vez sua, e fecha sozinho quando a energia não dá. **Desfazer** fecha antes. Ao fechar, a técnica inata fica 8 turnos em recarga (6 no não letal).'
     ]],
     ['的', 'Atacar alguém', [
-      'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na sua peça**, escolha o que fazer (Prisão, soco, empurrar...) e depois **toque em quem**.',
+      'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na sua peça**, escolha o que fazer (Prisão, soco, empurrar...) e depois **toque em quem**. Na aba Atacar dá pra mexer no **Fortificar** ali mesmo.',
       'Ao escolher, quem dá pra acertar pisca, quem está longe fica apagado e aparece o quadrado do alcance. Técnica alcança 2 m mais 2 m por nível de Alcance; soco e arma de mão, só quem está do lado; arma de tiro, o alcance escrito nela (ou 20 m).',
       'Técnica em área (com raio em metros) pega todo mundo dentro, cada um contra a própria DT, aliado também. Se a área é em volta de você, sai na hora, sem escolher alvo. Pelo livro, a Área de Efeito é o alcance da técnica em volta de quem usa: na técnica, o botão **Área de Efeito do livro** já põe isso.',
       'Técnica que dá uma ordem pra todos que você prendeu (**Uma ordem pega todos que você prendeu**, como todas as correntes esmagando juntas) sai na hora, sem alvo e sem alcance, em cada um que está preso por você.',

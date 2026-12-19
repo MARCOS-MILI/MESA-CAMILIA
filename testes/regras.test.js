@@ -494,5 +494,20 @@ t('Ações da vez, recarga, Carregamento, Concentração e Imprecisão pelo livr
   assert.strictEqual(R.tecAlvo({ dado: '2d6', efeitos: 'Carregamento x2' }, d).carga, 2);
 });
 
+t('Crítico a partir de 18 e Flash Negro na técnica (combinado com o mestre)', function () {
+  // dados fixos: 9 + 9 = 18 natural
+  var nove = function () { return 0.85; };
+  assert.ok(!R.teste(3, 0, nove).critico && R.teste(3, 0, nove, 18).critico && R.teste(3, 0, nove, 18).nat === 18);
+  var d = R.nova();
+  var t = { dado: '2d10', uso: 'ataque', comGolpe: 'punho', critMin: 18, flash: true,
+    formas: { a: { nome: 'Empurrar', semDano: true, empurra: 3 }, b: { nome: 'Carregada', carrega: true, critMin: 17 }, c: { nome: 'Sem', flash: false } } };
+  var i = R.tecAlvo(t, d);
+  assert.ok(i.critMin === 18 && i.flash);
+  assert.ok(R.tecAlvo(t, d, 'b').critMin === 17 && R.tecAlvo(t, d, 'b').flash);
+  assert.ok(!R.tecAlvo(t, d, 'a').flash, 'forma sem dano não tem Flash Negro');
+  assert.ok(!R.tecAlvo(t, d, 'c').flash && R.tecAlvo(t, d, 'c').critMin === 18);
+  assert.strictEqual(R.tecAlvo({ dado: '2d6' }, d).critMin, 20);
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

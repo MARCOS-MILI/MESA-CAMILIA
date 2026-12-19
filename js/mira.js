@@ -137,9 +137,11 @@
     html += '<div class="tp-abas seg">' + [['ataque', 'Atacar'], ['tec', 'Técnica'], ['fisico', 'Físico']].map(function (a) {
       return '<button class="seg-b' + (aba === a[0] ? ' on' : '') + '" data-a="agir-aba" data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + '</button>';
     }).join('') + '</div>';
+    /* Fortificar: quanto PEA vai no soco ou na arma (o mesmo da ficha) */
+    var fort = '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA · punho +' + Math.floor(c.fort / 6) + ', arma +' + Math.floor(c.fort / 9) + ' dado</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>';
     if (aba === 'ataque') {
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
-      html += (APP.atkChips ? APP.atkChips(fid) : '') + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>' + tg({ tipo: 'golpe', qual: 'punho' })) +
+      html += (APP.atkChips ? APP.atkChips(fid) : '') + fort + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>' + tg({ tipo: 'golpe', qual: 'punho' })) +
         armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>' + tg({ tipo: 'golpe', qual: it.id })); }).join('') +
         R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = R.marcialTxt(mi).slice(0, 4), ps = APP.marcialPrep ? APP.marcialPrep(fid, gm.id) : '', rc = APP.recargaTxt ? APP.recargaTxt(fid, 'm' + gm.id) : '';
           if (rc || ps === 'espera') return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(rc || 'preparando, sai quando a vez passar') + '</small></button>';
@@ -150,6 +152,7 @@
       html += '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu.</p>';
     } else if (aba === 'tec') {
       var tecs = R.lista(d.tecnicas), bqd = APP.domBloqueia && APP.domBloqueia(fid);
+      if (!bqd && tecs.some(function (t) { return R.tecAlvo(t, d).comGolpe; })) html += fort;
       if (bqd) { html += '<p class="trava">Dentro do domínio de <b>' + h(bqd) + '</b>: só o dono usa técnica inata.' + (d.dominio && d.dominio.nome ? ' Dá pra expandir o seu e colidir.' : '') + '</p>'; tecs = []; }
       html += bqd ? '' : tecs.length ? '<div class="tp-lista">' + tecs.map(function (t) {
         var tc = c.tecnicas[t.id], al = APP.alcance(fid, { tipo: 'tec', id: t.id }), rc = APP.recargaTxt ? APP.recargaTxt(fid, 't' + t.id) : '';

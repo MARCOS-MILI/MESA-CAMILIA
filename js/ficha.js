@@ -652,6 +652,9 @@
       '<p class="nota mini">Hoje ' + diz + (lido.length ? ' <b>Lido da descrição</b>: confira e mude se precisar.' : '') + '</p>' +
       '<p class="nota mini">Gasta a ação <b>' + gasta + '</b> da vez.' + espera + (info.recarga ? ' Depois de usar, fica ' + info.recarga + ' turnos em recarga.' : '') + (info.imprecisao ? ' Imprecisão: no 1d6, até ' + info.imprecisao + ' falha.' : '') + '</p>' +
       U.campo('Carregamento (turnos que pode carregar; 0 = não carrega)', p + 'carga', n(val('carga')), { num: true, min: 0, max: 5 }) +
+      '<div class="grade2">' + U.campo('Crítico a partir de (2d10; 0 = só 20)', p + 'critMin', n(t.critMin), { num: true, min: 0, max: 20 }) +
+      U.chk('No crítico dá Flash Negro', p + 'flash', !!t.flash) + '</div>' +
+      '<p class="nota mini">Combinado com o mestre. Crítico 18: sai com 18, 19 ou 20 nos dois dados (6%, contra 1% do 20). Com Flash Negro, o crítico troca o dano por (3 × Liberação + PEA gasto) × 2, e vale o resto do Flash Negro (+5 PE, 120%).</p>' +
       '<div class="grade2">' + U.sel('O que faz', p + 'uso', t.uso || (det.uso && (t.uso === undefined || t.uso === null) ? det.uso : ''), usos) +
       (info.uso === 'protege' ? U.campo('Anula quantos ataques', p + 'protUsos', n(val('protUsos')), { num: true, min: 0, max: 9 }) : U.sel('Acerto com', p + 'atk', t.atk || 'jujutsu', atrs)) + '</div>' +
       (info.uso === 'protege' ? '<div class="grade2">' + U.campo('Turnos ligada', p + 'protT', info.protT, { num: true, min: 0, max: 20 }) +
@@ -692,7 +695,9 @@
         '<div class="grade2">' + U.sel('Condição', q + 'cond', fm.cond || '', conds) + U.campo('Turnos', q + 'condT', n(fm.condT), { num: true, min: 0, max: 20 }) + '</div>' +
         '<div class="grade3">' + U.campo('Dano por turno', q + 'contDado', fm.contDado || '', { ph: 'ex.: 2d6' }) + U.campo('Turnos', q + 'contT', n(fm.contT), { num: true, min: 0, max: 20 }) +
         U.campo('Nome', q + 'contNome', fm.contNome || '', { ph: 'ex.: Sangramento' }) + '</div>' +
-        U.campo('Empurra (quadrados)', q + 'empurra', n(fm.empurra), { num: true, min: 0, max: 10 }) +
+        '<div class="grade2">' + U.campo('Empurra (quadrados)', q + 'empurra', n(fm.empurra), { num: true, min: 0, max: 10 }) +
+        U.campo('Crítico a partir de (0 = o da técnica)', q + 'critMin', n(fm.critMin), { num: true, min: 0, max: 20 }) + '</div>' +
+        '<div class="linha">' + U.chk('No crítico dá Flash Negro', q + 'flash', fm.flash === undefined ? !!t.flash : !!fm.flash) + '</div>' +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="' + h(p + 'formas.' + fm.id) + '" data-n="' + h(fm.nome || 'esta forma') + '">Apagar forma</button></div>';
     }).join('');
     return '<div class="no-alvo"><h4 class="sub">Formas de usar</h4>' +

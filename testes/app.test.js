@@ -812,6 +812,7 @@ async function rodar(largura) {
   if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
   await pos(tkNpc, 6, 5); await semFolha();
   const peaF = await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj);
+  ok(await p.evaluate((pj) => { APP.estado.agirAba = 'ataque'; const h = APP.meuAgirHtml(pj); APP.estado.agirAba = null; return /data-k="combate\.fort"/.test(h) && /Fortificar/.test(h); }, ids.pj), 'no Agir com, a aba Atacar tem o Fortificar (PEA no soco e na arma)');
   ok(/Carregar Inversão Formas: Carregada/.test(await p.evaluate((pj) => { APP.estado.agirAba = 'tec'; const h = APP.meuAgirHtml(pj).replace(/<[^>]+>/g, ''); APP.estado.agirAba = null; return h; }, ids.pj)), 'no Agir com, a forma que carrega aparece como Carregar');
   const rCar = await p.evaluate((a) => { Math.random = () => 0.99; const r = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'frm', forma: 'car' }); Math.random = window.__r; return r && { acao: r.acao, texto: r.texto, total: r.total }; }, { pj: ids.pj, npc: ids.npc });
   await p.waitForTimeout(500);
@@ -832,6 +833,24 @@ async function rodar(largura) {
   if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
   await semFolha();
   await p.evaluate((i) => { APP.mexer(i.pj, { 'd.tecnicas.frm': null, 'd.carga': null }); APP.mexer(i.npc, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.efeitos': null, 'd.dano.pv': 0, 'd.cond.premorte': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
+  await p.waitForTimeout(200);
+  // técnica carregada no soco (Morgan): paga a técnica e o Fortificar só ao carregar; crítico a partir de 18 vira Flash Negro no Soltar
+  const fg0 = await p.evaluate((i) => { APP.mexer(i.pj, { 'd.combate.fort': 6, 'd.dano.pe': 6, 'd.combate.potencial': null, 'd.tecnicas.fg': { nome: 'Inversão Golpe.', texto: 'Soco carregado.', dado: '1d6', nEfeitos: 1, o: 14, comGolpe: 'punho',
+    formas: { car: { nome: 'Carregada', carrega: true, critMin: 18, flash: true, o: 1 } } } }); APP.mexer(i.npc, { 'd.dano.pe': 0 });
+    const c = APP.c(i.pj); return { pea: c.atual.pea, tpea: c.tecnicas.fg.pea, fort: c.fort, lib: c.lib, npe: APP.c(i.npc).atual.pe }; }, ids);
+  await pos(tk, 5, 5); await pos(tkNpc, 6, 5); await semFolha();
+  const rFg = await p.evaluate((a) => { Math.random = () => 0.85; const r = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'fg', forma: 'car' }); Math.random = window.__r; return r && { texto: r.texto, critico: r.critico }; }, { pj: ids.pj, npc: ids.npc });
+  await p.waitForTimeout(300);
+  const cgG = await p.evaluate((pj) => (APP.ficha(pj).d.carga || {}).fg, ids.pj), peaG1 = await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj);
+  ok(rFg && rFg.critico && cgG && cgG.crit && cgG.fo === fg0.fort && peaG1 === fg0.pea - fg0.tpea - fg0.fort, 'carregar paga a técnica e o Fortificar juntos, e 18 natural já é crítico com "Crítico a partir de 18" (' + fg0.pea + ' -> ' + peaG1 + ', ' + (rFg && rFg.texto) + ')');
+  await p.evaluate((pj) => { const cgx = APP.ficha(pj).d.carga.fg; APP.mexer(pj, { 'd.carga.fg.r': (cgx.r || 1) - 1 }); }, ids.pj); await p.waitForTimeout(200);
+  await p.evaluate((a) => { Math.random = () => 0.01; const r = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'fg', forma: 'car' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(400);
+  const rFn = (await ultRol(/^Flash Negro: Inversão Golpe: Carregada$/))[0], fvG = (3 * fg0.lib + fg0.tpea + fg0.fort) * 2;
+  const fgFim = await p.evaluate((i) => ({ pea: APP.c(i.pj).atual.pea, pot: !!APP.ficha(i.pj).d.combate.potencial, npe: APP.c(i.npc).atual.pe }), ids);
+  ok(rFn && rFn.ok && rFn.dano === fvG && fgFim.pea === peaG1 && fgFim.pot && fgFim.npe === fg0.npe - 5, 'Soltar não paga de novo e o crítico guardado vira Flash Negro: (3 × ' + fg0.lib + ' + ' + fg0.tpea + ' + ' + fg0.fort + ') × 2 = ' + (rFn && rFn.dano) + ', alvo -5 PE, 120% ligado');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await semFolha();
+  await p.evaluate((i) => { APP.mexer(i.pj, { 'd.tecnicas.fg': null, 'd.carga': null, 'd.combate.fort': 0, 'd.combate.potencial': null, 'd.almaVis.flash': null }); APP.mexer(i.npc, { 'd.dano.pv': 0, 'd.dano.pe': 0, 'd.cond.premorte': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
   await p.waitForTimeout(200);
   // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);

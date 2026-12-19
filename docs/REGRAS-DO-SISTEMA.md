@@ -114,6 +114,7 @@ Ações da vez e limitações (19/12/2026):
 - C28. Que ação é cada coisa: técnica que não ataca como Complementar, Técnica Máxima e golpe marcial como Completa (item 72).
 - C29. Recarga conta em rodadas; quem usou na rodada 1 com 2 turnos volta na rodada 4 (item 73).
 - C30. Desmaiado por PE zerado dura 2 rodadas, contadas na vez de quem desmaiou, e acorda com metade do PE (item 77).
+- C31. Flash Negro numa técnica: "PEA aplicados" = custo de PEA da técnica mais o Fortificar, e o dano troca o da técnica (como no golpe). Técnica sem Flash Negro continua sem dobrar dano no crítico, só acerta (item 81)
 
 ## Suposições da reconstrução (09/12/2026)
 
@@ -209,3 +210,4 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 78. Liberação Máxima: uma vez por combate.
 79. Explicação animada do combate: abre sozinha nos jogadores na rodada 1 de cada combate (uma vez por aparelho, dá pra desligar) e quando o mestre manda pra todos.
 80. Ainda na mão do mestre: manobras (Investida, Desarmar, Intervenção, Recuo), Sincronia, Punho Divergente, Imbuir, Reforçar, barreiras, colisão de domínios, colossais, mecha, tipo de dano (perfurante, explosivo), a rolagem da Reflexão Pré-Morte e quanto gasta a ação pré-definida do shikigami fora do golpe.
+81. Técnica com crítico maior ou Flash Negro (combinado com o mestre, ex.: a forma Carregada do Morgan): campo "Crítico a partir de" (soma natural dos 2d10; 18 = 18, 19 ou 20, 6%) e "No crítico dá Flash Negro". No crítico, o dano vira (3 × Liberação + PEA gasto na técnica + Fortificar, se ela sai no golpe) × 2, no lugar do dano dela, com o resto do Flash Negro (alvo -5 PE, quem acerta +5 PE, 120%, recarga -1). A técnica carregada guarda o crítico do Carregar. Técnica feita no soco ou na arma paga o Fortificar junto no Carregar; o Soltar não cobra nada.

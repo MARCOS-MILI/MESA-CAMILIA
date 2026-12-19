@@ -177,10 +177,16 @@
     mc = mc || { n: 1, tipo: 'forma' };
     var c = APP.c(ator), info = R.tecAlvo(t, f.d, fm ? s.forma : '');
     var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
+    /* técnica feita no soco ou na arma: o Fortificar também paga agora (o Soltar não cobra nada) */
+    var fo = (info.comGolpe === 'arma' ? armaDe(f) : info.comGolpe) ? c.fort : 0;
+    if (fo) {
+      if (c.pea - n(p.o['d.dano.pea']) - fo < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente: a técnica e o Fortificar pedem ' + (n((c.tecnicas[s.id] || {}).pea) + fo) + (c.livreDoMinimo ? '' : ' e sobrar 1') + '.'); return null; }
+      p.o['d.dano.pea'] = n(p.o['d.dano.pea']) + fo; p.extra += ' Fortificou com ' + fo + ' PEA.';
+    }
     var nome = nomeForma(t, fm), v = vezAgora();
     if (info.imprecisao) { APP.mexer(ator, p.o); var fl = imprecisa(ator, nome, info.imprecisao, t.fx); if (fl) return fl; p.o = {}; }
-    var res = R.teste(c.attr[info.atk], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, info.atk));
-    p.o['d.carga.' + s.id] = { f: fm ? s.forma : '', n: mc.n, r: v.r, tu: v.tu, em: Date.now(), tot: n(res.total), crit: !!res.critico, falha: !!res.falha, txt: String(res.texto || '').slice(0, 120) };
+    var res = R.teste(c.attr[info.atk], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, info.atk), null, info.critMin);
+    p.o['d.carga.' + s.id] = { f: fm ? s.forma : '', n: mc.n, r: v.r, tu: v.tu, em: Date.now(), tot: n(res.total), crit: !!res.critico, falha: !!res.falha, fo: fo, txt: String(res.texto || '').slice(0, 120) };
     emSi(p.o, f, ator, t, info);
     APP.mexer(ator, p.o);
     var nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === info.atk; })[0] || {}).curto || info.atk;
@@ -288,11 +294,11 @@
       /* técnica feita no soco ou na arma (a inversão na marreta): soma o dano do golpe */
       var gq = info.comGolpe === 'arma' ? armaDe(f) : info.comGolpe, gt = gq && APP.golpePrep(ator, gq, false);
       if (gt) {
-        if (!APP.pagarFort(ator, APP.c(ator))) return null;
+        if (!solta && !APP.pagarFort(ator, APP.c(ator))) return null;
         G.expr = G.expr ? G.expr + '+' + gt.expr : gt.expr; G.bonus += gt.bonus;
         G.extra = (G.extra + ' Junto com ' + gt.nome + ' (' + gt.expr + (gt.bonus ? ' + ' + gt.bonus : '') + ').').trim();
       }
-      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true; G.vamp = info.vamp; G.borda = info.borda;
+      G.cond = info.cond; G.condT = info.condT; G.emp = info.empurra; G.fx = t.fx || ''; G.efeito = APP.efeitoTec(f, t); G.tec = true; G.vamp = info.vamp; G.borda = info.borda; G.cm = info.critMin;
       if (info.cont) G.cont = contTxt(info.cont);
     } else if (s.tipo === 'marcial') {
       if (!mi0) return null;
@@ -328,7 +334,7 @@
     if (oport) { G.sr = true; G.oport = true; G.extra = (G.extra + ' Ataque de oportunidade (' + (temCond(ator, 'oculto') ? 'Oculto' : 'Invisível') + '): sem reação, crítico se acertar.').trim(); }
     else if (!area && aid && corpo && temCond(aid, 'inconsciente')) { G.oport = true; G.extra = (G.extra + ' Alvo inconsciente: corpo a corpo que acerta é crítico.').trim(); }
     if (G.oport && !G.dobrar && !G.flash) G.crit = true;
-    var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk));
+    var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk), null, G.cm);
     /* 20 natural no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico) {
@@ -336,6 +342,12 @@
       else if (!G.dobrar) G.crit = true;
     }
     if (s.tipo === 'marcial' && res.critico && !G.dobrar) G.crit = true;
+    /* técnica com Flash Negro (combinado com o mestre): no crítico, (3 × Liberação + PEA gasto nela e no Fortificar) × 2 no lugar do dano */
+    if (s.tipo === 'tec' && res.critico && info.flash) {
+      var pa = n((c.tecnicas[s.id] || {}).pea) + (gt ? (cgS ? n(cgS.fo) : c.fort) : 0), fv = (3 * c.lib + pa) * 2;
+      G.titulo = 'Flash Negro: ' + G.titulo; G.expr = String(fv); G.bonus = 0; G.flash = true; G.dobrar = false; G.crit = false;
+      G.extra = ('Flash Negro (crítico): (3 × Liberação ' + c.lib + ' + ' + pa + ' PEA) × 2 = ' + fv + ', no lugar do dano. O alvo perde 5 PE e quem acertou recupera 5. ' + G.extra).trim();
+    }
     if (md && G.expr) { G.expr += '+' + md.dado; G.extra += ' +' + md.dado + ': alvo ' + md.nome + '.'; }
     var nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === G.attr; })[0] || {}).curto || G.attr;
     res.texto = 'Acerto (' + nomeAt + '): ' + res.texto;
