@@ -327,7 +327,7 @@
     var E = APP.estado, ator = atorPadrao(l), f = APP.ficha(ator), c = APP.c(ator), d = f.d, dt = APP.dtDe(alvoId);
     var aba = E.agirAba || 'ataque', av = h(alvoId), tv = R.travas(d);
     /* longe demais pra essa ação: fica apagada, com a distância */
-    var sDe = function (v) { var p = String(v).split(':'), a = p.slice(1).join(':'); return p[0] === 'golpe' ? { tipo: 'golpe', qual: a } : p[0] === 'flash' ? { tipo: 'golpe', qual: 'punho' } : p[0] === 'usar' ? { tipo: 'tec', id: a } : p[0] === 'fisica' ? { tipo: 'fisica', id: a } : p[0] === 'marcial' ? { tipo: 'marcial', id: a } : null; };
+    var sDe = function (v) { var p = String(v).split(':'), a = p.slice(1).join(':'); return p[0] === 'golpe' ? { tipo: 'golpe', qual: a } : p[0] === 'flash' ? { tipo: 'golpe', qual: 'punho' } : p[0] === 'usar' ? { tipo: 'tec', id: p[1], forma: p[2] || '' } : p[0] === 'fisica' ? { tipo: 'fisica', id: a } : p[0] === 'marcial' ? { tipo: 'marcial', id: a } : null; };
     var bt = function (v, cls, corpo, off) {
       var s = sDe(v), lg = s && APP.longe ? APP.longe(ator, alvoId, s) : '';
       if (lg) { off = true; corpo = corpo.replace(/<\/small>$/, ' · ' + h(lg) + '</small>'); if (corpo.indexOf('<small>') < 0) corpo += ' <small>' + h(lg) + '</small>'; }
@@ -350,8 +350,8 @@
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); }), mais = preso(alvoId) ? 1 : 0;
       html += APP.atkChips(ator) + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(R.maisDados(c.desarmado, mais)) + '</small>') +
         armas.map(function (it) { return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9) + mais)) + '</small>'); }).join('') +
-        R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = [R.maisDados(mi.dado, mais), mi.area ? 'todos em volta' : 'Arte Marcial'];
-          if (mi.cond) o.push(APP.nomeCond(mi.cond)); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + '</small>'); }).join('') +
+        R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = R.marcialTxt(Object.assign({}, mi, { dado: mi.dado ? R.maisDados(mi.dado, mais) : '' })).slice(0, 4);
+          if (!mi.area) o.push('Arte Marcial'); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + '</small>'); }).join('') +
         '</div>' + (APP.flashNota ? APP.flashNota(c) : '') +
         '<p class="nota mini">Rola o acerto (2d10 + ' + h((D.ATRIBUTOS.filter(function (a) { return a.id === atkDe(ator); })[0] || {}).nome || '') + ') contra a DT. Se acertar, já rola o dano e tira do alvo.' +
         (c.fort ? ' Fortificado com ' + c.fort + ' PEA.' : '') + (mais ? ' Alvo Imobilizado: +1 dado.' : '') + '</p>' +
@@ -361,11 +361,18 @@
     } else if (aba === 'tec') {
       var tecs = R.lista(d.tecnicas);
       html += tecs.length ? '<div class="tp-lista">' + tecs.map(function (t2) {
-        var tc = c.tecnicas[t2.id], info = R.tecAlvo(t2, d), falta = info.precisa && !(APP.temCond && APP.temCond(alvoId, info.precisa));
-        var o = [tc.pea + ' PEA'];
-        if (info.dado && info.ataque) o.push(info.dado); if (info.area) o.push('área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '')); if (info.uso === 'protege') o.push('protege ' + (l.length > 1 ? 'quem usa' : 'você')); if (info.uso === 'nada') o.push('só avisa'); if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push('empurra ' + info.empurra);
-        if (falta) o.push('só em alvo ' + APP.nomeCond(info.precisa));
-        return bt('usar:' + t2.id, 'bt' + (info.ataque ? '' : ' fan'), h(t2.nome || 'Técnica') + ' <small>' + h(o.join(' · ')) + '</small>', falta);
+        var tc = c.tecnicas[t2.id];
+        return APP.tecFormas(ator, t2).map(function (x) {
+          var info = x.info, falta = info.precisa && !(APP.temCond && APP.temCond(alvoId, info.precisa));
+          var o = x.carga === 'pronta' ? [] : [tc.pea + ' PEA'];
+          if (x.carga && x.carga !== 'pronta') {
+            o.push(APP.cargaTxt(ator, x));
+            return x.carga === 'espera' ? '<button class="bt" disabled>' + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small></button>' : bt('usar:' + x.v, 'bt fan', 'Carregar ' + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small>');
+          }
+          if (info.ataque) o.push(info.dado || 'sem dano'); if (info.area) o.push('área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '')); if (info.uso === 'protege') o.push('protege ' + (l.length > 1 ? 'quem usa' : 'você')); if (info.uso === 'nada') o.push('só avisa'); if (info.cond) o.push(APP.nomeCond(info.cond) + ' ' + info.condT + 't'); if (info.cont) o.push(info.cont.nome + ' ' + info.cont.t + 't'); if (info.empurra) o.push('empurra ' + info.empurra);
+          if (falta) o.push('só em alvo ' + APP.nomeCond(info.precisa));
+          return bt('usar:' + x.v, 'bt' + (info.ataque ? (x.carga === 'pronta' ? ' pri' : '') : ' fan'), (x.carga === 'pronta' ? 'Soltar ' : '') + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small>', falta);
+        }).join('');
       }).join('') + '</div><p class="nota mini">Técnica de ataque rola o acerto (Jujutsu) e, se acertar, aplica tudo no alvo. A que protege fica ligada em quem usou e anula técnica de Jujutsu que acertar. As outras só gastam e avisam a mesa.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
     } else {
       html += '<div class="tp-lista">' + D.FISICAS.map(function (a) { return bt('fisica:' + a.id, 'bt', h(a.nome) + ' <small>' + h(a.txt) + '</small>'); }).join('') + '</div>' +

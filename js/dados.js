@@ -153,6 +153,36 @@
     { id: 'derrubar', nome: 'Derrubar', cond: 'caido', condT: 0, txt: 'O alvo fica Derrubado (Velocidade −3) até gastar uma ação pra se levantar.' }
   ];
 
+  /* golpe de Arte Marcial (Técnica de Combate do livro): efeitos e limitações. max = quantas vezes dá pra marcar no site */
+  var MARCIAL_EF = [
+    { id: 'dano', nome: 'Dano Direto', max: 6, txt: 'Físico d4 desarmado ou o dano da arma; +2 a cada vez a mais' },
+    { id: 'multi', nome: 'Múltiplos Golpes', max: 4, txt: 'mais um golpe de dano, com -4 no acerto (acumula)' },
+    { id: 'repos', nome: 'Reposicionar', max: 5, txt: 'empurra o alvo 2 m (+2 m cada vez)' },
+    { id: 'quebra', nome: 'Quebra de Guarda', max: 1, txt: '-2 no acerto; se acertar, o alvo não reage' },
+    { id: 'derrubar', nome: 'Derrubar', max: 1, txt: 'alvo Derrubado' },
+    { id: 'romper', nome: 'Romper', max: 1, txt: 'alvo Sangrando' },
+    { id: 'desorientar', nome: 'Desorientar', max: 1, txt: 'alvo Cego' },
+    { id: 'confusao', nome: 'Confusão', max: 1, txt: 'alvo Confuso' },
+    { id: 'imobilizar', nome: 'Imobilizar', max: 1, txt: 'alvo Imobilizado, e você também' },
+    { id: 'area', nome: 'Múltiplos Alvos', max: 1, txt: 'pega todos colados em você' },
+    { id: 'duracao', nome: 'Aumentar Duração', max: 5, txt: '+1 turno nos efeitos' },
+    { id: 'melhoria', nome: 'Melhoria Física', max: 3, txt: '+1 em Físico, Agilidade ou Velocidade (o mestre marca)' },
+    { id: 'desarmar', nome: 'Desarmar', max: 3, txt: 'o alvo solta um item (o mestre tira)' },
+    { id: 'contra', nome: 'Contra-ataque', max: 1, txt: 'pode usar como reação ativa' },
+    { id: 'oculto', nome: 'Ocultar-se', max: 1, txt: 'termina Oculto' },
+    { id: 'final', nome: 'Potencial Finalizador', max: 1, txt: 'no 20 natural, pode finalizar alvo do mesmo grau ou menor' }
+  ];
+  var MARCIAL_LIM = [
+    { id: 'exaustao', nome: 'Exaustão', max: 5, txt: '2 PE por uso (+1 cada vez)' },
+    { id: 'recarga', nome: 'Tempo de Recarga', max: 5, txt: '2 turnos sem usar (+2 cada vez)' },
+    { id: 'imprecisao', nome: 'Imprecisão', max: 5, txt: 'no 1d6, 1 falha (1-2, 1-3...)' },
+    { id: 'preparacao', nome: 'Preparação', max: 3, txt: 'só sai no fim do seu turno seguinte' },
+    { id: 'risco', nome: 'Risco', max: 1, txt: 'se errar, o alvo age contra você' },
+    { id: 'dependencia', nome: 'Dependência', max: 1, txt: 'precisa de arma, objeto ou lugar' },
+    { id: 'alvo', nome: 'Alvo Específico', max: 1, txt: 'só num tipo de alvo' },
+    { id: 'uso', nome: 'Uso Limitado', max: 1, txt: 'uma vez por combate' }
+  ];
+
   var LIMITACOES = [
     { id: 'custo', nome: 'Custo de energia', efeito: '+4 PEA, depois +2' },
     { id: 'exaustao', nome: 'Exaustão', efeito: '+2 PE, depois +1' },
@@ -184,7 +214,7 @@
 
   g.DADOS = {
     ATRIBUTOS: ATRIBUTOS, ESPECIES: ESPECIES, GRAUS: GRAUS, GRAUS_MALDICAO: GRAUS_MALDICAO,
-    PECULIARIDADES: PECULIARIDADES, MAESTRIAS: MAESTRIAS, CONDICOES: CONDICOES, FISICAS: FISICAS, LIMITACOES: LIMITACOES,
+    PECULIARIDADES: PECULIARIDADES, MAESTRIAS: MAESTRIAS, CONDICOES: CONDICOES, FISICAS: FISICAS, LIMITACOES: LIMITACOES, MARCIAL_EF: MARCIAL_EF, MARCIAL_LIM: MARCIAL_LIM,
     SHIKIGAMI: SHIKIGAMI, MECHA: MECHA, AMALD: AMALD,
     LIMITE_NATURAL: 4, TROCA: { pv: 10, pea: 10, pe: 2 }
   };

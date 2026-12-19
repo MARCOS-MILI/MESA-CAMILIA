@@ -100,6 +100,13 @@ Shikigami e Domínio Simples (18/12/2026):
 - C20. Golpe do shikigami Físico d4 e ação pré-definida com o custo pelo número de efeitos (itens 57 e 58).
 - C21. Manutenção do Domínio Simples no começo da vez de quem usa (item 60).
 
+Formas, golpe marcial e domínio (19/12/2026):
+
+- C22. Forma que carrega solta na vez seguinte de quem usa, com o resultado guardado (item 62).
+- C23. Golpe marcial sem Dano Direto não tira PV (item 63).
+- C24. Expansão que falha não gasta nada, e o domínio só pega o outro lado se não marcar "pega aliados" (itens 64 e 65).
+- C25. Manutenção do Terreno na vez do dono, e a colisão de domínios resolvida na mão pelo mestre (itens 67 e 68).
+
 ## Suposições da reconstrução (09/12/2026)
 
 O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.js` em diante foram reescritos a partir deste resumo. Onde o resumo não fecha a conta, a ficha assume o seguinte (tudo num lugar só em `js/dados.js`, fácil de trocar):
@@ -169,3 +176,14 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 59. Shikigami acertado pode reagir (Desviar ou Bloquear com o atributo dele) e perde a ação do próximo turno. Golpe que destrói (invocação parcial, ou PV a 0) não deixa reagir.
 60. Domínio Simples (Anti-Domínio 1): ligar paga 8 PEA e 2 PE; a manutenção paga de novo no começo da vez de quem usa. Sem PEA ou PE, desliga sozinho. Ligado, trava técnica (golpe e arma passam). Desligar dá 2 turnos de recarga.
 61. Domínio Simples ligado: o site só mostra que acerto garantido não vale em você. Quem decide o acerto garantido é o mestre.
+
+## Formas de técnica, golpe marcial do livro e Expansão de Domínio (19/12/2026)
+
+62. Técnica com mais de uma forma de usar (`formas`): cada forma troca só o que tem escrito nela (condição, turnos, dano por turno, empurrão, sem dano); o resto vem da técnica. A forma que carrega segue a Liberação de carga do livro: o primeiro toque paga e rola a execução, e o resultado fica guardado; na vez seguinte de quem usa (ou rodada nova, ou fora de combate) vira Soltar, que acerta com esse resultado, sem rolar e sem pagar de novo.
+63. Golpe marcial pelo livro (efeitos marcados na ficha): 2 PM por golpe, 2 efeitos de graça, cada efeito a mais pede 1 limitação, +1 PM por melhoria. Sem PEA, corpo a corpo. Dano Direto = Físico d4 (ou o dado da arma escolhida), +2 por nível a mais. Sem Dano Direto o golpe não tira PV, só aplica os outros efeitos. Múltiplos Golpes: um golpe a mais por nível, -4 no acerto cada. Quebra de Guarda: -2 no acerto e o alvo não reage. Exaustão gasta PE; Recarga e Imprecisão (1d6, 1 falha) ficam no botão. Golpe antigo, sem efeitos marcados, continua lendo o dado e o texto como antes.
+64. Expansão de Domínio: teste de Jujutsu DT 18 (ação completa). Se não abrir, não gasta. Abriu, paga o custo da tabela do livro e liga o 120% de potencial (desliga junto com o domínio, se foi ele que ligou).
+65. O domínio pega todos no raio, menos o dono e os shikigamis dele. Sem "pega aliados também", só o outro lado (jogadores contra NPCs e peças avulsas, e o contrário).
+66. Letal completo (e Efeito Imediato incompleto): todo ataque do dono acerta sem rolar e sem reação. Quem está com Domínio Simples ligado rola normal. Terreno incompleto não tem acerto garantido; Efeito Imediato incompleto tem acerto garantido mas não aplica o efeito pronto.
+67. Efeito Imediato pega quem está dentro ao abrir e fecha na vez seguinte do dono. Terreno pega de novo e cobra a manutenção a cada vez do dono; fecha sozinho quando o PEA ou o PE não dão. Não letal não tem efeito pronto: vale o texto que o dono escreveu.
+68. Dentro do domínio de outro, só o dono usa técnica inata (soco, arma e Físico passam). Dá pra expandir o próprio domínio por cima: a colisão o mestre resolve na mão pela regra do livro (o aviso no mapa lembra como).
+69. Ao fechar (Desfazer, fim do Efeito Imediato ou falta de energia), a técnica inata fica em recarga: 8 turnos nos letais, 6 no não letal, contando na vez do dono.

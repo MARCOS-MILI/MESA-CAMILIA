@@ -66,11 +66,12 @@
       return (fa.tipo === 'npc') - (fb.tipo === 'npc') || String(APP.nome(fa, a)).localeCompare(String(APP.nome(fb, b)));
     });
     var html = '<div class="mesa"><div class="mesa-k" aria-hidden="true"><i>領</i><i>域</i><i>展</i><i>開</i></div>' +
-      '<a class="guia-l" href="#/guia/mestre"><i aria-hidden="true">?</i>Como usar, parte do mestre (e convite pros jogadores)</a>';
+      '<a class="guia-l" href="#/guia/mestre"><i aria-hidden="true">?</i>Como usar, parte do mestre (e convite pros jogadores)</a>' +
+      '<a class="guia-l" href="#/livro"><i aria-hidden="true">§</i>Regras do livro em tabelas</a>';
     html += iniciativa(true);
     html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
       '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');
-    html += regrasHtml() + subirHtml(ids);
+    html += errosHtml() + regrasHtml() + subirHtml(ids);
     if (APP.conferirHtml) html += APP.conferirHtml();
     if (APP.lojaMesaHtml) html += APP.lojaMesaHtml();
     html += U.cartao('賽', 'Rolagens', APP.feed(E.rolagens, 40) + (E.rolagens.length ? '<button class="bt fan mini" data-a="limpar-rolagens">Limpar rolagens</button>' : ''), 'rol-c');
@@ -118,6 +119,25 @@
     };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(feito, velho); else velho();
   };
+  /* ---------- erros do Firebase (APP.erroBanco): o que falhou, quando e o código, pra copiar e mandar ---------- */
+  function errosTxt() {
+    return (APP.estado.errosBanco || []).map(function (x) {
+      return new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' · ' + x.onde + ' · ' + x.cod + (x.msg && x.msg !== x.cod ? ' · ' + x.msg : '');
+    }).join('\n');
+  }
+  function errosHtml() {
+    var l = APP.estado.errosBanco || []; if (!l.length || !APP.banco || APP.banco.tipo === 'local') return '';
+    return U.cartao('障', 'Erros do Firebase', '<p class="nota mini">O que o Firebase recusou neste aparelho, do mais novo pro mais velho. Copie e mande pro Claude se continuar.</p>' +
+      '<ul class="erros-l">' + l.map(function (x) {
+        var ex = APP.explicaErro ? APP.explicaErro(x.cod) : '';
+        return '<li><b>' + h(x.onde) + '</b> <small>' + h(new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) + ' · ' + h(x.cod) + '</small>' + (ex ? '<span>' + h(ex) + '.</span>' : '') + '</li>';
+      }).join('') + '</ul><div class="linha"><button class="bt" data-a="erros-copiar">Copiar</button><button class="bt link" data-a="erros-x">Limpar</button></div>', 'aviso erros-c');
+  }
+  A['erros-copiar'] = function () {
+    var t = errosTxt(), ok = function () { APP.toast('Erros copiados.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { APP.toast(t); }); else APP.toast(t);
+  };
+  A['erros-x'] = function () { APP.estado.errosBanco = []; APP.render(); };
   A['regras-x'] = function () { try { localStorage.removeItem('cam:regras'); } catch (e) { } APP.estado.regrasVelhas = false; APP.estado.regrasVer = null; APP.render(); };
 
   /* ---------- subir de grau: o mestre decide quem sobe (livro, Evolução de ficha). A ficha mostra o que ganhou e o que falta distribuir ---------- */

@@ -61,9 +61,19 @@ async function rodar(largura) {
 
   // como usar
   await clicar(p, '.inicio .guia-l'); await p.waitForSelector('.guia');
-  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 10, 'como usar abre na parte do jogador');
+  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 11, 'como usar abre na parte do jogador');
   ok(/Fazer a ficha do zero/.test(await txt('.guia')) && /Já tenho ficha/.test(await txt('.guia')) && /Atualizar ficha/.test(await txt('.guia')), 'guia explica fazer a ficha e atualizar a antiga');
   await larguraOk('como usar (jogador)');
+  // regras do livro em tabelas: abre antes de entrar, cada parte com tabela e sem passar da tela
+  await clicar(p, '.guia a[href="#/livro"]');
+  ok(/Regras do livro/.test(await txt('.guia-t')) && await p.locator('.lv-nav .chip').count() === 10 && await p.locator('.lv-t').count() >= 3, 'regras do livro abrem com as partes e as tabelas de DT');
+  for (const sec of ['cond', 'marcial', 'dominio']) {
+    await p.goto(srv.url + '#/livro/' + sec); await quadro(p);
+    await larguraOk('regras do livro: ' + sec);
+  }
+  ok(/Imobilizado/.test(await p.evaluate(() => { location.hash = '#/livro/cond'; return new Promise((r) => setTimeout(() => r(document.querySelector('.lv-c').textContent), 120)); })) && /Jab Duplo/.test(await p.evaluate(() => { location.hash = '#/livro/marcial'; return new Promise((r) => setTimeout(() => r(document.querySelector('.lv-c').textContent), 120)); })),
+    'condições por nível e golpes marciais com exemplos');
+  await p.goto(srv.url + '#/guia'); await quadro(p);
   await clicar(p, '.guia-seg a[href$="/mestre"]');
   ok(/Quem é mestre/.test(await txt('#tela')) && (await p.inputValue('#convite')).includes(srv.url), 'parte do mestre tem o convite com o endereço do site');
   await clicar(p, '[data-a="convite-copiar"]');
@@ -766,12 +776,63 @@ async function rodar(largura) {
   ok(rGt && rGt.ok && rGt.dano === 16 && /Acerto \(FÍS\)/.test(rGt.texto) && ndGt.d.cond.caido === true && ndGt.d.condT.caido.t === 1 && await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj) === peaM, 'golpe marcial: acerto de Físico, dano dobrado no 20, Derrubado por 1 turno e sem gastar PEA (' + (rGt && rGt.dano) + ')');
   await semFolha();
   await p.evaluate((i) => APP.mexer(i, { 'd.cond.caido': null, 'd.condT': null, 'd.dano.pv': 0, 'd.cond.premorte': null }), ids.npc);
+  // golpe marcial pelo livro: efeitos marcados (Dano Direto x2 = +2, Múltiplos Golpes, Quebra de Guarda, Derrubar) e limitações (Exaustão 2 PE, Recarga)
+  await p.evaluate((i) => { APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i.pj, { 'd.marcial.jb': { nome: 'Jab Teste', melhorias: 1, o: 4, ef: { dano: 2, multi: 1, quebra: 1, derrubar: 1 }, lim: { exaustao: 1, recarga: 1 } } }); }, ids);
+  await p.waitForTimeout(200);
+  const miJb = await p.evaluate((pj) => { const f = APP.ficha(pj); const m = REGRAS.marcial(f.d.marcial.jb, f.d, APP.c(pj).desarmado); return { falta: m.falta, txt: REGRAS.marcialTxt(m).join(' · '), dz: APP.c(pj).desarmado, pe: APP.c(pj).atual.pe }; }, ids.pj);
+  ok(miJb.falta === 0 && /\+2 de dano · 2 golpes[^]*Derrubado 1 turno[^]*-2 no acerto, sem reação · gasta 2 PE · recarga 2 turnos/.test(miJb.txt), 'golpe marcial pelo livro: o site diz o que ele faz (' + miJb.txt + ')');
+  const espJb = (() => { const m = miJb.dz.match(/(\d+)d(\d+)/); return 2 * (Number(m[1]) * Number(m[2]) + 2) * 2; })();
+  await p.evaluate((a) => { Math.random = () => 0.99; window.__jb = APP.atacar(a.pj, a.npc, { tipo: 'marcial', id: 'jb' }); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(300);
+  const rJb = (await ultRol(/^Jab Teste$/))[0], ndJb = await npcDb();
+  ok(rJb && rJb.ok && rJb.sr === true && rJb.dano === espJb && ndJb.d.cond.caido === true && !(await p.evaluate(() => APP.pendente(window.__jb))) && await p.evaluate((pj) => APP.c(pj).atual.pe, ids.pj) === miJb.pe - 2,
+    'golpe marcial: dois golpes somam o dano (' + (rJb && rJb.danoTxt) + '), Derrubado, sem reação e gasta 2 PE da Exaustão');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await semFolha();
+  await p.evaluate((i) => { APP.mexer(i.npc, { 'd.cond.caido': null, 'd.condT': null, 'd.dano.pv': 0, 'd.cond.premorte': null }); APP.mexer(i.pj, { 'd.marcial.jb': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
   // Área de Efeito do livro: um toque põe a área igual ao alcance, em volta de quem usa
   await p.goto(srv.url + '#/f/' + ids.pj + '/tecnicas'); await p.waitForSelector('[data-a="tec-area"][data-v="inv"]', { state: 'attached' });
   await p.evaluate(() => document.querySelector('[data-a="tec-area"][data-v="inv"]').click()); await p.waitForTimeout(500);
   const tInv = (await dbM()).fichas[ids.pj].d.tecnicas.inv;
   ok(tInv.area === await p.evaluate((pj) => REGRAS.tecnica(APP.ficha(pj).d.tecnicas.inv).alcance, ids.pj) && tInv.centro === 'eu', 'botão Área de Efeito: área igual ao alcance, em volta de quem usa (' + tInv.area + ' m)');
   await p.evaluate((i) => { APP.mexer(i.pj, { 'd.tecnicas.inv': null, 'd.equip.mar': null }); APP.mexer(i.npc, { 'd.dano.pv': 0, 'd.cond.premorte': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
+  // formas de usar a mesma técnica: só empurrar (sem dano) ou carregar uma rodada e soltar (Imobilizado 2 turnos e Sangramento 2 turnos)
+  await p.evaluate((i) => APP.mexer(i.pj, { 'd.tecnicas.frm': { nome: 'Inversão Formas.', texto: 'Inverte a superfície.', dado: '1d6', nEfeitos: 1, o: 13,
+    formas: { emp: { nome: 'Empurrar', semDano: true, empurra: 2, o: 1 }, car: { nome: 'Carregada', carrega: true, cond: 'imobilizado', condT: 2, contDado: '2d6', contT: 2, contNome: 'Sangramento', o: 2 } } } }), ids);
+  await p.waitForTimeout(250);
+  ok(await p.locator('[data-a="item-novo"][data-v="tecnicas.frm.formas"]').count() === 1 && await p.locator('.item.forma').count() === 2, 'a técnica mostra as formas de usar e o botão de criar outra');
+  const fInfo = await p.evaluate((pj) => APP.tecFormas(pj, APP.ficha(pj).d.tecnicas.frm, 'frm').map((x) => [x.v, x.nome, x.info.dado, x.info.cond, x.info.condT, x.info.empurra, x.info.cont ? x.info.cont.nome + ' ' + x.info.cont.dado + ' ' + x.info.cont.t : '', x.carga].join('|')), ids.pj);
+  ok(fInfo.join(' / ') === 'frm:emp|Inversão Formas: Empurrar|||0|2||' + ' / ' + 'frm:car|Inversão Formas: Carregada|1d6|imobilizado|2|0|Sangramento 2d6 2|carregar', 'cada forma troca o que faz no alvo (' + fInfo.join(' / ') + ')');
+  await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
+  await pos(tkNpc, 6, 5); await semFolha();
+  const npcXY = async () => p.evaluate((k) => [APP.estado.tokens[k].x, APP.estado.tokens[k].y].join(','), tkNpc);
+  const xy0 = await npcXY(), pvF0 = await pvNpc();
+  await p.evaluate((a) => { Math.random = () => 0.99; window.__fe = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'frm', forma: 'emp' }); const r = window.__fe; if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(400);
+  const rFe = (await ultRol(/^Inversão Formas: Empurrar$/))[0], ndFe = await npcDb();
+  ok(rFe && rFe.ok && rFe.emp === 2 && !rFe.danoTxt && !rFe.cond && await npcXY() !== xy0 && await pvNpc() === pvF0 && !(ndFe.d.cond || {}).imobilizado, 'forma Empurrar: só joga o alvo, sem dano e sem prender (' + xy0 + ' -> ' + await npcXY() + ')');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await pos(tkNpc, 6, 5); await semFolha();
+  const peaF = await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj);
+  ok(/Carregar Inversão Formas: Carregada/.test(await p.evaluate((pj) => { APP.estado.agirAba = 'tec'; const h = APP.meuAgirHtml(pj).replace(/<[^>]+>/g, ''); APP.estado.agirAba = null; return h; }, ids.pj)), 'no Agir com, a forma que carrega aparece como Carregar');
+  const rCar = await p.evaluate((a) => { Math.random = () => 0.99; const r = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'frm', forma: 'car' }); Math.random = window.__r; return r && { acao: r.acao, texto: r.texto, total: r.total }; }, { pj: ids.pj, npc: ids.npc });
+  await p.waitForTimeout(500);
+  const cg = (await dbM()).fichas[ids.pj].d.carga, rod = await p.evaluate(() => APP.estado.combate && APP.estado.combate.rodada);
+  ok(rCar && rCar.acao === 'uso' && /Execução \(JUJ\)/i.test(rCar.texto) && cg && cg.frm && cg.frm.f === 'car' && cg.frm.tot === rCar.total && await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj) < peaF && !(((await npcDb()).d.cond) || {}).imobilizado,
+    'forma Carregada: o primeiro toque rola a execução, guarda e paga (' + (rCar && rCar.texto) + ', rodada ' + rod + ')');
+  const agirCar = await p.evaluate((pj) => { APP.estado.agirAba = 'tec'; const h = APP.meuAgirHtml(pj).replace(/<[^>]+>/g, ' '); APP.estado.agirAba = null; return h; }, ids.pj);
+  ok(/carregando, solta quando a vez passar/.test(agirCar) && await p.evaluate((a) => APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'frm', forma: 'car' }) === null, { pj: ids.pj, npc: ids.npc }) && /ainda está carregando/.test(await txt('#toast')), 'na mesma rodada não solta (' + (agirCar.match(/carregando[^·]*/) || [''])[0].trim() + ')');
+  // uma rodada depois: solta sem pagar de novo
+  await p.evaluate((pj) => { const cgx = APP.ficha(pj).d.carga.frm; APP.mexer(pj, { 'd.carga.frm.r': (cgx.r || 1) - 1 }); }, ids.pj); await p.waitForTimeout(200);
+  const agirPr = await p.evaluate((pj) => { APP.estado.agirAba = 'tec'; const h = APP.meuAgirHtml(pj).replace(/<[^>]+>/g, ' '); APP.estado.agirAba = null; return h; }, ids.pj);
+  const peaF2 = await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj);
+  await p.evaluate((a) => { Math.random = () => 0.01; window.__fc = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'frm', forma: 'car' }); const r = window.__fc; if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(400);
+  const rFc = (await ultRol(/^Inversão Formas: Carregada$/)).filter((r) => r.acao === 'ataque')[0], ndFc = await npcDb();
+  ok(/Soltar Inversão Formas: Carregada/.test(agirPr) && rFc && rFc.ok && rFc.total === rCar.total && /carregado/.test(rFc.texto) && rFc.dano > 0 && rFc.cond === 'imobilizado' && rFc.condT === 2 && rFc.cont === 'Sangramento|2d6|2' && ndFc.d.cond.imobilizado && ndFc.d.condT.imobilizado.t === 2 &&
+    Object.values(ndFc.d.efeitos || {}).some((e) => e.nome === 'Sangramento' && e.t === 2) && await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj) === peaF2 && !((await dbM()).fichas[ids.pj].d.carga || {}).frm,
+    'uma rodada depois, Soltar: dano, Imobilizado 2 turnos e Sangramento 2 turnos, sem pagar de novo (' + (rFc && [rFc.dano, rFc.cond, rFc.condT, rFc.cont].join(' ')) + ')');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await semFolha();
+  await p.evaluate((i) => { APP.mexer(i.pj, { 'd.tecnicas.frm': null, 'd.carga': null }); APP.mexer(i.npc, { 'd.cond.imobilizado': null, 'd.condT': null, 'd.efeitos': null, 'd.dano.pv': 0, 'd.cond.premorte': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
+  await p.waitForTimeout(200);
   // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await pos(tk, 26, 2); await quadro(p);
@@ -1124,6 +1185,44 @@ async function rodar(largura) {
   await p.evaluate((pj) => APP.tique({ rodada: 81, turno: 0, ordem: [{ id: pj }] }, { rodada: 80 }), ids.pj); await p.waitForTimeout(200);
   ok(/recarga de 1 turno/.test(await txt('.ficha .chip.dom')), 'a recarga do Domínio Simples conta na vez');
   await p.evaluate((i) => { APP.set(i, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i, { 'd.maestria.antidominio': 0, 'd.combate.domSimplesRec': null }); }, ids.pj); await p.waitForTimeout(450);
+
+  // Expansão de Domínio: cartão na aba Técnicas, textura própria, Expandir (Jujutsu DT 18), mapa de todo mundo no tema, efeito pra todos, acerto garantido, fecha e recarga
+  await p.evaluate((i) => {
+    APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 });
+    APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {} });
+    APP.mexer(i.pj, { 'd.maestria.barreiras': 4, 'd.dominio': { nome: 'Jardim de Teste', tipo: 'imediato', dado: '2d6', cond: 'imobilizado', condT: 1, efeito: 'Flores de vidro brotam do chão', cor: '#2266ff', padrao: 'gelo' } });
+  }, ids); await p.waitForTimeout(450);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/tecnicas'); await p.waitForSelector('.ficha .dom-card');
+  ok(await p.isVisible('.dom-card .dom-amostra') && /Letal de Efeito Imediato · 16 PEA e 4 PE por turno/.test(await txt('.dom-card')) && /acerto garantido/.test(await txt('.dom-card')), 'cartão Expansão de Domínio na aba Técnicas com custo e acerto garantido');
+  await p.setInputFiles('.dom-card input[data-arquivo="dom-textura"]', { name: 'd.png', mimeType: 'image/png', buffer: Buffer.from(pngSh.split(',')[1], 'base64') }); await p.waitForTimeout(500);
+  ok(/^data:image\/jpeg/.test(await p.evaluate((i) => APP.ficha(i).d.dominio.img || '', ids.pj)) && await p.isVisible('.dom-card select[data-k="dominio.ajuste"]'), 'textura própria do domínio entra na ficha');
+  await larguraOk('cartão Expansão de Domínio');
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha .dom-bt');
+  ok(/Expandir: Jardim de Teste/.test(await txt('.ficha .dom-bt')), 'botão Expandir na aba Combate');
+  const dx0 = await p.evaluate((i) => APP.c(i).atual, ids.pj);
+  await p.evaluate(() => { REGRAS._teste = REGRAS.teste; REGRAS.teste = function (a, b) { const r = REGRAS._teste(a, b); r.total = Math.max(r.total, 18); r.falha = false; return r; }; });
+  await clicar(p, '.ficha .dom-bt'); await p.waitForTimeout(1300);
+  await p.evaluate(() => { REGRAS.teste = REGRAS._teste; delete REGRAS._teste; APP.estado.palco = null; APP.render(); });
+  const dx1 = await p.evaluate((i) => { const f = APP.ficha(i.pj), rs = APP.estado.rolagens;
+    return { a: APP.c(i.pj).atual, cb: f.d.combate, doms: APP.dominiosAtivos().length, tkDom: Object.values(APP.estado.tokens).some((t) => t.tipo === 'dom'),
+      uso: rs.find((r) => /^Expansão de Domínio/.test(r.titulo)), at: rs.find((r) => r.titulo === 'Jardim de Teste' && r.alvoId === i.npc), npc: APP.ficha(i.npc).d.cond || {}, bq: APP.domBloqueia(i.npc), nome: APP.nome(f, i.pj) }; }, ids);
+  ok(dx1.cb.dominio && dx1.cb.potencial && dx1.a.pea === dx0.pea - 16 && dx1.a.pe === dx0.pe - 4, 'expandir paga 16 PEA e 4 PE e liga o 120%');
+  ok(dx1.doms === 1 && !dx1.tkDom && dx1.uso && dx1.uso.acao === 'uso' && /Flores de vidro/.test(dx1.uso.efeito || ''), 'o domínio vai pra mesa com o que ele faz (e não vira peça)');
+  ok(dx1.at && dx1.at.ok && dx1.at.sr && dx1.at.dt === 0 && dx1.at.cond === 'imobilizado' && dx1.npc.imobilizado, 'efeito imediato: acerto garantido em quem está dentro, sem reação');
+  ok(dx1.bq === dx1.nome, 'dentro do domínio dos outros, só o dono usa técnica inata');
+  ok(await p.isVisible('.ficha .dom-c') && /Flores de vidro/.test(await txt('.ficha .dom-c')) && /Desfazer/.test(await txt('.ficha .dom-bt')), 'aba Combate mostra o domínio aberto e o Desfazer');
+  await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab-dom');
+  ok(await p.locator('.tab-dom').count() === 2 && /url\("data:image\/jpeg/.test(await p.getAttribute('.tab-mundo .tab-dom', 'style')) && /Jardim de Teste/.test(await txt('.tab-dom-b')), 'o mapa troca pro tema do domínio (com a textura) e o aviso aparece');
+  await clicar(p, '.tab-dom-t');
+  ok(/Flores de vidro/.test(await txt('.tab-dom-b')) && /acerta sem rolar/.test(await txt('.tab-dom-b')), 'tocar no aviso mostra o que o domínio faz');
+  await larguraOk('mapa com domínio');
+  await p.evaluate((pj) => APP.tique({ rodada: 90, turno: 0, ordem: [{ id: pj }] }, { rodada: 89 }), ids.pj); await p.waitForTimeout(500);
+  const dx2 = await p.evaluate((i) => ({ cb: APP.ficha(i).d.combate, doms: APP.dominiosAtivos().length, tv: REGRAS.travas(APP.ficha(i).d) }), ids.pj);
+  ok(!dx2.cb.dominio && dx2.cb.domRec === 8 && !dx2.cb.potencial && !dx2.doms && dx2.tv.tec && dx2.tv.por.includes('domrec') && !(await p.locator('.tab-dom').count()), 'efeito imediato fecha na vez seguinte: mapa volta e a inata fica 8 turnos em recarga');
+  await p.evaluate((i) => {
+    APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 });
+    APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {} }); APP.mexer(i.pj, { 'd.maestria.barreiras': 0, 'd.dominio': null, 'd.combate.domRec': null });
+  }, ids); await p.waitForTimeout(450);
 
   // versão nova do site: quem está com a cópia velha recarrega sozinho uma vez e depois vê o aviso
   const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..');

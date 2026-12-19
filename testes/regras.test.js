@@ -456,6 +456,21 @@ t('catálogo da loja: todo dano rola, preço e espaço em todos, melhorias com p
   assert.strictEqual(L.salarios.g3, 17000);
   assert.ok(L.lista.filter(function (it) { return it.cat === 'fogo'; }).every(function (it) { return !it.branca && it.alcance > 0; }));
 });
+t('Expansão de Domínio: custo, recarga, raio, colisão e Barreiras pelo livro', function () {
+  var d = R.nova(); d.maestria.barreiras = 4;
+  var x = R.dominio({ tipo: 'terreno', dado: '4d10', cond: 'imobilizado', condT: 2 }, d);
+  assert.ok(x.pea === 22 && x.pe === 6 && x.por === 'rodada' && x.rec === 8 && x.raio === 40 && x.mod === 0 && x.garantido && x.pronto && x.pode && x.dado === '4d10' && x.cond === 'imobilizado' && x.condT === 2);
+  var im = R.dominio({ tipo: 'imediato', incompleto: true }, d);
+  assert.ok(im.pea === 20 && im.pe === 10 && im.garantido && !im.pronto && im.precisa === 3);
+  var ti = R.dominio({ tipo: 'terreno', incompleto: true, raio: 80 }, d);
+  assert.ok(ti.pea === 25 && ti.pe === 14 && ti.raio === 20 && ti.mod === 2 && !ti.garantido);
+  var nl = R.dominio({ tipo: 'naoletal', incompleto: true, dado: '2d6' }, d);
+  assert.ok(nl.pea === 20 && nl.pe === 4 && nl.rec === 6 && !nl.letal && !nl.garantido && !nl.incompleto);
+  assert.strictEqual(R.dominio({ raio: 10 }, d).mod, 5); assert.strictEqual(R.dominio({ raio: 100 }, d).mod, -2); assert.strictEqual(R.dominio({ raio: 190 }, d).mod, -5);
+  d.maestria.barreiras = 3; assert.ok(!R.dominio({}, d).pode && R.dominio({ incompleto: true }, d).pode);
+  d.combate = { domRec: 3 }; assert.ok(R.travas(d).tec && R.travas(d).por.indexOf('domrec') >= 0);
+  d.combate.dominio = { em: 1 }; assert.ok(!R.travas(d).tec);
+});
 
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

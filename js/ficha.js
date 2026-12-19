@@ -84,7 +84,8 @@
     var bts = '<div class="linha bts">' +
       '<button class="bt pri" data-a="nova" data-v="pj">+ Nova ficha</button>' +
       '<label class="bt fan arq">Importar<input type="file" accept=".json,application/json" data-arquivo="importar" hidden></label></div>';
-    var html = '<div class="inicio"><a class="guia-l" href="#/guia"><i aria-hidden="true">?</i>Como usar o site, pra jogador e mestre</a>';
+    var html = '<div class="inicio"><a class="guia-l" href="#/guia"><i aria-hidden="true">?</i>Como usar o site, pra jogador e mestre</a>' +
+      '<a class="guia-l" href="#/livro"><i aria-hidden="true">§</i>Regras do livro: DT, ataque, condições, golpes marciais</a>';
     html += U.cartao('呪', APP.gm && !local ? 'Fichas da mesa' : 'Suas fichas', bts + lista(minhas, 'Nenhuma ficha ainda. Crie a sua ou importe um arquivo.'), 'principal',
       local ? '<span class="tag">local</span>' : '');
     if (outras.length) html += U.cartao('人', APP.gm ? 'Jogadores' : 'Outros personagens', lista(outras, ''));
@@ -140,6 +141,7 @@
         '<button class="chip dom' + (cb.domSimples ? ' on' : '') + '" data-a="dom-simples" aria-pressed="' + !!cb.domSimples + '">' + (cb.domSimples ? 'Domínio Simples ligado: acerto garantido não vale em você. Desligar' : 'Domínio Simples <small>8 PEA · 2 PE por rodada</small>') + '</button>';
     }
     var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
+    if (APP.dominiosHtml) html += APP.dominiosHtml(id);
 
     var conds = D.CONDICOES.map(function (k) {
       return '<button class="chip' + (d.cond && d.cond[k.id] ? ' on' : '') + '" data-a="cond" data-v="' + k.id + '">' + k.nome + '</button>';
@@ -172,8 +174,15 @@
       var tc = c.tecnicas[t.id];
       return '<li data-key="u' + h(t.id) + '"><div><b>' + h(t.nome || 'Técnica') + '</b><small>' + tc.pea + ' PEA · ' + tc.pe + ' PE' + (tc.drenagem ? ' · ' + tc.drenagem + '/turno' : '') + ' · ' + tc.alcance + ' m · ' + tc.duracao + ' t' + (t.dado ? ' · ' + h(t.dado) : '') +
         (t.pvCusto && R.rolar(t.pvCusto) ? ' · perde ' + h(t.pvCusto) + ' PV' : '') + (n(t.trocaPV) > 0 ? ' · ' + n(t.trocaPV) + ' PV = 1 PEA' : '') + '</small></div>' +
-        '<button class="bt pri" data-a="usar" data-v="' + h(t.id) + '">Usar</button></li>';
+        (R.lista(t.formas).length && APP.tecFormas ? '<span class="usar-f">' + APP.tecFormas(id, t).map(function (x) {
+          var fm = t.formas[x.forma] || {};
+          return x.carga === 'espera' ? '<button class="bt mini" disabled>' + h(fm.nome || 'Forma') + ' <small>' + h(APP.cargaTxt(id, x)) + '</small></button>' :
+            '<button class="bt mini' + (x.carga === 'pronta' ? ' pri' : '') + '" data-a="usar" data-v="' + h(x.v) + '">' + (x.carga === 'carregar' ? 'Carregar ' : x.carga === 'pronta' ? 'Soltar ' : '') + h(fm.nome || 'Forma') + '</button>';
+        }).join('') + '</span>' : '<button class="bt pri" data-a="usar" data-v="' + h(t.id) + '">Usar</button>') + '</li>';
     }).join('') + '</ul>' : '<p class="nota">Nenhuma técnica. Crie na aba Técnicas.</p>';
+    var bqd = APP.domBloqueia && APP.domBloqueia(id);
+    if (bqd) lt = '<p class="trava">Dentro do domínio de <b>' + h(bqd) + '</b>: só o dono usa técnica inata.</p>' + lt;
+    if (APP.domBotaoHtml && d.dominio && d.dominio.nome) lt += '<div class="dom-usar">' + APP.domBotaoHtml(id) + '</div>';
     html += U.cartao('術', d.inata && d.inata.nome ? h(d.inata.nome) : 'Técnicas', lt);
     if (APP.abas.combateExtras) html += APP.abas.combateExtras(id, f, c, d);
     if (APP.abas.mesaViva && APP.banco.tipo !== 'local') html += APP.abas.mesaViva();
@@ -384,11 +393,23 @@
     return { o: o, extra: extra, pv: pv };
   }
   APP.pagarTec = pagarTec;
-  A.usar = function (tid, x, el) {
+  A.usar = function (v, x, el) {
+    var pv0 = String(v).split(':'), tid = pv0[0], forma = pv0[1] || '';
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), t = f.d.tecnicas[tid], tc = c.tecnicas[tid];
     if (!t) return;
-    var tv = R.travas(f.d), info = R.tecAlvo(t, f.d);
+    if (forma && !(t.formas && t.formas[forma])) forma = '';
+    var tv = R.travas(f.d), info = R.tecAlvo(t, f.d, forma), s = { tipo: 'tec', id: tid, forma: forma };
     if (tv.tec) { APP.toast(APP.nome(f, id) + ' está ' + APP.nomeCond(tv.por.filter(function (k) { return k !== 'agarrado'; })[0] || tv.por[0]) + ': não pode usar técnica agora.'); return; }
+    var bq = APP.domBloqueia && APP.domBloqueia(id);
+    if (bq) { APP.toast('Dentro da Expansão de Domínio de ' + bq + ', só o dono usa técnica inata. Soco, arma e Físico ainda dá.'); return; }
+    /* forma que carrega: carregar não precisa de alvo; soltar precisa */
+    var fx = forma && APP.tecFormas ? APP.tecFormas(id, t, tid).filter(function (y) { return y.forma === forma; })[0] : null;
+    if (fx && fx.carga) {
+      var al0 = APP.alvoDe && APP.alvoDe(id);
+      if (fx.carga !== 'pronta' || al0 || (info.area && info.centro === 'eu')) APP.atacar(id, fx.carga === 'pronta' && al0 ? al0.id : null, s);
+      else APP.toast('Escolha o alvo (no mapa ou no cartão Alvo) pra soltar ' + fx.nome + '.');
+      return;
+    }
     var erro = pagar(c, tc, {});
     if (erro) { APP.toast(erro); return; }
     if (n(t.trocaPV) > 0) {
@@ -398,8 +419,8 @@
       return;
     }
     var al = APP.alvoDe && APP.alvoDe(id);
-    if (APP.atacar && info.ataque && info.area && info.centro === 'eu') { APP.atacar(id, null, { tipo: 'tec', id: tid }); return; }
-    if (al && APP.atacar && info.ataque) { APP.atacar(id, al.id, { tipo: 'tec', id: tid }); return; }
+    if (APP.atacar && info.ataque && info.area && info.centro === 'eu') { APP.atacar(id, null, s); return; }
+    if (al && APP.atacar && info.ataque) { APP.atacar(id, al.id, s); return; }
     var pg = pagarTec(id, tid), o = pg.o, extra = pg.extra, pv = pg.pv;
     var prot = info.uso === 'protege' && APP.protecaoLigar && APP.protecaoLigar(id, tid, o);
     APP.mexer(id, o);
@@ -561,7 +582,7 @@
   /* ---------- listas (técnicas, golpes, votos, repertório, equipamento) ---------- */
   var MODELOS = {
     tecnicas: function () { return { nome: 'Nova técnica', efeitos: '', nEfeitos: 2, alcance: 0, duracao: 0, melhorias: 0, lim: { custo: 0, exaustao: 0, drenagem: 0, recarga: 0, outras: 0 }, max: false, reversao: false, dado: '', texto: '' }; },
-    marcial: function () { return { nome: 'Golpe marcial', melhorias: 0, dado: '', texto: '' }; },
+    marcial: function () { return { nome: 'Golpe marcial', melhorias: 0, dado: '', texto: '', ef: { dano: 1 } }; },
     votos: function () { return { t: '' }; },
     repertorio: function () { return { t: '', b: 0, attr: 'intelecto' }; },
     equip: function () { return { nome: '', q: 1, espaco: 1, dado: '', pesada: false, texto: '' }; }
@@ -623,6 +644,25 @@
       '<p class="nota mini">Rouba vida: quem usou recupera essa parte de todo PV que o alvo perder (50 = metade). Com condição, vale enquanto ela durar, de qualquer dano.</p></div>';
   }
 
+  /* formas de usar a mesma técnica (ex.: só empurrar, ou carregar uma rodada e prender). Cada forma troca o que acontece no alvo */
+  function formasHtml(t, p) {
+    var conds = [['', 'Nenhuma']].concat(D.CONDICOES.filter(function (x) { return !x.auto; }).map(function (x) { return [x.id, x.nome]; }));
+    var l = R.lista(t.formas).map(function (fm) {
+      var q = p + 'formas.' + fm.id + '.';
+      return '<div class="item forma" data-key="fm' + h(fm.id) + '">' + U.campo('Nome da forma', q + 'nome', fm.nome || '', { ph: 'ex.: Carregada' }) +
+        '<div class="linha">' + U.chk('Carrega 1 rodada antes de soltar', q + 'carrega', !!fm.carrega) + U.chk('Sem dano', q + 'semDano', !!fm.semDano) + '</div>' +
+        '<div class="grade2">' + U.sel('Condição', q + 'cond', fm.cond || '', conds) + U.campo('Turnos', q + 'condT', n(fm.condT), { num: true, min: 0, max: 20 }) + '</div>' +
+        '<div class="grade3">' + U.campo('Dano por turno', q + 'contDado', fm.contDado || '', { ph: 'ex.: 2d6' }) + U.campo('Turnos', q + 'contT', n(fm.contT), { num: true, min: 0, max: 20 }) +
+        U.campo('Nome', q + 'contNome', fm.contNome || '', { ph: 'ex.: Sangramento' }) + '</div>' +
+        U.campo('Empurra (quadrados)', q + 'empurra', n(fm.empurra), { num: true, min: 0, max: 10 }) +
+        '<button class="bt perigo mini" data-a="item-apagar" data-v="' + h(p + 'formas.' + fm.id) + '" data-n="' + h(fm.nome || 'esta forma') + '">Apagar forma</button></div>';
+    }).join('');
+    return '<div class="no-alvo"><h4 class="sub">Formas de usar</h4>' +
+      '<p class="nota mini">Pra técnica que tem mais de um jeito de usar. Cada forma vira um botão no combate e troca o que acontece no alvo (o resto, como dado, alcance e custo, é o da técnica). ' +
+      'Com "Carrega", o primeiro toque gasta e carrega; o botão vira Soltar na rodada seguinte, sem gastar de novo. Sem forma nenhuma, vale o bloco de cima.</p>' + l +
+      '<button class="bt fan mini" data-a="item-novo" data-v="' + h(p + 'formas') + '">+ Forma de usar</button></div>';
+  }
+
   /* Área de Efeito do livro: raio = alcance da técnica, em volta de quem usa */
   A['tec-area'] = function (tid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), t = f && f.d.tecnicas && f.d.tecnicas[tid]; if (!t) return;
@@ -658,7 +698,7 @@
         U.campo('Máx. de PEA por uso', p + 'trocaMax', n(t.trocaMax), { num: true, min: 0, max: 999 }) + '</div>' +
         '<p class="nota mini">Troca em 0 = não troca. Com troca, o botão Usar pergunta quanto PEA recuperar e tira o PV sozinho, sempre deixando 1 PV.</p>' +
         U.area('Descrição', p + 'texto', t.texto) +
-        noAlvo(t, d, p) +
+        noAlvo(t, d, p) + formasHtml(t, p) +
         U.sel('Efeito no mapa', p + 'fx', t.fx || '', FX_OPS) +
         '<p class="nota mini">No automático o site escolhe pelo nome e pela descrição da técnica.</p>' +
         '<button class="bt perigo mini" data-a="item-apagar" data-v="tecnicas.' + h(t.id) + '" data-n="' + h(t.nome) + '">Apagar técnica</button></div></details>';
@@ -667,6 +707,7 @@
       '<div class="tecs">' + lista + '</div><button class="bt pri" data-a="item-novo" data-v="tecnicas">+ Nova técnica</button>', '', U.conta('PT', c.pt.gasto, c.pt.total));
     var av = c.avisos.filter(function (a) { return /técnica|Técnica|PT|efeitos|reversão/.test(a); });
     if (av.length) html += U.cartao('注', 'Conferir', U.avisos(av), 'aviso');
+    if (APP.dominioCard) html += APP.dominioCard(id, f, c, d);
     return html;
   };
 
@@ -686,14 +727,29 @@
     });
     html += U.cartao('専', 'Especialização', U.campo('Especialização técnica', 'espec', d.espec) + U.chk('Especialização avançada (2 PM, a partir do Semi-Grau 1)', 'especAv', d.especAv));
     var gm = R.lista(d.marcial).map(function (gl) {
-      var p = 'marcial.' + gl.id + '.';
-      return '<div class="item" data-key="m' + h(gl.id) + '"><div class="grade2">' + U.campo('Golpe', p + 'nome', gl.nome) + U.campo('Dado', p + 'dado', gl.dado, { ph: 'ex.: 2d6' }) + '</div>' +
+      var p = 'marcial.' + gl.id + '.', mi = R.marcial(gl, d, c.desarmado), ef = gl.ef || {}, lm = gl.lim || {};
+      var passos = function (lista, q, v) {
+        return '<div class="grade2 passos mc-ef">' + lista.map(function (e) {
+          return '<div class="lim"><span>' + h(e.nome) + '<small>' + h(e.txt) + '</small></span>' + U.passo(p + q + '.' + e.id, n(v[e.id]), 0, e.max, e.nome) + '</div>';
+        }).join('') + '</div>';
+      };
+      var conta = 'efeitos ' + mi.efeitos + ' · ' + mi.livres + ' de graça · limitações ' + mi.lims;
+      var faz = '<p class="mc-faz"><b>No ataque:</b> ' + h(R.marcialTxt(mi).join(' · ')) + '.</p>' +
+        (mi.livro && mi.falta ? '<p class="aviso-erro">Faltam ' + mi.falta + ' limitação' + (mi.falta > 1 ? 'ões' : '') + ': cada efeito além dos de graça pede uma (ou +1 PM de melhoria).</p>' : '') +
+        (!mi.livro ? '<p class="nota mini">Golpe sem efeitos marcados: vale o Dado escrito e o que o texto disser. Marque os efeitos abaixo pra seguir o livro.</p>' : '');
+      var armas = [['', 'Desarmado (Físico d4)']].concat(R.lista(d.equip).filter(function (it) { return it.dado; }).map(function (it) { return [it.id, it.nome || 'Arma']; }));
+      return '<details class="tec mc" data-key="m' + h(gl.id) + '"' + abrirNovo(gl.id) + '><summary><b>' + h(gl.nome || 'Golpe marcial') + '</b><span class="tec-c">' + h(R.marcialTxt(mi).slice(0, 3).join(' · ')) + '</span>' +
+        '<span class="tec-e">' + (2 + n(gl.melhorias)) + ' PM · ' + conta + '</span></summary><div class="tec-corpo">' +
+        '<div class="grade2">' + U.campo('Golpe', p + 'nome', gl.nome, { ph: 'ex.: Gancho' }) + U.sel('Com', p + 'arma', gl.arma || '', armas) + '</div>' + faz +
+        '<h4 class="sub">Efeitos <small>' + conta + '</small></h4>' + passos(D.MARCIAL_EF, 'ef', ef) +
+        '<h4 class="sub">Limitações</h4>' + passos(D.MARCIAL_LIM, 'lim', lm) +
         '<div class="linha"><span class="nota">Melhorias (custa ' + (2 + n(gl.melhorias)) + ' PM)</span>' + U.passo(p + 'melhorias', n(gl.melhorias), 0, 10) + '</div>' +
+        (!mi.livro ? U.campo('Dado (golpe sem efeitos marcados)', p + 'dado', gl.dado, { ph: 'ex.: 2d6' }) : '') +
         U.area('Como funciona', p + 'texto', gl.texto) +
-        '<div class="linha">' + (gl.dado && R.rolar(gl.dado) ? '<button class="bt" data-a="rolar-item" data-v="marcial.' + h(gl.id) + '">Rolar ' + h(gl.dado) + '</button>' : '') +
-        '<button class="bt perigo mini" data-a="item-apagar" data-v="marcial.' + h(gl.id) + '" data-n="' + h(gl.nome) + '">Apagar</button></div></div>';
+        '<div class="linha"><button class="bt perigo mini" data-a="item-apagar" data-v="marcial.' + h(gl.id) + '" data-n="' + h(gl.nome) + '">Apagar</button></div></div></details>';
     }).join('');
-    html += U.cartao('武', 'Arte marcial', '<p class="nota">Cada golpe custa 2 PM, +1 por melhoria (tira uma limitação ou põe mais um efeito). No combate ele aparece junto do Soco: acerta com Físico contra a DT, sem PEA, ação completa. Escreva em "Como funciona" o que ele faz (ex.: "deixa o alvo Derrubado", "múltiplos alvos") que o ataque já aplica.</p>' + gm + '<button class="bt fan" data-a="item-novo" data-v="marcial">+ Golpe marcial</button>');
+    html += U.cartao('武', 'Arte marcial', '<p class="nota">A Arte Marcial é o estilo (Boxe, Capoeira); cada golpe dela fica aqui. Golpe custa 2 PM e vem com 2 efeitos de graça; efeito a mais pede uma limitação, e +1 PM tira uma limitação ou dá mais um efeito. No combate ele aparece junto do Soco: acerta com Físico contra a DT, sem PEA, ação completa, efeito de 1 turno. Sem Dano Direto não tira PV.</p>' +
+      '<p class="nota mini"><a href="#/livro/marcial">Regras e exemplos dos golpes marciais</a></p>' + gm + '<button class="bt fan" data-a="item-novo" data-v="marcial">+ Golpe marcial</button>');
     var alma = U.chk('Reforçar a própria alma', 'almaVis.reforcar', d.almaVis.reforcar) + U.chk('Ver o contorno da alma', 'almaVis.contorno', d.almaVis.contorno) +
       U.chk('Voto: Encarnação (4 PA em Intelecto, não ser Maldição)', 'encarnacao', d.encarnacao, c.esp.maldicao);
     html += U.cartao('魂', 'Alma', alma);

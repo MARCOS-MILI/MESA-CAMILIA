@@ -12,7 +12,7 @@
 
   function eu() { return APP.estado.user ? APP.estado.user.uid : ''; }
   function local() { return !!APP.banco && APP.banco.tipo === 'local'; }
-  function nomeCond(id) { if (id === 'domsimples') return 'em Domínio Simples'; var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
+  function nomeCond(id) { if (id === 'domsimples') return 'em Domínio Simples'; if (id === 'domrec') return 'com a inata em recarga (depois do domínio)'; var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
   APP.nomeCond = nomeCond;
   function condDe(id) { return D.CONDICOES.filter(function (x) { return x.id === id; })[0]; }
   function rodada() { var c = APP.estado.combate; return c && c.ordem && c.ordem.length ? n(c.rodada, 1) : 0; }
@@ -112,13 +112,71 @@
     return APP.dtDe(aid);
   }
   function pub(aid) { var a = (APP.alvos(null) || []).filter(function (x) { return x.id === aid; })[0]; return a ? a.pub : nomeF(aid); }
-  /* s: {tipo: 'golpe', qual, flash} | {tipo: 'tec', id} | {tipo: 'fisica', id} */
+  /* ---------- formas de usar a técnica e carregar ----------
+     Técnica com formas (t.formas) vira um botão por forma. Forma que carrega: o primeiro toque paga e marca d.carga.{técnica} = {f, r, em};
+     na rodada seguinte o botão vira Soltar, que ataca sem pagar de novo. */
+  function nomeForma(t, fm) { return fm ? String(t.nome || 'Técnica').replace(/[.\s]+$/, '') + ': ' + (fm.nome || 'Forma') : (t.nome || 'Técnica'); }
+  APP.nomeForma = nomeForma;
+  /* livro (Liberação de carga): a técnica carregada sai no começo de qualquer turno depois, sem refazer o teste de execução.
+     No combate: pronta quando a vez andou (rodada ou turno depois do que carregou). Fora do combate: pronta logo. */
+  function vezAgora() { var cb = APP.estado.combate, r = rodada(); return { r: r, tu: r ? n(cb.turno) : 0 }; }
+  function cargaDe(fid, tid, fmid) {
+    var f = APP.ficha(fid), cg = f && f.d.carga && f.d.carga[tid];
+    if (!cg || cg.f !== fmid) return 'carregar';
+    var v = vezAgora();
+    if (!v.r || !n(cg.r)) return 'pronta';
+    return v.r > n(cg.r) || (v.r === n(cg.r) && v.tu > n(cg.tu)) ? 'pronta' : 'espera';
+  }
+  APP.tecFormas = function (fid, t, tid) {
+    var f = APP.ficha(fid), l = R.lista(t.formas); tid = tid || t.id;
+    if (!l.length) return [{ v: tid, forma: '', nome: t.nome || 'Técnica', info: R.tecAlvo(t, f.d), carga: '' }];
+    return l.map(function (fm) {
+      return { v: tid + ':' + fm.id, forma: fm.id, nome: nomeForma(t, fm), info: R.tecAlvo(t, f.d, fm.id), carga: fm.carrega ? cargaDe(fid, tid, fm.id) : '' };
+    });
+  };
+  /* texto curto do botão da forma que carrega */
+  APP.cargaTxt = function (fid, x) {
+    if (x.carga === 'carregar') return 'rola e paga agora, solta depois que a vez passar';
+    if (x.carga === 'espera') return 'carregando, solta quando a vez passar';
+    if (x.carga === 'pronta') { var cg = APP.ficha(fid).d.carga[x.v.split(':')[0]] || {}; return 'carregada com ' + n(cg.tot) + ', já paga'; }
+    return '';
+  };
+  /* carregar: paga e já rola o teste de execução (fica guardado e vale no Soltar) */
+  function carregar(ator, f, t, s, fm) {
+    var c = APP.c(ator), info = R.tecAlvo(t, f.d, s.forma);
+    var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
+    var res = R.teste(c.attr[info.atk], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, info.atk)), v = vezAgora();
+    p.o['d.carga.' + s.id] = { f: s.forma, r: v.r, tu: v.tu, em: Date.now(), tot: n(res.total), crit: !!res.critico, falha: !!res.falha, txt: String(res.texto || '').slice(0, 120) };
+    emSi(p.o, f, ator, t, info);
+    APP.mexer(ator, p.o);
+    var nome = nomeForma(t, fm), nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === info.atk; })[0] || {}).curto || info.atk;
+    var quando = v.r ? 'Solta a partir da próxima vez, sem rolar de novo.' : 'Solta quando quiser, sem rolar de novo.';
+    APP.toast(nome + ': carregando com ' + res.total + '. ' + quando);
+    return APP.rolagem(ator, nome + ' (carregando)', { total: res.total, texto: ('Execução (' + nomeAt + '): ' + res.texto + '. ' + quando + ' ' + (p.extra || '')).trim(), critico: res.critico, falha: res.falha }, { acao: 'uso', fx: t.fx || '' });
+  }
+  A['carga-x'] = function (tid, x, el) {
+    var id = APP.fichaDe(el), o = {}; if (!id) return;
+    o['d.carga.' + tid] = null; APP.mexer(id, o); APP.render();
+  };
+
+  /* s: {tipo: 'golpe', qual, flash} | {tipo: 'tec', id, forma} | {tipo: 'fisica', id} */
   APP.atacar = function (ator, aid, s) {
     if (s && s.tipo === 'sh') return atacarSh(ator, aid, s);
     var E = APP.estado, f = APP.ficha(ator), c = APP.c(ator); if (!f || !APP.pode(f) || !s) return null;
     var tv = R.travas(f.d);
     if (tv.agir) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não pode agir agora.'); return null; }
-    var t0 = s.tipo === 'tec' && f.d.tecnicas && f.d.tecnicas[s.id], info0 = t0 ? R.tecAlvo(t0, f.d) : null;
+    var bq = s.tipo === 'tec' && APP.domBloqueia(ator);
+    if (bq) { APP.toast('Dentro da Expansão de Domínio de ' + bq + ', só o dono usa técnica inata. Soco, arma e Físico ainda dá.'); return null; }
+    var domG = domGarantido(ator);
+    var t0 = s.tipo === 'tec' && f.d.tecnicas && f.d.tecnicas[s.id], fm0 = t0 && s.forma && t0.formas && t0.formas[s.forma] || null;
+    var info0 = t0 ? R.tecAlvo(t0, f.d, fm0 ? s.forma : '') : null, solta = false, cgS = null;
+    if (fm0 && fm0.carrega) {
+      if (tv.tec) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não usa técnica agora.'); return null; }
+      var cs = cargaDe(ator, s.id, s.forma);
+      if (cs === 'carregar') return carregar(ator, f, t0, s, fm0);
+      if (cs === 'espera') { APP.toast(nomeForma(t0, fm0) + ' ainda está carregando: solta quando a vez passar.'); return null; }
+      solta = true; cgS = Object.assign({}, f.d.carga[s.id]); /* guarda antes: pagar apaga a carga da ficha */
+    }
     var gm0 = s.tipo === 'marcial' && f.d.marcial && f.d.marcial[s.id], mi0 = gm0 ? R.marcial(gm0, f.d, c.desarmado) : null;
     var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos)) || !!(mi0 && mi0.area);
     if (!aid && !areaEu) return null;
@@ -151,12 +209,12 @@
       if (tv.tec) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não usa técnica agora.'); return null; }
       var info = info0; if (!info.ataque) return null;
       if (info.precisa && !area && !temCond(aid, info.precisa)) { APP.toast((t.nome || 'Técnica') + ' só funciona em alvo ' + nomeCond(info.precisa) + '.'); return null; }
-      var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
-      emSi(p.o, f, ator, t, info);
+      var p = solta ? { o: {}, extra: 'Carga solta (já paga).' } : APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
+      if (solta) p.o['d.carga.' + s.id] = null; else emSi(p.o, f, ator, t, info);
       APP.mexer(ator, p.o);
       /* +1 dado no alvo preso; técnica que só pega alvo preso já tem esse dado no número dela */
       var cp = info.precisa && D.CONDICOES.filter(function (x) { return x.id === info.precisa; })[0], somaPreso = preso && info.dado && !(cp && cp.maisDado);
-      G.titulo = t.nome || 'Técnica'; G.attr = info.atk; G.expr = somaPreso ? R.maisDados(info.dado, 1) : info.dado; G.dobrar = lm; G.extra = p.extra + (somaPreso ? ' +1 dado: alvo ' + preso + '.' : '');
+      G.titulo = nomeForma(t, fm0); G.attr = info.atk; G.expr = somaPreso ? R.maisDados(info.dado, 1) : info.dado; G.dobrar = lm; G.extra = p.extra + (somaPreso ? ' +1 dado: alvo ' + preso + '.' : '');
       /* técnica feita no soco ou na arma (a inversão na marreta): soma o dano do golpe */
       var gq = info.comGolpe === 'arma' ? armaDe(f) : info.comGolpe, gt = gq && APP.golpePrep(ator, gq, false);
       if (gt) {
@@ -168,15 +226,30 @@
       if (info.cont) G.cont = contTxt(info.cont);
     } else if (s.tipo === 'marcial') {
       if (!mi0) return null;
-      /* Técnica de Combate: Físico, sem PEA, ação completa */
-      G.titulo = gm0.nome || 'Golpe marcial'; G.attr = 'fisico'; G.expr = preso ? R.maisDados(mi0.dado, 1) : mi0.dado; G.dobrar = lm;
-      G.cond = mi0.cond; G.condT = mi0.condT; G.emp = mi0.empurra; G.fx = 'impacto';
-      G.extra = ('Arte Marcial (ação completa).' + (preso ? ' +1 dado: alvo ' + preso + '.' : '')).trim();
+      /* Técnica de Combate: Físico, sem PEA, ação completa. Exaustão cobra PE; Imprecisão pode falhar antes de tudo */
+      G.titulo = gm0.nome || 'Golpe marcial'; G.attr = 'fisico'; G.expr = mi0.dado ? (preso ? R.maisDados(mi0.dado, 1) : mi0.dado) : ''; G.bonus = n(mi0.bonus); G.dobrar = lm;
+      G.cond = mi0.cond; G.condT = mi0.condT; G.emp = mi0.empurra; G.fx = 'impacto'; G.atk = n(mi0.atkMod); G.golpes = mi0.golpes; G.sr = mi0.sr;
+      if (mi0.cont) G.cont = contTxt(mi0.cont);
+      G.extra = ('Arte Marcial (ação completa).' + (preso && mi0.dado ? ' +1 dado: alvo ' + preso + '.' : '') + (mi0.golpes > 1 ? ' ' + mi0.golpes + ' golpes, cada um -4 no acerto.' : '') + (mi0.sr ? ' Quebra de Guarda: -2 no acerto, sem reação.' : '')).trim();
+      var oM = {};
+      if (mi0.pe) {
+        if (c.atual.pe < mi0.pe) { APP.toast((gm0.nome || 'O golpe') + ' gasta ' + mi0.pe + ' PE (Exaustão) e só tem ' + c.atual.pe + '.'); return null; }
+        oM['d.dano.pe'] = n(f.d.dano && f.d.dano.pe) + mi0.pe; if (c.atual.pe === mi0.pe) oM['d.cond.desmaiado'] = true;
+        G.extra += ' Gastou ' + mi0.pe + ' PE.';
+      }
+      if (Object.keys(oM).length) APP.mexer(ator, oM);
+      if (mi0.imprecisao) {
+        var im = R.rolar('1d6');
+        if (im.total <= mi0.imprecisao) {
+          APP.toast((gm0.nome || 'O golpe') + ': Imprecisão, saiu ' + im.total + ' no 1d6. Falhou.');
+          return APP.rolagem(ator, G.titulo, { total: 0, texto: 'Imprecisão: saiu ' + im.total + ' no 1d6 (falha até ' + mi0.imprecisao + '). O golpe não sai.' }, { acao: 'uso', fx: 'impacto' });
+        }
+      }
     } else if (s.tipo === 'fisica') {
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
     } else return null;
-    var res = R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk));
+    var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk));
     /* 20 natural no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico) {
@@ -187,25 +260,39 @@
     if (md && G.expr) { G.expr += '+' + md.dado; G.extra += ' +' + md.dado + ': alvo ' + md.nome + '.'; }
     var nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === G.attr; })[0] || {}).curto || G.attr;
     res.texto = 'Acerto (' + nomeAt + '): ' + res.texto;
-    var dano = null;
-    if (G.expr) {
-      var rd = R.rolar(G.expr);
-      if (rd) {
-        var txt = rd.texto;
-        if (G.bonus) { rd.total += G.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + G.bonus + ' = ' + rd.total; }
-        if (G.dobrar) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
-        else if (G.crit) { rd.total *= 2; txt += ' × 2 (crítico) = ' + rd.total; }
-        dano = { v: Math.max(0, rd.total), txt: txt };
-      }
+    function rolarDano() {
+      var rd = R.rolar(G.expr); if (!rd) return null;
+      var txt = rd.texto;
+      if (G.bonus) { rd.total += G.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + G.bonus + ' = ' + rd.total; }
+      if (G.dobrar) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
+      else if (G.crit) { rd.total *= 2; txt += ' × 2 (crítico) = ' + rd.total; }
+      return { v: Math.max(0, rd.total), txt: txt };
     }
+    var dano = G.expr ? rolarDano() : null;
+    /* Múltiplos Golpes: um dano por golpe; o golpe i acerta com o total - 4*i */
+    var golpes = [];
+    if (n(G.golpes) > 1) for (var gi = 0; gi < n(G.golpes); gi++) golpes.push(gi === 0 ? dano : (G.expr ? rolarDano() : null));
     var acertou = false, alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados((info0 || mi0).area) : 0, nomes = [], ultimo = null;
     alvos.forEach(function (x, i) {
-      var dt = dtPara(ator, x.id), dtUsada = dt === null || dt === undefined ? 0 : dt;
-      var ok = res.falha ? false : res.critico ? true : res.total >= dtUsada;
+      /* Expansão de Domínio letal: o ataque do dono acerta sem rolar e sem reação (Domínio Simples do alvo cancela) */
+      var gar = domG && !domSimplesEm(x.id), rx = gar && res.falha ? Object.assign({}, res, { falha: false, texto: res.texto + ' (acerto garantido)' }) : res;
+      var dt = dtPara(ator, x.id), dtUsada = gar ? 0 : dt === null || dt === undefined ? 0 : dt;
+      var ok = rx.falha ? false : rx.critico ? true : rx.total >= dtUsada, dx = dano;
       var opt = { acao: 'ataque', alvo: { id: x.id, nome: pub(x.id), dt: dtUsada }, fx: G.fx, efeito: G.efeito, extra: G.extra, flash: G.flash };
+      if (gar) opt.extra = (opt.extra + ' Acerto garantido (Expansão de Domínio).').trim();
+      else if (domG) opt.extra = (opt.extra + ' Domínio Simples: sem acerto garantido.').trim();
+      if (golpes.length) {
+        var acs = golpes.map(function (gd, i) { return gar || (!rx.falha && ((i === 0 && rx.critico) || rx.total - 4 * i >= dtUsada)); });
+        var nAc = acs.filter(Boolean).length;
+        ok = nAc > 0;
+        dx = G.expr ? { v: golpes.reduce(function (sm, gd, i) { return sm + (acs[i] && gd ? gd.v : 0); }, 0),
+          txt: golpes.map(function (gd, i) { return (i + 1) + 'º ' + (acs[i] ? (gd ? gd.v : 0) : 'errou'); }).join(', ') } : null;
+        opt.extra = (opt.extra + ' Acertou ' + nAc + ' de ' + golpes.length + ' golpes.').trim();
+      }
       if (ok) {
         acertou = true;
-        if (dano) { opt.dano = dano.v; opt.danoTxt = dano.txt; }
+        if (dx) { opt.dano = dx.v; opt.danoTxt = dx.txt; }
+        if (G.sr || gar) opt.sr = true;
         var emp = G.fisica === 'empurrar' ? Math.max(1, Math.min(4, 1 + Math.floor((res.total - dtUsada) / 5))) : area && G.borda ? Math.max(1, Math.min(10, raioQ - x.d)) : G.emp;
         if (G.cond) { opt.cond = G.cond; opt.condT = G.condT; }
         if (G.cont) opt.cont = G.cont;
@@ -219,8 +306,10 @@
       /* na área, só o último aparece grande no meio, com a lista de todos */
       if (i < alvos.length - 1) { opt.quieto = true; opt.semPalco = true; }
       else if (area) opt.extra = ((info0 && info0.presos ? 'Em todos os presos: ' : 'Área: ') + nomes.join(', ') + '. ' + (G.extra || '')).trim();
-      ultimo = APP.rolagem(ator, G.titulo, res, opt);
+      ultimo = APP.rolagem(ator, G.titulo, rx, opt);
     });
+    /* Imobilizar do golpe marcial: quem segura fica preso junto */
+    if (mi0 && mi0.emSi && acertou) { var oS = {}; emSi(oS, f, ator, { nome: gm0.nome || 'Golpe marcial' }, { emSi: mi0.emSi, emSiT: mi0.emSiT }); APP.mexer(ator, oS); }
     /* Flash Negro que acerta: quem acertou recupera 5 PE, ganha o 120% e a Visualização (o alvo perde 5 PE no aplicar) */
     if (G.flash && acertou && APP.flashFeito) APP.flashFeito(ator);
     return ultimo;
@@ -320,7 +409,7 @@
       }
       return;
     }
-    var reage = aut && podeReagir(r.alvoId, k) && !protecaoPara(r.alvoId, r);
+    var reage = aut && !r.sr && podeReagir(r.alvoId, k) && !protecaoPara(r.alvoId, r);
     if (aplica) aplicar(r, 'levou');
     if (!reage || (!f && !tokDe(r.alvoId))) return;
     pend[k] = { r: r, t: setTimeout(function () { if (pend[k]) { delete pend[k]; APP.render(); } }, 25000) };
@@ -619,6 +708,149 @@
     else if (APP.gm && escreve(r.ficha)) setTimeout(vai, 8000 + (parseInt(String(eu()).replace(/\W/g, '').slice(-4), 36) || 0) % 4000);
   }
 
+  /* ---------- Expansão de Domínio ----------
+     Ficha: d.dominio = {nome, tipo, incompleto, raio, dado, cond, condT, todos, efeito, cor, padrao, img, ajuste}.
+     Aberto: d.combate.dominio = {em, r, pot} e uma peça tipo 'dom' (fdom = ficha do dono) que todo mundo lê: o mapa troca pro tema
+     e mostra o que ele faz. Fechar: recarga da inata (d.combate.domRec). Peça 'dom' fica fora de APP.estado.tokens (vai em dominios). */
+  function domSimplesEm(aid) { var f = APP.ficha(aid); return !!(f && f.d.combate && f.d.combate.domSimples); }
+  function domGarantido(fid) {
+    var f = APP.ficha(fid), cb = f && f.d.combate; if (!cb || !cb.dominio) return false;
+    return R.dominio(f.d.dominio, f.d).garantido;
+  }
+  APP.domGarantido = domGarantido;
+  /* peça de domínio cuja ficha já fechou (ex.: voltou de um mapa guardado) não conta; quem manda na ficha apaga */
+  APP.dominiosAtivos = function () {
+    var M = APP.estado.dominios || {};
+    return Object.keys(M).filter(function (k) {
+      var f = APP.ficha(M[k].fdom); if (!f || (f.d.combate && f.d.combate.dominio)) return true;
+      if (APP.pode(f) && !velhos[k]) { velhos[k] = 1; APP.banco.apagarToken(k).catch(function () { }); }
+      return false;
+    }).map(function (k) { return Object.assign({ tk: k }, M[k]); }).sort(function (a, b) { return n(a.em) - n(b.em); });
+  };
+  var velhos = {};
+  /* dentro do domínio de outro, só o dono usa técnica inata: devolve o nome do domínio que trava (ou '') */
+  APP.domBloqueia = function (fid) {
+    var l = APP.dominiosAtivos().filter(function (x) { return x.fdom !== fid; });
+    var f = APP.ficha(fid); if (f && f.d.combate && f.d.combate.dominio) return '';
+    return l.length ? (l[l.length - 1].por || 'outro') : '';
+  };
+  function lado(aid) {
+    var f = APP.ficha(aid); if (f) return f.tipo === 'pj' ? 'pj' : 'npc';
+    var p = tokDe(aid); if (p && p.t.fsh) { var g2 = APP.ficha(p.t.fsh); return g2 && g2.tipo === 'pj' ? 'pj' : 'npc'; }
+    return 'npc';
+  }
+  /* quem está dentro: todos no raio, menos o dono e os shikigamis dele; sem "pega todos", só o outro lado */
+  function dentroDom(fid, info) {
+    var meu = lado(fid);
+    return (APP.naArea ? APP.naArea(fid, null, info.raio) : []).filter(function (x) {
+      var p = tokDe(x.id); if (p && p.t.fsh === fid) return false;
+      return info.todos || lado(x.id) !== meu;
+    });
+  }
+  function domEfeitoTxt(f, fid, info, dm) {
+    var nm = APP.nome(f, fid), l = [];
+    if (info.garantido) l.push('todo ataque de ' + nm + ' acerta sem rolar e sem reação (Domínio Simples cancela)');
+    else if (info.letal) l.push('o ataque do domínio rola a cada vez (incompleto)');
+    l.push(nm + ' com 120% de potencial');
+    if (info.pronto && (info.dado || info.cond)) l.push((info.tipo === 'imediato' ? 'ao abrir' : 'na vez de ' + nm) + ', em quem está dentro: ' + [info.dado, info.cond ? nomeCond(info.cond) + ' ' + info.condT + 't' : ''].filter(Boolean).join(' e '));
+    l.push('só ' + nm + ' usa técnica inata aqui');
+    return ((dm.efeito ? String(dm.efeito).trim() + ' · ' : '') + l.join(' · ')).slice(0, 300);
+  }
+  APP.domEfeitoTxt = function (fid) { var f = APP.ficha(fid); if (!f) return ''; return domEfeitoTxt(f, fid, R.dominio(f.d.dominio, f.d), f.d.dominio || {}); };
+  function tirarPecasDom(fid) {
+    var M = APP.estado.dominios || {};
+    Object.keys(M).forEach(function (k) { if (M[k].fdom === fid) { delete M[k]; APP.banco.apagarToken(k).catch(function () { }); } });
+  }
+  function fimDom(fid, o) {
+    var f = APP.ficha(fid), cb = f.d.combate || {}, info = R.dominio(f.d.dominio, f.d);
+    o['d.combate.dominio'] = null; o['d.combate.domRec'] = info.rec;
+    if (cb.dominio && cb.dominio.pot) o['d.combate.potencial'] = null;
+    tirarPecasDom(fid);
+  }
+  APP.expandir = function (fid) {
+    var f = APP.ficha(fid), c = APP.c(fid); if (!f || !APP.pode(f)) return null;
+    var d = f.d, dm = d.dominio || {}, info = R.dominio(dm, d), cb = d.combate || {}, nm = APP.nome(f, fid), tv = R.travas(d);
+    if (!dm.nome) { APP.toast('Dê um nome pro domínio na aba Técnicas.'); return null; }
+    if (tv.agir) { APP.toast(nm + ' está ' + nomeCond(tv.por[0]) + ': não pode expandir agora.'); return null; }
+    if (cb.domSimples) { APP.toast('Desligue o Domínio Simples antes de expandir.'); return null; }
+    if (cb.dominio) { APP.toast('O domínio de ' + nm + ' já está aberto.'); return null; }
+    if (n(cb.domRec) > 0) { APP.toast('A inata está em recarga: faltam ' + n(cb.domRec) + ' turnos pra expandir de novo.'); return null; }
+    if (!info.pode && !APP.gm) { APP.toast('Precisa de Barreiras ' + info.precisa + ' na Maestria pra essa expansão.'); return null; }
+    var minimo = c.livreDoMinimo ? 0 : 1;
+    if (c.atual.pea - info.pea < minimo || c.atual.pe < info.pe) { APP.toast('Expandir custa ' + info.pea + ' PEA e ' + info.pe + ' PE (sobrando 1 PEA).'); return null; }
+    var res = R.teste(c.attr.jujutsu, n(cb.bonus) + R.penal(d, 'jujutsu')), titulo = 'Expansão de Domínio: ' + String(dm.nome).slice(0, 50);
+    var abriu = !res.falha && (res.critico || res.total >= 18);
+    if (!abriu) {
+      APP.toast('Não abriu: ' + res.total + ' contra DT 18.');
+      return APP.rolagem(fid, titulo, { total: res.total, texto: 'Execução (JUJ): ' + res.texto + ' contra DT 18. Não abriu (não gasta).', critico: res.critico, falha: res.falha }, { acao: 'teste', fx: 'energia' });
+    }
+    var o = {}, r = rodada();
+    o['d.dano.pea'] = c.pea - (c.atual.pea - info.pea); o['d.dano.pe'] = c.pe - (c.atual.pe - info.pe);
+    if (c.atual.pe - info.pe === 0) o['d.cond.desmaiado'] = true;
+    o['d.combate.dominio'] = { em: Date.now(), r: r, pot: !cb.potencial };
+    if (!cb.potencial) o['d.combate.potencial'] = true;
+    APP.mexer(fid, o); APP.enviar(fid);
+    var pc = APP.pecaDe(fid), m = APP.mapaAtual ? APP.mapaAtual() : { w: 20, h: 14 };
+    var cor = /^#[0-9a-f]{6}$/i.test(dm.cor || '') ? dm.cor : '#7b3cff', img = /^data:image\//.test(dm.img || '') && dm.img.length < 115000 ? dm.img : '';
+    var ef = domEfeitoTxt(f, fid, info, dm);
+    var doc = { dono: f.tipo === 'pj' && f.dono ? f.dono : eu(), ficha: '', tipo: 'dom', fdom: fid, nome: String(dm.nome).slice(0, 40), por: String(nm).slice(0, 40), cor: cor,
+      padrao: String(dm.padrao || 'abismo').slice(0, 12), foto: img, ajuste: dm.ajuste === 'repetir' ? 'repetir' : 'cobrir', ef: ef, garantido: info.garantido, letal: info.letal,
+      tipoDom: info.tipo, inc: info.incompleto, x: pc ? n(pc.t.x) : Math.floor(n(m.w) / 2), y: pc ? n(pc.t.y) : Math.floor(n(m.h) / 2), raio: info.raio, tam: 1, oculto: false, em: Date.now() };
+    if (!APP.gm) doc.dono = eu();
+    tirarPecasDom(fid);
+    APP.banco.criarToken(doc).catch(function (e) { APP.erroBanco && APP.erroBanco(e, 'abrir o domínio'); });
+    var out = APP.rolagem(fid, titulo, { total: res.total, texto: 'Execução (JUJ): ' + res.texto + ' contra DT 18. Abriu! Gastou ' + info.pea + ' PEA e ' + info.pe + ' PE. ' + info.nomeTipo + '.', critico: res.critico },
+      { acao: 'uso', efeito: ef, fx: 'energia' });
+    if (info.tipo === 'imediato' && info.pronto && (info.dado || info.cond)) setTimeout(function () { atacarDom(fid); }, 700);
+    APP.render();
+    return out;
+  };
+  APP.domDesfazer = function (fid) {
+    var f = APP.ficha(fid); if (!f || !APP.pode(f) || !(f.d.combate && f.d.combate.dominio)) { tirarPecasDom(fid); APP.render(); return; }
+    var o = {}; fimDom(fid, o); APP.mexer(fid, o); APP.enviar(fid);
+    var info = R.dominio(f.d.dominio, f.d);
+    APP.rolagem(fid, 'Desfez a Expansão de Domínio', { total: 0, texto: (f.d.dominio && f.d.dominio.nome ? f.d.dominio.nome + ': ' : '') + 'o mapa volta. Inata em recarga por ' + info.rec + ' turnos.' }, { acao: 'uso', fx: 'energia', quieto: true });
+    APP.render();
+  };
+  /* o efeito pronto em todos dentro (Efeito Imediato ao abrir; Terreno na vez do dono). Garantido: acerta sem rolar e sem reação */
+  function atacarDom(fid) {
+    var f = APP.ficha(fid), c = APP.c(fid); if (!f || !c) return;
+    var dm = f.d.dominio || {}, info = R.dominio(dm, f.d), nm = String(dm.nome || 'Domínio').slice(0, 60);
+    var alvos = dentroDom(fid, info); if (!alvos.length) { APP.toast(nm + ': ninguém dentro pra pegar.'); return; }
+    var res = R.teste(c.attr.jujutsu, n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, 'jujutsu')), dano = info.dado ? R.rolar(info.dado) : null, nomes = [];
+    alvos.forEach(function (x, i) {
+      var simples = domSimplesEm(x.id), gar = info.garantido && !simples, dt = gar ? 0 : n(APP.dtDe(x.id));
+      var rx = gar ? { total: res.total, texto: 'acerto garantido', critico: false, falha: false } : res;
+      var ok = gar || (!res.falha && (res.critico || res.total >= dt));
+      var opt = { acao: 'ataque', alvo: { id: x.id, nome: pub(x.id), dt: dt }, fx: 'energia' };
+      if (ok) {
+        if (dano) { opt.dano = dano.total; opt.danoTxt = dano.texto; }
+        if (info.cond) { opt.cond = info.cond; opt.condT = info.condT; }
+        if (gar) opt.sr = true;
+        if (escreve(x.id)) opt.ap = true;
+      }
+      nomes.push(pub(x.id) + (ok ? '' : ' (escapou)') + (simples ? ' (Domínio Simples)' : ''));
+      if (i < alvos.length - 1) { opt.quieto = true; opt.semPalco = true; }
+      else opt.extra = 'Dentro do domínio: ' + nomes.join(', ') + '.';
+      APP.rolagem(fid, nm, rx, opt);
+    });
+  }
+  APP.atacarDom = atacarDom;
+  /* na vez do dono: Efeito Imediato fecha; os outros pagam a manutenção (sem energia, fecha) e o Terreno ataca de novo */
+  function domTique(id, f, c0, o, fim) {
+    var d = f.d, cb = d.combate || {};
+    if (cb.dominio && c0) {
+      var info = R.dominio(d.dominio, d);
+      if (info.tipo === 'imediato') { fimDom(id, o); fim.push('a Expansão de Domínio (efeito imediato)'); return; }
+      var pea = c0.pea - (o['d.dano.pea'] !== undefined ? n(o['d.dano.pea']) : n(d.dano && d.dano.pea));
+      var pe = c0.pe - (o['d.dano.pe'] !== undefined ? n(o['d.dano.pe']) : n(d.dano && d.dano.pe));
+      if (pea - info.pea < (c0.livreDoMinimo ? 0 : 1) || pe - info.pe < 0) { fimDom(id, o); fim.push('a Expansão de Domínio (sem energia)'); return; }
+      o['d.dano.pea'] = c0.pea - (pea - info.pea); o['d.dano.pe'] = c0.pe - (pe - info.pe);
+      APP.toast(APP.nome(f, id) + ': Expansão de Domínio −' + info.pea + ' PEA, −' + info.pe + ' PE.');
+      if (info.pronto && (info.dado || info.cond)) setTimeout(function () { atacarDom(id); }, 300);
+    } else if (n(cb.domRec) > 0) o['d.combate.domRec'] = n(cb.domRec) <= 1 ? null : n(cb.domRec) - 1;
+  }
+
   /* ---------- turnos: condições acabam e o dano por turno rola (o mestre, no Próximo turno) ---------- */
   function tiqueFicha(id, rod) {
     var f = APP.ficha(id); if (!f || !APP.pode(f)) return;
@@ -649,6 +881,7 @@
         APP.toast(APP.nome(f, id) + ': Domínio Simples −8 PEA, −2 PE.');
       }
     } else if (n(cb.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(cb.domSimplesRec) <= 1 ? null : n(cb.domSimplesRec) - 1;
+    domTique(id, f, c0, o, fim);
     /* condição que dá dano sozinha (Queimando 2d6, Envenenado 2d6, Sangrando 2d6, Eletrificado 2d8): no começo da vez, a partir da rodada depois do golpe */
     D.CONDICOES.forEach(function (cd) {
       if (!cd.dano || !(d.cond && d.cond[cd.id])) return;
@@ -730,6 +963,14 @@
         (p.contra ? '; quem atacou leva ' + h(p.contra.dado || 'o golpe') + ' de volta' + (p.contra.c !== 'dano' ? ' e fica ' + h(nomeCond(p.contra.c)) : '') : '') + '.' +
         (n(p.dren) ? ' Gasta ' + n(p.dren) + ' PEA por turno; sem PEA, desliga.' : '') + '</small></div>' +
         '<button class="bt mini" data-a="protecao-tirar" data-v="' + h(p.id) + '">Desligar</button></li>');
+    });
+    /* técnica carregando (forma que carrega): solta na rodada seguinte */
+    Object.keys(d.carga || {}).forEach(function (tid) {
+      var cg = d.carga[tid], t = d.tecnicas && d.tecnicas[tid]; if (!cg || !t) return;
+      var fm = t.formas && t.formas[cg.f], pr = cargaDe(id, tid, cg.f) === 'pronta';
+      l.push('<li class="cd-i cg" data-key="cg' + h(tid) + '"><div><b>' + h(nomeForma(t, fm)) + '</b> <span class="tag">' + (pr ? 'carregada' : 'carregando') + '</span>' +
+        '<small>' + (pr ? 'Pronta com ' + n(cg.tot) + ' na execução: solte pelo botão da técnica (já está paga).' : 'Execução ' + n(cg.tot) + '. Solta quando a vez passar.') + '</small></div>' +
+        '<button class="bt mini menos" data-a="carga-x" data-v="' + h(tid) + '" aria-label="Desistir da carga">×</button></li>');
     });
     return l.length ? '<ul class="cds">' + l.join('') + '</ul><p class="nota mini">No combate, o Próximo turno do mestre conta os turnos e rola o dano por turno sozinho.</p>' : '';
   };

@@ -46,7 +46,15 @@
       '**Anulado** não usa técnica nem Jujutsu, mas anda, soca e usa arma.',
       'Flash Negro dá **120% de potencial** (+1 em todos os atributos até o fim do combate) e tira 1 turno das suas recargas.',
       'Quem tem **Anti-Domínio 1** na Maestria ganha o botão **Domínio Simples** no Status: ligar gasta 8 PEA e 2 PE, e paga de novo a cada vez sua. Ligado, acerto garantido não vale em você, mas você não usa técnica. Desligar dá 2 turnos de recarga.',
-      'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira. Se ela tem Drenagem, gasta PEA no começo da sua vez e desliga quando o PEA acaba.'
+      'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira. Se ela tem Drenagem, gasta PEA no começo da sua vez e desliga quando o PEA acaba.',
+      'Técnica com mais de um jeito de usar (**Formas de usar**, na aba Técnicas) mostra um botão por forma. A forma que carrega tem **Carregar**: rola e paga na hora, e na sua vez seguinte vira **Soltar**, que acerta com o resultado guardado, sem pagar de novo.'
+    ]],
+    ['領', 'Expansão de Domínio', [
+      'Na aba **Técnicas**, cartão **Expansão de Domínio**: nome, tipo (Terreno, Efeito Imediato ou Não letal), incompleta ou não, o dano e a condição em quem está dentro, o raio e o texto do que ele faz.',
+      'O visual é seu: escolha a **cor** e o **padrão** (chamas, correntes, olhos, gelo...) ou mande uma **imagem como textura**. Ao expandir, o mapa de todo mundo troca pra esse visual.',
+      'Pelo livro precisa de **Barreiras 3** (incompleta) ou **4** (completa) na Maestria. O botão **Expandir** fica na aba Combate e no Agir com (aba Técnica): é ação completa, Jujutsu contra DT 18. Se não abrir, não gasta nada.',
+      'Aberto, aparece pra todos o que o domínio faz (toque no aviso em cima do mapa). Letal completo: todo ataque seu acerta sem rolar e sem reação, a não ser em quem está com **Domínio Simples**. Dentro dele, só o dono usa técnica inata.',
+      '**Efeito Imediato** pega quem está dentro ao abrir e fecha na sua vez seguinte. **Terreno** pega de novo e cobra a manutenção a cada vez sua, e fecha sozinho quando a energia não dá. **Desfazer** fecha antes. Ao fechar, a técnica inata fica 8 turnos em recarga (6 no não letal).'
     ]],
     ['的', 'Atacar alguém', [
       'Só dá pra atacar quem está no **mapa**. O jeito mais rápido: no Mapa, **toque na sua peça**, escolha o que fazer (Prisão, soco, empurrar...) e depois **toque em quem**.',
@@ -54,7 +62,7 @@
       'Técnica em área (com raio em metros) pega todo mundo dentro, cada um contra a própria DT, aliado também. Se a área é em volta de você, sai na hora, sem escolher alvo. Pelo livro, a Área de Efeito é o alcance da técnica em volta de quem usa: na técnica, o botão **Área de Efeito do livro** já põe isso.',
       'Técnica que dá uma ordem pra todos que você prendeu (**Uma ordem pega todos que você prendeu**, como todas as correntes esmagando juntas) sai na hora, sem alvo e sem alcance, em cada um que está preso por você.',
       'Técnica feita no soco ou na arma (**Soma o dano do golpe**): um acerto só, com o dado da técnica mais o da arma e o seu Físico.',
-      'Golpe de **Arte Marcial** (de quem não tem técnica inata) aparece no Atacar, junto do Soco: acerta com Físico, não gasta PEA e aplica o que estiver escrito em Como funciona (Derrubado, Sangrando, múltiplos alvos).',
+      'Golpe de **Arte Marcial** aparece no Atacar, junto do Soco: corpo a corpo, sem PEA, acerta com Físico. Na ficha você marca os **efeitos do livro** (Dano Direto, Múltiplos Golpes, Quebra de Guarda, Derrubar...) e as **limitações**; o botão já diz o que ele faz, e sem Dano Direto ele não tira PV. Exemplos em **Regras do livro**, parte Golpe marcial.',
       'Também dá pra tocar na peça de quem você quer atacar e usar as abas de lá.',
       'Aparece a **DT pra acertar** (a Velocidade dele com as condições: 0 se Imobilizado, 3 a menos se Derrubado) e três abas: **Atacar**, **Técnica** e **Físico**.',
       'Um toque faz tudo: rola o acerto (2d10 + atributo) contra a DT e, se **acertou**, já rola o dano. Em **Acerto com** você escolhe o atributo do soco ou da arma.',
@@ -112,6 +120,7 @@
       'É mestre quem tem o e-mail do Google na lista das **regras do Firebase** (no console), ou quem outro mestre escolheu aqui no site.',
       'Pra tornar mestre alguém que entra com usuário e senha: a pessoa entra no site uma vez, e você vai em **Mesa**, cartão **Quem é mestre**, **Tornar mestre**. O site dela recarrega sozinho.',
       'Se aparecer o cartão **Regras do Firebase** na Mesa, o console ainda está com as regras velhas: toque em **Copiar regras** e cole em console.firebase.google.com, **Firestore Database**, **Regras**, **Publicar**. O site funciona assim mesmo, mas as rolagens chegam mais devagar nos outros.',
+      'Se o Firebase recusar alguma coisa, o cartão **Erros do Firebase** na Mesa diz onde foi e o que costuma ser. **Copiar** leva a lista pra mandar pra quem arruma o site.',
       'O mestre ganha a aba **Mesa** e vê todas as fichas. O resto é jogador e vê só a própria ficha.'
     ]],
     ['帳', 'Antes da sessão', [
@@ -196,6 +205,7 @@
         '<div class="linha bts"><button class="bt pri" data-a="convite-copiar">Copiar</button>' +
         '<a class="bt fan" href="https://wa.me/?text=' + encodeURIComponent(APP.convite()) + '" target="_blank" rel="noopener">Mandar no WhatsApp</a></div>');
     } else html += '<p class="nota centro"><a class="bt link" href="#/guia/mestre">É o mestre? Veja a parte do mestre</a></p>';
+    html += '<a class="guia-l" href="#/livro"><i aria-hidden="true">§</i>Regras do livro em tabelas (DT, ataque, condições, golpes marciais, domínio)</a>';
     html += '<p class="centro"><a class="bt fan" href="#/">' + (logado ? 'Voltar pras fichas' : 'Voltar pra entrada') + '</a></p>';
     return html + '</div>';
   };

@@ -354,15 +354,17 @@
     juntar(pecas, m);
     MIRA = !pr && APP.miraInfo ? APP.miraInfo() : null;
     return '<div class="tab' + (pr ? ' preparo' : '') + (APP.nevoaModo ? ' pintando' : '') + (MIRA ? ' mirando' : '') + '" data-key="tab">' +
+      (!pr && APP.domForaHtml ? APP.domForaHtml() : '') +
       '<div class="tab-mundo" style="width:' + W + 'px;height:' + H + 'px;transform:' + tf(v) + ';--z:' + v.z.toFixed(4) + '">' +
       '<img class="tab-fundo" src="' + m.url + '" alt="" draggable="false" width="' + W + '" height="' + H + '">' +
+      (!pr && APP.domMapaHtml ? APP.domMapaHtml() : '') +
       (m.grade ? '<div class="tab-grade"></div>' : '') +
       nevoaSvg(m) + miraAnel(m) +
       '<div class="tab-r">' + regua(m) + '</div>' +
       pecas.filter(function (o) { return o.t.tipo === 'obj'; }).concat(pecas.filter(function (o) { return o.t.tipo !== 'obj'; }))
         .map(function (o) { return peca(o.id, o.t, m); }).join('') +
       '<div class="tab-fx">' + (pr ? '' : fxMapa(m)) + '</div></div>' +
-      barra(m) + (pr ? avisoPreparo(pr) : !APP.nevoaModo && APP.iniMapaHtml ? APP.iniMapaHtml() : '') +
+      barra(m) + (pr ? avisoPreparo(pr) : !APP.nevoaModo && APP.iniMapaHtml ? APP.iniMapaHtml() : '') + (!pr && APP.domAvisoHtml ? APP.domAvisoHtml() : '') +
       (APP.nevoaModo ? barraNevoa() : MIRA ? APP.miraBarHtml() : painel(APP.sel && P[APP.sel])) + '</div>';
   };
   function barra(m) {

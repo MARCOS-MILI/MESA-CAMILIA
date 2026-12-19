@@ -251,19 +251,20 @@
   }
   Fire.prototype.ouvir = function (h) {
     var fs = this.fs, uid = this.user.uid, paradas = [];
-    function erro(e) { h.erro && h.erro(e); }
+    /* erro de uma escuta: diz qual parte do banco falhou (o app mostra o que fazer pelo código) */
+    function erro(onde) { return function (e) { h.erro && h.erro(e, onde); }; }
     if (this.gm) {
       var todas = {};
-      paradas.push(fs.collection('fichas').onSnapshot(function (s) { h.fichas(juntarSnap(todas, s)); }, erro));
-      paradas.push(fs.doc('mestre/notas').onSnapshot(function (s) { h.mestre(s.exists ? s.data() : {}); }, erro));
-      if (h.pessoas) paradas.push(fs.collection('pessoas').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.pessoas(m); }, erro));
-      if (h.mestres) paradas.push(fs.collection('mestres').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.mestres(m); }, erro));
+      paradas.push(fs.collection('fichas').onSnapshot(function (s) { h.fichas(juntarSnap(todas, s)); }, erro('fichas')));
+      paradas.push(fs.doc('mestre/notas').onSnapshot(function (s) { h.mestre(s.exists ? s.data() : {}); }, erro('anotações do mestre')));
+      if (h.pessoas) paradas.push(fs.collection('pessoas').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.pessoas(m); }, erro('pessoas')));
+      if (h.mestres) paradas.push(fs.collection('mestres').onSnapshot(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); h.mestres(m); }, erro('mestres')));
     } else {
       /* jogador: as próprias e as visíveis (duas consultas, porque as regras do Firestore exigem) */
       var minhas = {}, visiveis = {}, mm = {}, vv = {};
       var juntar = function () { h.fichas(Object.assign({}, visiveis, minhas)); };
-      paradas.push(fs.collection('fichas').where('dono', '==', uid).onSnapshot(function (s) { minhas = juntarSnap(mm, s); juntar(); }, erro));
-      paradas.push(fs.collection('fichas').where('visivel', '==', true).onSnapshot(function (s) { visiveis = juntarSnap(vv, s); juntar(); }, erro));
+      paradas.push(fs.collection('fichas').where('dono', '==', uid).onSnapshot(function (s) { minhas = juntarSnap(mm, s); juntar(); }, erro('fichas')));
+      paradas.push(fs.collection('fichas').where('visivel', '==', true).onSnapshot(function (s) { visiveis = juntarSnap(vv, s); juntar(); }, erro('fichas visíveis')));
     }
     /* virou mestre (ou deixou de ser) pelo site: avisa pra recarregar */
     var gm = this.gm, era = false;
@@ -275,24 +276,24 @@
     }, function () { }));
     paradas.push(fs.collection('rolagens').orderBy('em', 'desc').limit(MAX_ROL).onSnapshot(function (s) {
       var l = []; s.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); h.rolagens(l);
-    }, erro));
-    paradas.push(fs.doc('mesa/combate').onSnapshot(function (s) { h.combate(s.exists ? s.data() : null); }, erro));
-    function doc(p, f, vazio) { paradas.push(fs.doc(p).onSnapshot(function (s) { f(s.exists ? s.data() : vazio); }, erro)); }
-    function mapa(q, f) { var m = {}; paradas.push(q.onSnapshot(function (s) { f(juntarSnap(m, s)); }, erro)); }
+    }, erro('rolagens')));
+    paradas.push(fs.doc('mesa/combate').onSnapshot(function (s) { h.combate(s.exists ? s.data() : null); }, erro('iniciativa')));
+    function doc(p, f, vazio) { paradas.push(fs.doc(p).onSnapshot(function (s) { f(s.exists ? s.data() : vazio); }, erro(p))); }
+    function mapa(q, f, onde) { var m = {}; paradas.push(q.onSnapshot(function (s) { f(juntarSnap(m, s)); }, erro(onde))); }
     if (h.mapa) doc('mesa/mapa', h.mapa, null);
     if (h.fundo) doc('mesa/fundo', h.fundo, null);
     if (h.cel) doc('mesa/celular', h.cel, {});
     if (h.ajuda) doc('mesa/ajuda', h.ajuda, {});
     if (h.loja) doc('mesa/loja', h.loja, {});
-    if (h.tokens) mapa(this.gm ? fs.collection('tokens') : fs.collection('tokens').where('oculto', '==', false), h.tokens);
+    if (h.tokens) mapa(this.gm ? fs.collection('tokens') : fs.collection('tokens').where('oculto', '==', false), h.tokens, 'peças do mapa');
     function salvos(k, f) {
       paradas.push(fs.collection('mestre').where('k', '==', k).onSnapshot(function (s) {
         var m = {}; s.forEach(function (d) { m[d.id.slice(SALVO[k].length)] = semK(d.data()); }); f(m);
-      }, erro));
+      }, erro('mapas salvos')));
     }
     if (this.gm && h.cenas) salvos('cena', h.cenas);
     if (this.gm && h.guardadas) salvos('peca', h.guardadas);
-    if (h.linhas) mapa(fs.collection('linhas'), h.linhas);
+    if (h.linhas) mapa(fs.collection('linhas'), h.linhas, 'contatos do celular');
     if (h.msgs) {
       /* jogador: grupo, as que chegaram pra ele e as que ele mandou (três consultas, por causa das regras) */
       /* mestre: só as últimas (a conversa toda de semanas pesava pra abrir) */
@@ -307,7 +308,7 @@
           var tudo = {};
           Object.keys(partes).forEach(function (p) { Object.assign(tudo, partes[p]); });
           h.msgs(Object.keys(tudo).map(function (id) { return Object.assign({ id: id }, tudo[id]); }).sort(function (a, b) { return a.em - b.em; }).slice(-MAX_MSG));
-        });
+        }, 'mensagens');
       });
     }
     return function () { paradas.forEach(function (p) { p(); }); };

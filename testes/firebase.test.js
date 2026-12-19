@@ -51,11 +51,11 @@ function falso(R) {
       if (antes !== undefined) return false;
       /* falso:velhas = console com as regras da primeira versão (só os campos básicos) */
       const ks = localStorage.getItem('falso:velhas') === '1' ? ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'] :
-        ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap', 'vamp'];
+        ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico', 'acao', 'alvo', 'alvoId', 'dt', 'ok', 'efeito', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap', 'vamp', 'sr'];
       const txt = (k, max) => !(k in depois) || (typeof depois[k] === 'string' && depois[k].length <= max);
       const num = (k) => !(k in depois) || typeof depois[k] === 'number';
       return logado() && depois.uid === user.uid && Object.keys(depois).every((k) => ks.includes(k)) && typeof depois.texto === 'string' && depois.texto.length <= 300 &&
-        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp') && num('vamp') && (!('tec' in depois) || typeof depois.tec === 'boolean') && (!('ap' in depois) || typeof depois.ap === 'boolean');
+        txt('efeito', 300) && txt('alvo', 40) && txt('fx', 12) && txt('danoTxt', 120) && txt('cond', 20) && txt('cont', 40) && num('dano') && num('condT') && num('emp') && num('vamp') && (!('tec' in depois) || typeof depois.tec === 'boolean') && (!('ap' in depois) || typeof depois.ap === 'boolean') && (!('sr' in depois) || typeof depois.sr === 'boolean');
     }
     if (c === 'mesa' || c === 'mestre' || c === 'mestres') return mestre();
     if (c === 'pessoas') {

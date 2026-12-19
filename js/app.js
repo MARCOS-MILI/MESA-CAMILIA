@@ -71,7 +71,34 @@
     var c = fila[id]; delete fila[id]; clearTimeout(tempo[id]);
     if (!c || !APP.banco) return;
     /* o Firestore recusa na hora (sem promessa) dado inválido: vira o mesmo aviso, sem parar quem chamou */
-    Promise.resolve().then(function () { return APP.banco.gravar(id, c); }).catch(function (e) { APP.toast('Não salvou: ' + (e && (e.code || e.message) || 'erro')); });
+    Promise.resolve().then(function () { return APP.banco.gravar(id, c); }).catch(function (e) { APP.erroBanco(e, 'salvar a ficha ' + nomeDe(id)); });
+  };
+  function nomeDe(id) { var f = APP.estado.fichas[id]; return f && f.d && f.d.nome ? '"' + String(f.d.nome).slice(0, 30) + '"' : ''; }
+  /* ---------- erros do Firebase ----------
+     Guarda os últimos (cartão "Erros do Firebase" na Mesa, com Copiar) e diz em português o que aconteceu, pelo código.
+     O mesmo aviso não repete em menos de 1 minuto. */
+  var EXPLICA = {
+    'permission-denied': 'o Firebase não deixou (as regras coladas no console são antigas, ou essa conta não pode)',
+    'resource-exhausted': 'acabou a cota grátis do Firebase de hoje. Volta sozinha por volta das 5 da manhã',
+    'unavailable': 'sem conexão com o Firebase agora. Ele tenta de novo sozinho',
+    'deadline-exceeded': 'o Firebase demorou demais pra responder. Ele tenta de novo sozinho',
+    'invalid-argument': 'o site mandou um dado que o Firebase não aceita',
+    'failed-precondition': 'o Firebase pediu um ajuste (índice, ou o site aberto em muitas abas)',
+    'unauthenticated': 'a conta saiu. Entre de novo',
+    'not-found': 'isso já tinha sido apagado'
+  }, avisados = {};
+  APP.estado.errosBanco = [];
+  APP.explicaErro = function (cod) { return EXPLICA[cod] || ''; };
+  APP.erroBanco = function (e, onde, quieto) {
+    var E = APP.estado, cod = String((e && (e.code || e.name)) || 'erro').replace(/^(firestore|auth)\//, '');
+    E.errosBanco = [{ em: Date.now(), onde: String(onde || 'banco'), cod: cod, msg: String(e && e.message || '').slice(0, 160) }].concat(E.errosBanco || []).slice(0, 12);
+    /* regras antigas: o cartão da Mesa explica; ler a lista de quem entrou e a de mestres não atrapalha o jogo */
+    if (cod === 'permission-denied' && APP.gm && typeof regrasVelhas === 'function') regrasVelhas(true);
+    if (quieto || (cod === 'permission-denied' && /^(pessoas|mestres)$/.test(onde))) { APP.render(); return; }
+    var k = onde + ':' + cod; if (avisados[k] && Date.now() - avisados[k] < 60000) { APP.render(); return; }
+    avisados[k] = Date.now();
+    APP.toast('Firebase (' + onde + '): ' + (EXPLICA[cod] || cod) + '.' + (APP.gm ? ' Detalhes no cartão Erros do Firebase, na Mesa.' : ''));
+    APP.render();
   };
   APP.enviarTudo = function () { Object.keys(fila).forEach(APP.enviar); };
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') APP.enviarTudo(); });
@@ -84,6 +111,7 @@
     if (p[0] === 'mesa') return { tela: 'mesa' };
     if (p[0] === 'mapa') return { tela: 'mapa' };
     if (p[0] === 'guia') return { tela: 'guia', aba: p[1] || '' };
+    if (p[0] === 'livro') return { tela: 'livro', aba: p[1] || '' };
     if (p[0] === 'loja') return { tela: 'loja', aba: p[1] || 'vitrine' };
     if (p[0] === 'cel') return { tela: 'cel', c: p.slice(1).map(decodeURIComponent).join('/') };
     return { tela: 'inicio' };
@@ -164,6 +192,7 @@
     var E = APP.estado, r = APP.rota(), tela;
     if (E.modo === 'carregando') tela = APP.telas.carregando();
     else if (r.tela === 'guia' && APP.telas.guia) tela = APP.telas.guia(r);
+    else if (r.tela === 'livro' && APP.telas.livro) tela = APP.telas.livro(r);
     else if (E.modo === 'entrada' || E.modo === 'erro') tela = APP.telas.entrada();
     else if (r.tela === 'ficha') tela = E.fichas[r.id] ? APP.telas.ficha(r.id, r.aba) : (E.carregou ? APP.telas.sumiu() : APP.telas.carregando());
     else if (r.tela === 'mesa' && APP.gm && APP.telas.mesa) tela = APP.telas.mesa();
@@ -230,11 +259,13 @@
       '<button class="bt fan grande" data-a="entrar-local">Usar sem login (só neste aparelho)</button>' +
       '<p class="nota mini">Dentro do Discord ou do Instagram o login do Google não funciona. Abra no Chrome ou no Safari, ou use usuário e senha.</p>' +
       '<a class="guia-l" href="#/guia"><i aria-hidden="true">?</i>Como funciona o site</a>' +
+      '<a class="guia-l" href="#/livro"><i aria-hidden="true">§</i>Regras do livro em tabelas</a>' +
       '</section>';
   };
 
   /* lista de rolagens (todos veem) */
-  APP.rolTot = function (r) { return '<div class="rol-tot">' + (r.acao === 'uso' ? '<span class="k">術</span>' : r.acao === 'compra' ? '<span class="k">¥</span>' : APP.h(r.total)) + '</div>'; };
+  function kUso(r) { return /^Expansão de Domínio/.test(r.titulo || '') && r.acao === 'uso' ? '領域' : '術'; }
+  APP.rolTot = function (r) { return '<div class="rol-tot">' + (r.acao === 'uso' ? '<span class="k">' + kUso(r) + '</span>' : r.acao === 'compra' ? '<span class="k">¥</span>' : APP.h(r.total)) + '</div>'; };
   /* "contra Fulano · DT 13 · acertou", "Desviar contra 17 · conseguiu", "em Fulano" */
   APP.rolAlvo = function (r) {
     var h = APP.h; if (!r.alvo || r.acao === 'compra') return '';
@@ -270,7 +301,7 @@
       return '<div class="res' + (r.critico ? ' crit' : '') + (F.flash ? ' flash' : '') + '">' +
         '<p class="res-tit">' + (F.outro ? h(r.quem) + ': ' : '') + h(r.titulo) + (r.secreta ? ' <i>(secreta)</i>' : '') + '</p>' +
         (F.flash ? '<p class="res-flash"><span class="k">黒閃</span> Flash Negro</p>' : r.critico ? '<p class="res-flash">Crítico</p>' : F.falha ? '<p class="res-flash falha">Falha crítica</p>' : '') +
-        '<p class="res-tot" data-key="t' + h(r.em) + '">' + (r.acao === 'uso' ? '<span class="k">術</span>' : h(r.total)) + '</p>' +
+        '<p class="res-tot" data-key="t' + h(r.em) + '">' + (r.acao === 'uso' ? '<span class="k">' + kUso(r) + '</span>' : h(r.total)) + '</p>' +
         (r.alvo ? '<p class="res-alvo' + (r.dt !== undefined ? (r.ok ? ' deu' : ' naodeu') : '') + '">' + APP.rolAlvo(r) + '</p>' : '') +
         (APP.golpeResumo && APP.golpeResumo(r) ? '<p class="res-g">' + h(APP.golpeResumo(r)) + '</p>' : '') +
         '<p class="res-txt">' + h(r.texto) + (r.danoTxt ? '<br>Dano: ' + h(r.danoTxt) : '') + '</p>' +
@@ -353,6 +384,7 @@
     if (opt.tec) r.tec = true;
     if (opt.ap) r.ap = true;
     if (opt.vamp) r.vamp = Math.max(0, Math.min(100, Math.round(Number(opt.vamp) || 0)));
+    if (opt.sr) r.sr = true;
     if (opt.quem && !f) r.quem = String(opt.quem).slice(0, 40);
     if (opt.alvo && opt.alvo.nome) {
       r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
@@ -376,7 +408,7 @@
   };
   /* manda a rolagem. Se as regras do console ainda forem as velhas (só os campos básicos), o resto do golpe vai escondido no fim do texto */
   var BASE = ['uid', 'quem', 'ficha', 'titulo', 'texto', 'total', 'em', 'critico'];
-  var EXTRA = ['acao', 'alvo', 'alvoId', 'dt', 'ok', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap', 'vamp'], SEP = '\u2063';
+  var EXTRA = ['acao', 'alvo', 'alvoId', 'dt', 'ok', 'fx', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp', 'tec', 'ap', 'vamp', 'sr'], SEP = '\u2063';
   /* regras do console velhas: a Mesa mostra o cartão pra copiar as novas (sem aviso solto: o site funciona assim mesmo) */
   function regrasVelhas(sim) {
     try { if (sim) localStorage.setItem('cam:regras', '1'); else localStorage.removeItem('cam:regras'); } catch (e) { }
@@ -411,12 +443,12 @@
   function mandar(r) {
     var negou = function (e) { return e && e.code === 'permission-denied'; }, extra = Object.keys(r).length > BASE.length;
     var rolar = function (x) { return Promise.resolve().then(function () { return APP.banco.rolar(x); }); };
-    if (extra && velhasEm && Date.now() - velhasEm < 120000) { rolar(empacotar(r)).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); }); return; }
+    if (extra && velhasEm && Date.now() - velhasEm < 120000) { rolar(empacotar(r)).catch(function (e) { APP.erroBanco(e, 'rolagem'); }); return; }
     rolar(r).then(function () { if (extra) { velhasEm = 0; if (APP.estado.regrasVelhas) regrasVelhas(false); } }, function (e) { throw e; }).catch(function (e) {
       /* regras sem os campos mais novos. Se quem atacou já aplicou (ap), vai sem nenhum campo do golpe,
          pra ninguém aplicar de novo; senão, só sem tec e ap */
-      if (!negou(e) || !(r.tec || r.ap || r.vamp)) throw e;
-      var s = Object.assign({}, r), tira = r.ap ? ['tec', 'ap', 'vamp', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'] : ['tec', 'vamp'];
+      if (!negou(e) || !(r.tec || r.ap || r.vamp || r.sr)) throw e;
+      var s = Object.assign({}, r), tira = r.ap ? ['tec', 'ap', 'vamp', 'sr', 'dano', 'danoTxt', 'cond', 'condT', 'cont', 'emp'] : ['tec', 'vamp', 'sr'];
       tira.forEach(function (k) { delete s[k]; });
       if (r.ap && APP.golpeResumo && APP.golpeResumo(r)) s.texto = (s.texto + ' · ' + APP.golpeResumo(r)).slice(0, 300);
       return rolar(s);
@@ -425,7 +457,7 @@
       velhasEm = Date.now();
       if (APP.gm) regrasVelhas(true);
       return rolar(empacotar(r));
-    }).catch(function (e) { APP.toast('A rolagem não foi pra mesa: ' + (e.code || e.message)); });
+    }).catch(function (e) { APP.erroBanco(e, 'rolagem'); });
   }
   APP.rolarExpr = function (id, titulo, expr, opt) {
     var res = R.rolar(expr);
@@ -648,7 +680,7 @@
       if (s.modo !== 'ok') {
         APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false;
         APP.estado.fichas = {}; APP.estado.rolagens = []; APP.estado.combate = null;
-        APP.estado.tokens = {}; APP.estado.msgs = []; APP.estado.linhas = {}; APP.estado.linhasOk = false; APP.estado.mapa = null; APP.estado.fundo = null; APP.estado.cel = {};
+        APP.estado.tokens = {}; APP.estado.dominios = {}; APP.estado.msgs = []; APP.estado.linhas = {}; APP.estado.linhasOk = false; APP.estado.mapa = null; APP.estado.fundo = null; APP.estado.cel = {};
         APP.estado.pessoas = {}; APP.estado.mestres = {}; APP.estado.ajuda = {}; APP.estado.loja = {};
         APP.render(); return;
       }
@@ -664,7 +696,12 @@
         mestre: function (n) { APP.mestre = { texto: n.texto || '', nomes: n.nomes || {} }; APP.render(); },
         mapa: function (m) { APP.estado.mapa = m; APP.render(); },
         fundo: function (f) { APP.estado.fundo = f; APP.render(); },
-        tokens: function (t) { APP.estado.tokens = t; APP.aoTokens && APP.aoTokens(); APP.render(); },
+        tokens: function (t) {
+          /* a peça 'dom' (Expansão de Domínio aberta) não é peça do mapa: vira o tema do mapa pra todo mundo */
+          var tk = {}, dm = {};
+          Object.keys(t || {}).forEach(function (k) { if (t[k] && t[k].tipo === 'dom') dm[k] = t[k]; else tk[k] = t[k]; });
+          APP.estado.tokens = tk; APP.estado.dominios = dm; APP.aoTokens && APP.aoTokens(); APP.render();
+        },
         cenas: function (c) { APP.estado.cenas = c; APP.render(); },
         guardadas: function (g) { APP.estado.guardadas = g; APP.render(); },
         cel: function (c) { APP.estado.cel = c || {}; APP.render(); },
@@ -682,7 +719,7 @@
           APP.toast(sim ? 'Você virou mestre. Abrindo a Mesa...' : 'Você não é mais mestre.');
           setTimeout(function () { location.reload(); }, 1200);
         },
-        erro: function (e) { APP.toast('Erro no banco: ' + (e.code || e.message)); }
+        erro: function (e, onde) { APP.erroBanco(e, onde || 'banco'); }
       });
     });
   }

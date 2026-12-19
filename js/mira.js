@@ -38,10 +38,13 @@
       if (m) { r.q = APP.quadrados(m); r.txt = m + ' m'; }
     } else if (s.tipo === 'tec') {
       var t = f.d.tecnicas && f.d.tecnicas[s.id]; if (!t) return r;
-      var info = R.tecAlvo(t, f.d), mt = R.tecnica(t, { limax: !!(f.d.combate && f.d.combate.limax) }).alcance;
+      var info = R.tecAlvo(t, f.d, s.forma), mt = R.tecnica(t, { limax: !!(f.d.combate && f.d.combate.limax) }).alcance;
       r.q = APP.quadrados(mt); r.txt = r.q > 1 ? mt + ' m' : 'corpo a corpo';
       if (info.area) { r.area = APP.quadrados(info.area); r.eu = info.centro === 'eu'; r.areaM = info.area; }
       if (info.presos) { r.presos = true; r.eu = true; r.txt = 'todos que prendeu'; }
+      /* forma que ainda vai carregar: não precisa de alvo */
+      var fx = s.forma && APP.tecFormas ? APP.tecFormas(ator, t, s.id).filter(function (y) { return y.forma === s.forma; })[0] : null;
+      if (fx && fx.carga && fx.carga !== 'pronta') { r.eu = true; r.txt = 'carregar'; }
     } else if (s.tipo === 'marcial') {
       var gm = f.d.marcial && f.d.marcial[s.id], mi = gm && R.marcial(gm, f.d, (APP.c(ator) || {}).desarmado);
       if (mi && mi.area) { r.area = APP.quadrados(mi.area); r.eu = true; r.areaM = mi.area; r.txt = 'todos em volta'; }
@@ -67,7 +70,7 @@
     var p = String(v || '').split(':'), arg = p.slice(1).join(':');
     if (p[0] === 'golpe') return { tipo: 'golpe', qual: arg || 'punho' };
     if (p[0] === 'flash') return { tipo: 'golpe', qual: 'punho' };
-    if (p[0] === 'usar') return { tipo: 'tec', id: arg };
+    if (p[0] === 'usar') return { tipo: 'tec', id: p[1], forma: p[2] || '' };
     if (p[0] === 'fisica') return { tipo: 'fisica', id: arg };
     if (p[0] === 'marcial') return { tipo: 'marcial', id: arg };
     return null;
@@ -75,7 +78,7 @@
   function nomeAcao(fid, s) {
     if (s.tipo === 'sh') { var sa = shAcao(s); return nomeAtor(fid) + ': ' + (sa ? sa.nome : 'Golpe'); }
     var f = APP.ficha(fid);
-    if (s.tipo === 'tec') return ((f.d.tecnicas || {})[s.id] || {}).nome || 'Técnica';
+    if (s.tipo === 'tec') { var t = (f.d.tecnicas || {})[s.id] || {}; return APP.nomeForma ? APP.nomeForma(t, s.forma && t.formas && t.formas[s.forma]) : t.nome || 'Técnica'; }
     if (s.tipo === 'fisica') return (D.FISICAS.filter(function (a) { return a.id === s.id; })[0] || {}).nome || 'Ação';
     if (s.tipo === 'marcial') return ((f.d.marcial || {})[s.id] || {}).nome || 'Golpe marcial';
     if (s.flash) return 'Flash Negro';
@@ -137,25 +140,34 @@
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
       html += (APP.atkChips ? APP.atkChips(fid) : '') + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>') +
         armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>'); }).join('') +
-        R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = [mi.dado, mi.area ? 'todos em volta' : 'corpo a corpo'];
-          if (mi.cond) o.push(APP.nomeCond(mi.cond)); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>'); }).join('') +
+        R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = R.marcialTxt(mi).slice(0, 4);
+          if (!mi.area) o.splice(1, 0, 'corpo a corpo'); return bt('marcial:' + gm.id, 'bt', h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>'); }).join('') +
         '</div>' + (APP.flashNota ? APP.flashNota(c) : '');
     } else if (aba === 'tec' && tv.tec) {
       html += '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu.</p>';
     } else if (aba === 'tec') {
-      var tecs = R.lista(d.tecnicas);
-      html += tecs.length ? '<div class="tp-lista">' + tecs.map(function (t) {
-        var tc = c.tecnicas[t.id], info = R.tecAlvo(t, d), al = APP.alcance(fid, { tipo: 'tec', id: t.id }), o = [tc.pea + ' PEA'];
-        if (!info.ataque) {
-          o.push(info.uso === 'protege' ? 'protege ' + h(nome) : 'só avisa');
-          return bt(t.id, 'bt fan', h(t.nome || 'Técnica') + ' <small>' + o.join(' · ') + '</small>', 'usar');
-        }
-        if (info.dado) o.push(info.dado);
-        o.push(info.presos ? 'todos que você prendeu' : info.area ? 'área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '') : al.txt);
-        if (info.cond) o.push(APP.nomeCond(info.cond)); if (info.cont) o.push(info.cont.nome); if (info.empurra) o.push(info.borda && info.area ? 'joga pra borda' : 'joga ' + info.empurra);
-        if (info.precisa) o.push('só em alvo ' + APP.nomeCond(info.precisa));
-        return bt('usar:' + t.id, 'bt', h(t.nome || 'Técnica') + ' <small>' + h(o.join(' · ')) + '</small>');
+      var tecs = R.lista(d.tecnicas), bqd = APP.domBloqueia && APP.domBloqueia(fid);
+      if (bqd) { html += '<p class="trava">Dentro do domínio de <b>' + h(bqd) + '</b>: só o dono usa técnica inata.' + (d.dominio && d.dominio.nome ? ' Dá pra expandir o seu e colidir.' : '') + '</p>'; tecs = []; }
+      html += bqd ? '' : tecs.length ? '<div class="tp-lista">' + tecs.map(function (t) {
+        var tc = c.tecnicas[t.id], al = APP.alcance(fid, { tipo: 'tec', id: t.id });
+        return APP.tecFormas(fid, t).map(function (x) {
+          var info = x.info, o = x.carga === 'pronta' ? [] : [tc.pea + ' PEA'];
+          if (!info.ataque) {
+            o.push(info.uso === 'protege' ? 'protege ' + h(nome) : 'só avisa');
+            return bt(x.v, 'bt fan', h(x.nome) + ' <small>' + o.join(' · ') + '</small>', 'usar');
+          }
+          if (x.carga && x.carga !== 'pronta') {
+            o.push(APP.cargaTxt(fid, x));
+            return x.carga === 'espera' ? '<button class="bt" disabled>' + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small></button>' : bt('usar:' + x.v, 'bt fan', 'Carregar ' + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small>');
+          }
+          if (info.dado) o.push(info.dado); else o.push('sem dano');
+          o.push(info.presos ? 'todos que você prendeu' : info.area ? 'área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '') : al.txt);
+          if (info.cond) o.push(APP.nomeCond(info.cond) + ' ' + info.condT + 't'); if (info.cont) o.push(info.cont.nome + ' ' + info.cont.t + 't'); if (info.empurra) o.push(info.borda && info.area ? 'joga pra borda' : 'joga ' + info.empurra);
+          if (info.precisa) o.push('só em alvo ' + APP.nomeCond(info.precisa));
+          return bt('usar:' + x.v, 'bt' + (x.carga === 'pronta' ? ' pri' : ''), (x.carga === 'pronta' ? 'Soltar ' : '') + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small>');
+        }).join('');
       }).join('') + '</div><p class="nota mini">Área em volta de você e a que pega todos que você prendeu saem na hora. As outras: escolha e toque no alvo aceso.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
+      if (APP.domBotaoHtml && d.dominio && d.dominio.nome) html += '<div class="dom-usar">' + APP.domBotaoHtml(fid) + '</div>';
     } else {
       html += '<div class="tp-lista">' + D.FISICAS.map(function (a) { return bt('fisica:' + a.id, 'bt', h(a.nome) + ' <small>corpo a corpo · ' + h(a.txt) + '</small>'); }).join('') + '</div>';
     }
@@ -165,7 +177,7 @@
   /* modo mira: quem dá pra atingir com a ação escolhida */
   function alvosMira() {
     var M = APP.estado.mira; if (!M) return [];
-    var f = APP.ficha(M.ator), t = M.s.tipo === 'tec' && f && (f.d.tecnicas || {})[M.s.id], info = t ? R.tecAlvo(t, f.d) : null;
+    var f = APP.ficha(M.ator), t = M.s.tipo === 'tec' && f && (f.d.tecnicas || {})[M.s.id], info = t ? R.tecAlvo(t, f.d, M.s.forma) : null;
     return (APP.alvos(M.ator) || []).map(function (a) {
       var d = APP.distancia(M.ator, a.id), x = { id: a.id, tk: a.tk, nome: a.nome, d: d, ok: true, motivo: '' };
       if (d === null || d > M.alc.q) { x.ok = false; x.motivo = a.nome + ' está longe' + (d === null ? '' : ': ' + APP.metros(d)) + '. O alcance é ' + M.alc.txt + '.'; }
@@ -183,6 +195,9 @@
   A.mira = function (v, x, el) {
     var E = APP.estado, fid = APP.fichaDe(el), s = acaoDe(v); if (!s || !controla(fid)) return;
     var alc = APP.alcance(fid, s);
+    /* forma que carrega: o primeiro toque só carrega, sem alvo */
+    var fx = s.tipo === 'tec' && s.forma && APP.tecFormas ? APP.tecFormas(fid, APP.ficha(fid).d.tecnicas[s.id] || {}, s.id).filter(function (x) { return x.forma === s.forma; })[0] : null;
+    if (fx && fx.carga && fx.carga !== 'pronta') { APP.atacar(fid, null, s); APP.sel = null; APP.render(); return; }
     if ((alc.area && alc.eu) || alc.presos) {
       var r = APP.atacar(fid, null, s);
       if (r) { E.mira = null; APP.sel = null; }

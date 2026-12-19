@@ -548,7 +548,19 @@
   /* ienes com ponto de milhar: 17000 -> "17.000¥" */
   function iene(v) { var x = Math.round(n(v)); return (x < 0 ? '-' : '') + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '¥'; }
 
-  function tecAlvo(t, d) {
+  /* forma de usar a técnica (t.formas.{id}): troca só o que acontece no alvo (condição, dano por turno, empurrão, sem dano).
+     Dado, alcance, área e custo continuam os da técnica. carrega: gasta e espera uma rodada antes de soltar (ataque.js) */
+  function tecForma(t, fid) {
+    var fm = fid && t && t.formas && t.formas[fid]; if (!fm) return t;
+    var x = Object.assign({}, t);
+    x.cond = fm.cond || ''; x.condT = n(fm.condT); x.contDado = fm.contDado || ''; x.contT = n(fm.contT); x.contNome = fm.contNome || ''; x.contAte = '';
+    x.empurra = n(fm.empurra);
+    if (fm.semDano) { x.dado = ''; x.comGolpe = ''; }
+    if (!x.uso && (fm.semDano || fm.cond || fm.contDado || n(fm.empurra))) x.uso = 'ataque';
+    return x;
+  }
+  function tecAlvo(t0, d, fid) {
+    var t = tecForma(t0, fid);
     var lm = !!(d && d.combate && d.combate.limax), x2 = lm ? 2 : 1;
     var det = detectar(t, d), tc = tecnica(t, { limax: lm });
     function v(k) { return t[k] !== undefined && t[k] !== null ? t[k] : det[k]; }
@@ -577,13 +589,77 @@
   /* golpe de Arte Marcial (Técnica de Combate do livro): acerta com Físico, não gasta PEA, é corpo a corpo e o efeito dura 1 turno.
      Dano: o dado do golpe (vazio, o soco). Condição e empurrão saem do texto, como na técnica; "múltiplos alvos" pega todos em volta. */
   function marcial(gm, d, desarmado) {
-    var det = detectar(gm || {}, d), txt = String((gm && gm.texto) || '');
-    var cond = D.CONDICOES.some(function (c) { return c.id === det.cond; }) ? det.cond : '';
-    var area = /m[uú]ltiplos\s+alvos|todos\s+(?:em\s+volta|ao\s+redor|[aà]\s+volta)/i.test(txt) ? 2 : 0;
-    return { dado: gm && gm.dado && rolar(gm.dado) ? String(gm.dado) : String(desarmado || '1d4'), atk: 'fisico',
-      cond: cond, condT: cond ? clamp(Math.round(n(det.condT)) || 1, 1, 20) : 0, empurra: clamp(Math.round(n(det.empurra)), 0, 10),
-      area: area, centro: area ? 'eu' : '' };
+    gm = gm || {};
+    var ef = gm.ef || {}, lim = gm.lim || {}, livro = D.MARCIAL_EF.some(function (e) { return n(ef[e.id]) > 0; });
+    var nEf = D.MARCIAL_EF.reduce(function (s, e) { return s + clamp(n(ef[e.id]), 0, e.max); }, 0), nLim = D.MARCIAL_LIM.reduce(function (s, l) { return s + clamp(n(lim[l.id]), 0, l.max); }, 0);
+    var livres = 2 + n(gm.melhorias), base = { atk: 'fisico', atkMod: 0, bonus: 0, golpes: 1, sr: false, emSi: '', emSiT: 0, cont: null, pe: 0, recarga: 0, imprecisao: 0,
+      livro: livro, efeitos: nEf, livres: livres, lims: nLim, falta: Math.max(0, nEf - livres - nLim), notas: [] };
+    if (!livro) {
+      /* golpe antigo (sem os efeitos marcados): dado escrito e o que o texto disser */
+      var det = detectar(gm, d), txt = String(gm.texto || '');
+      var cond0 = D.CONDICOES.some(function (c) { return c.id === det.cond; }) ? det.cond : '';
+      var area0 = /m[uú]ltiplos\s+alvos|todos\s+(?:em\s+volta|ao\s+redor|[aà]\s+volta)/i.test(txt) ? 2 : 0;
+      return Object.assign(base, { dado: gm.dado && rolar(gm.dado) ? String(gm.dado) : String(desarmado || '1d4'),
+        cond: cond0, condT: cond0 ? clamp(Math.round(n(det.condT)) || 1, 1, 20) : 0, empurra: clamp(Math.round(n(det.empurra)), 0, 10),
+        area: area0, centro: area0 ? 'eu' : '' });
+    }
+    /* pelo livro: sem Dano Direto não tira PV; cada Dano Direto a mais soma 2; efeito dura 1 turno (+1 por Aumentar Duração) */
+    var k = function (id) { var e = D.MARCIAL_EF.filter(function (x) { return x.id === id; })[0]; return clamp(n(ef[id]), 0, e ? e.max : 1); };
+    var arma = gm.arma && d && d.equip && d.equip[gm.arma], nd = k('dano'), dur = 1 + k('duracao');
+    var dado = nd ? (arma && armaDado(arma) ? armaDado(arma) : String(desarmado || '1d4')) : '';
+    var bonus = nd ? 2 * (nd - 1) + (arma && armaBranca(arma) ? n(d.attr && d.attr.fisico) : 0) : 0;
+    var cl = [];
+    if (k('imobilizar')) cl.push('imobilizado'); if (k('derrubar')) cl.push('caido'); if (k('confusao')) cl.push('confuso'); if (k('desorientar')) cl.push('cego'); if (k('romper')) cl.push('sangrando');
+    var cond = cl[0] || '', cont = k('romper') && cond !== 'sangrando' ? { nome: 'Sangrando', dado: '2d6', t: dur, ate: '' } : null;
+    var notas = cl.slice(1).filter(function (c) { return c !== 'sangrando'; }).map(function (c) { return 'também ' + (D.CONDICOES.filter(function (x) { return x.id === c; })[0] || {}).nome + ' (o mestre marca)'; });
+    if (k('melhoria')) notas.push('Melhoria Física +' + k('melhoria') + ' (o mestre marca)');
+    if (k('desarmar')) notas.push('Desarmar ' + k('desarmar') + ' item' + (k('desarmar') > 1 ? 's' : ''));
+    if (k('contra')) notas.push('Contra-ataque: pode usar como reação');
+    if (k('oculto')) notas.push('termina Oculto');
+    if (k('final')) notas.push('no 20 natural pode finalizar');
+    if (n(lim.preparacao)) notas.push('Preparação: sai no fim do seu turno seguinte');
+    if (n(lim.uso)) notas.push('uma vez por combate');
+    if (n(lim.risco)) notas.push('Risco: se errar, o alvo age contra você');
+    return Object.assign(base, { dado: dado, bonus: bonus, arma: arma ? gm.arma : '', atkMod: k('quebra') ? -2 : 0, sr: !!k('quebra'), golpes: 1 + k('multi'),
+      cond: cond, condT: cond ? dur : 0, cont: cont, empurra: clamp(k('repos'), 0, 10), area: k('area') ? 2 : 0, centro: k('area') ? 'eu' : '',
+      emSi: k('imobilizar') ? 'imobilizado' : '', emSiT: k('imobilizar') ? dur : 0,
+      pe: n(lim.exaustao) ? 1 + clamp(n(lim.exaustao), 0, 5) : 0, recarga: 2 * clamp(n(lim.recarga), 0, 5), imprecisao: clamp(n(lim.imprecisao), 0, 5), notas: notas });
   }
+  /* o que o golpe faz, em pedaços curtos: ["4d4+2 de dano", "2 golpes", "Derrubado 1 turno"...] */
+  function marcialTxt(mi) {
+    var nomeC = function (c) { return (D.CONDICOES.filter(function (x) { return x.id === c; })[0] || {}).nome || c; };
+    var l = [mi.dado ? mi.dado + (mi.bonus ? '+' + mi.bonus : '') + ' de dano' : 'sem dano'];
+    if (mi.golpes > 1) l.push(mi.golpes + ' golpes (cada um -4 no acerto)');
+    if (mi.cond) l.push(nomeC(mi.cond) + ' ' + mi.condT + ' turno' + (mi.condT > 1 ? 's' : ''));
+    if (mi.cont) l.push(mi.cont.nome + ' ' + mi.cont.t + ' turno' + (mi.cont.t > 1 ? 's' : ''));
+    if (mi.empurra) l.push('empurra ' + mi.empurra * 2 + ' m');
+    if (mi.area) l.push('todos em volta');
+    if (mi.sr) l.push('-2 no acerto, sem reação');
+    if (mi.emSi) l.push('você também fica ' + nomeC(mi.emSi));
+    if (mi.pe) l.push('gasta ' + mi.pe + ' PE');
+    if (mi.recarga) l.push('recarga ' + mi.recarga + ' turnos');
+    if (mi.imprecisao) l.push('falha no ' + (mi.imprecisao > 1 ? '1 a ' + mi.imprecisao : '1') + ' do 1d6');
+    return l.concat(mi.notas || []);
+  }
+  /* Expansão de Domínio (livro, Domínios): custo por turno ou rodada, recarga da inata, acerto garantido, efeito pronto, raio e modificador da colisão */
+  var DOM_TIPOS = {
+    imediato: { nome: 'Letal de Efeito Imediato', pea: 16, pe: 4, ipea: 20, ipe: 10, rec: 8, por: 'turno' },
+    terreno: { nome: 'Letal de Terreno', pea: 22, pe: 6, ipea: 25, ipe: 14, rec: 8, por: 'rodada' },
+    naoletal: { nome: 'Não letal', pea: 20, pe: 4, rec: 6, por: 'rodada' }
+  };
+  function dominio(dm, d) {
+    dm = dm || {};
+    var tp = DOM_TIPOS[dm.tipo] ? dm.tipo : 'terreno', x = DOM_TIPOS[tp], inc = !!dm.incompleto && tp !== 'naoletal';
+    var raio = inc && tp === 'terreno' ? 20 : clamp(Math.round(n(dm.raio)) || 40, 10, 190);
+    var mod = raio <= 10 ? 5 : raio <= 26 ? 2 : raio <= 32 ? 1 : raio <= 40 ? 0 : raio <= 70 ? -1 : raio <= 100 ? -2 : -2 - Math.ceil((raio - 100) / 30);
+    var bar = n(d && d.maestria && d.maestria.barreiras), precisa = inc ? 3 : 4;
+    var ids = D.CONDICOES.map(function (c) { return c.id; }), cond = ids.indexOf(dm.cond) >= 0 ? dm.cond : '';
+    return { tipo: tp, nomeTipo: x.nome + (inc ? ' incompleta' : ''), incompleto: inc, pea: inc ? x.ipea : x.pea, pe: inc ? x.ipe : x.pe, por: x.por, rec: x.rec,
+      letal: tp !== 'naoletal', garantido: tp !== 'naoletal' && !(inc && tp === 'terreno'), pronto: tp !== 'naoletal' && !(inc && tp === 'imediato'),
+      raio: raio, mod: Math.max(-5, mod), precisa: precisa, pode: bar >= precisa, dado: dm.dado && rolar(dm.dado) ? String(dm.dado) : '',
+      cond: cond, condT: cond ? clamp(Math.round(n(dm.condT)) || 1, 1, 20) : 0, todos: !!dm.todos };
+  }
+
   /* condições que travam algo agora: {mover, agir, reagir, por: [ids]} */
   function travas(d) {
     var r = { mover: false, agir: false, reagir: false, tec: false, por: [] };
@@ -595,6 +671,8 @@
     if (r.agir) r.tec = true;
     /* Domínio Simples ligado: não usa técnica amaldiçoada (golpe e arma podem) */
     if (d && d.combate && d.combate.domSimples) { r.tec = true; r.por.push('domsimples'); }
+    /* depois de desfazer a Expansão de Domínio, a técnica inata fica em recarga */
+    if (d && d.combate && n(d.combate.domRec) > 0 && !d.combate.dominio) { r.tec = true; r.por.push('domrec'); }
     return r;
   }
   /* Velocidade agora, com as condições: Imobilizado, Congelado e Paralisado zeram; Derrubado -3, Atordoado -4... É a DT pra acertar. */
@@ -664,7 +742,7 @@
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
-    detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,
+    detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,
     espacoDe: espacoDe, armaGrau: armaGrau, armaBranca: armaBranca, armaDado: armaDado, manuseio: manuseio, podeGrau: podeGrau, iene: iene
   };
 })(typeof window !== 'undefined' ? window : globalThis);
