@@ -712,10 +712,12 @@
   };
   function dominio(dm, d) {
     dm = dm || {};
-    var tp = DOM_TIPOS[dm.tipo] ? dm.tipo : 'terreno', x = DOM_TIPOS[tp], inc = !!dm.incompleto && tp !== 'naoletal';
+    /* Barreiras 3 só faz a incompleta (a letal vira incompleta sozinha); a completa e a não letal pedem Barreiras 4 */
+    var bar = n(d && d.maestria && d.maestria.barreiras);
+    var tp = DOM_TIPOS[dm.tipo] ? dm.tipo : 'terreno', x = DOM_TIPOS[tp], inc = (!!dm.incompleto || bar === 3) && tp !== 'naoletal';
     var raio = inc && tp === 'terreno' ? 20 : clamp(Math.round(n(dm.raio)) || 40, 10, 190);
     var mod = raio <= 10 ? 5 : raio <= 26 ? 2 : raio <= 32 ? 1 : raio <= 40 ? 0 : raio <= 70 ? -1 : raio <= 100 ? -2 : -2 - Math.ceil((raio - 100) / 30);
-    var bar = n(d && d.maestria && d.maestria.barreiras), precisa = inc ? 3 : 4;
+    var precisa = inc ? 3 : 4;
     var ids = D.CONDICOES.map(function (c) { return c.id; }), cond = ids.indexOf(dm.cond) >= 0 ? dm.cond : '';
     return { tipo: tp, nomeTipo: x.nome + (inc ? ' incompleta' : ''), incompleto: inc, pea: inc ? x.ipea : x.pea, pe: inc ? x.ipe : x.pe, por: x.por, rec: x.rec,
       letal: tp !== 'naoletal', garantido: tp !== 'naoletal' && !(inc && tp === 'terreno'), pronto: tp !== 'naoletal' && !(inc && tp === 'imediato'),

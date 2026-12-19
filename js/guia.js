@@ -62,7 +62,7 @@
     ['領', 'Expansão de Domínio', [
       'Na aba **Técnicas**, cartão **Expansão de Domínio**: nome, tipo (Terreno, Efeito Imediato ou Não letal), incompleta ou não, o dano e a condição em quem está dentro, o raio e o texto do que ele faz.',
       'O visual é seu: escolha a **cor** e o **padrão** (chamas, correntes, olhos, gelo...) ou mande uma **imagem como textura**. Ao expandir, o mapa de todo mundo troca pra esse visual.',
-      'Pelo livro precisa de **Barreiras 3** (incompleta) ou **4** (completa) na Maestria. O botão **Expandir** fica na aba Combate e no Agir com (aba Técnica): é ação completa, Jujutsu contra DT 18. Se não abrir, não gasta nada.',
+      'O cartão só abre com **Barreiras 3** na Maestria, e aí o domínio é sempre incompleto; com **Barreiras 4** dá a completa e a não letal. Pra começar, toque num dos **Modelos do livro** (imediato que paralisa, terreno com invocações, não letal com regras, as duas incompletas) e ajuste. O botão **Expandir** fica na aba Combate e no Agir com (aba Técnica): é ação completa, Jujutsu contra DT 18. Se não abrir, não gasta nada.',
       'Aberto, aparece pra todos o que o domínio faz (toque no aviso em cima do mapa). Letal completo: todo ataque seu acerta sem rolar e sem reação, a não ser em quem está com **Domínio Simples**. Dentro dele, só o dono usa técnica inata.',
       '**Efeito Imediato** pega quem está dentro ao abrir e fecha na sua vez seguinte. **Terreno** pega de novo e cobra a manutenção a cada vez sua, e fecha sozinho quando a energia não dá. **Desfazer** fecha antes. Ao fechar, a técnica inata fica 8 turnos em recarga (6 no não letal).'
     ]],

@@ -353,11 +353,10 @@
     var pecas = lista().filter(function (o) { return aparece(o.t, m); });
     juntar(pecas, m);
     MIRA = !pr && APP.miraInfo ? APP.miraInfo() : null;
-    return '<div class="tab' + (pr ? ' preparo' : '') + (APP.nevoaModo ? ' pintando' : '') + (MIRA ? ' mirando' : '') + '" data-key="tab">' +
-      (!pr && APP.domForaHtml ? APP.domForaHtml() : '') +
+    var dom = !pr && APP.domTemaHtml ? APP.domTemaHtml() : '';
+    return '<div class="tab' + (pr ? ' preparo' : '') + (APP.nevoaModo ? ' pintando' : '') + (MIRA ? ' mirando' : '') + (dom ? ' dominio' : '') + '" data-key="tab">' + dom +
       '<div class="tab-mundo" style="width:' + W + 'px;height:' + H + 'px;transform:' + tf(v) + ';--z:' + v.z.toFixed(4) + '">' +
       '<img class="tab-fundo" src="' + m.url + '" alt="" draggable="false" width="' + W + '" height="' + H + '">' +
-      (!pr && APP.domMapaHtml ? APP.domMapaHtml() : '') +
       (m.grade ? '<div class="tab-grade"></div>' : '') +
       nevoaSvg(m) + miraAnel(m) +
       '<div class="tab-r">' + regua(m) + '</div>' +

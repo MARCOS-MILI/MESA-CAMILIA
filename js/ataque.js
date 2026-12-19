@@ -871,7 +871,7 @@
     if (cb.domSimples) { APP.toast('Desligue o Domínio Simples antes de expandir.'); return null; }
     if (cb.dominio) { APP.toast('O domínio de ' + nm + ' já está aberto.'); return null; }
     if (n(cb.domRec) > 0) { APP.toast('A inata está em recarga: faltam ' + n(cb.domRec) + ' turnos pra expandir de novo.'); return null; }
-    if (!info.pode && !APP.gm) { APP.toast('Precisa de Barreiras ' + info.precisa + ' na Maestria pra essa expansão.'); return null; }
+    if (!info.pode) { APP.toast('Essa expansão pede Barreiras ' + info.precisa + ' na Maestria (3 faz a incompleta, 4 a completa).'); return null; }
     var minimo = c.livreDoMinimo ? 0 : 1;
     if (c.atual.pea - info.pea < minimo || c.atual.pe < info.pe) { APP.toast('Expandir custa ' + info.pea + ' PEA e ' + info.pe + ' PE (sobrando 1 PEA).'); return null; }
     var res = R.teste(c.attr.jujutsu, n(cb.bonus) + R.penal(d, 'jujutsu')), titulo = 'Expansão de Domínio: ' + String(dm.nome).slice(0, 50);

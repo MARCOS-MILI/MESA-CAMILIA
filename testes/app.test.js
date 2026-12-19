@@ -1232,6 +1232,17 @@ async function rodar(largura) {
   await p.evaluate((i) => { APP.set(i, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i, { 'd.maestria.antidominio': 0, 'd.combate.domSimplesRec': null }); }, ids.pj); await p.waitForTimeout(450);
 
   // Expansão de Domínio: cartão na aba Técnicas, textura própria, Expandir (Jujutsu DT 18), mapa de todo mundo no tema, efeito pra todos, acerto garantido, fecha e recarga
+  // travado pela Maestria: sem Barreiras 3 nada (nem o mestre expande); com 3 só a incompleta; modelos do livro preenchem o cartão
+  await p.evaluate((i) => APP.mexer(i, { 'd.maestria.barreiras': 0, 'd.dominio': { nome: 'Jardim de Teste', tipo: 'imediato' } }), ids.pj); await p.waitForTimeout(450);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/tecnicas'); await p.waitForSelector('.ficha .dom-card');
+  ok(await p.locator('.dom-card.travado').count() === 1 && !(await p.locator('.dom-card [data-k="dominio.nome"]').count()) && /Barreiras 3/.test(await txt('.dom-card')) && /Jardim de Teste fica guardado/.test(await txt('.dom-card')), 'sem Barreiras 3 o cartão do domínio fica travado (o que já tinha fica guardado)');
+  const trv = await p.evaluate((i) => { const r = APP.expandir(i); return { r, ab: !!(APP.ficha(i).d.combate || {}).dominio }; }, ids.pj);
+  ok(!trv.r && !trv.ab, 'sem Barreiras nem o mestre expande');
+  await p.evaluate((i) => { APP.mexer(i, { 'd.maestria.barreiras': 3 }); APP.render(); }, ids.pj); await p.waitForTimeout(450); await quadro(p);
+  ok(/só a incompleta/.test(await txt('.dom-card')) && /Letal de Efeito Imediato incompleta · 20 PEA e 10 PE por turno/.test(await txt('.dom-card')) && !(await p.locator('.dom-card [data-k="dominio.incompleto"]').count()), 'com Barreiras 3 o domínio vira incompleto sozinho');
+  await clicar(p, '.dom-mod summary'); await clicar(p, '.dom-card [data-a="dom-modelo"][data-v="paralisa"]');
+  const mdl = await p.evaluate((i) => APP.ficha(i).d.dominio, ids.pj);
+  ok(mdl.cond === 'paralisado' && mdl.condT === 4 && mdl.tipo === 'imediato' && mdl.nome === 'Jardim de Teste' && /Paralisado/.test(mdl.efeito), 'modelo do livro preenche o domínio sem trocar o nome');
   await p.evaluate((i) => {
     APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 });
     APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {} });
@@ -1241,6 +1252,8 @@ async function rodar(largura) {
   ok(await p.isVisible('.dom-card .dom-amostra') && /Letal de Efeito Imediato · 16 PEA e 4 PE por turno/.test(await txt('.dom-card')) && /acerto garantido/.test(await txt('.dom-card')), 'cartão Expansão de Domínio na aba Técnicas com custo e acerto garantido');
   await p.setInputFiles('.dom-card input[data-arquivo="dom-textura"]', { name: 'd.png', mimeType: 'image/png', buffer: Buffer.from(pngSh.split(',')[1], 'base64') }); await p.waitForTimeout(500);
   ok(/^data:image\/jpeg/.test(await p.evaluate((i) => APP.ficha(i).d.dominio.img || '', ids.pj)) && await p.isVisible('.dom-card select[data-k="dominio.ajuste"]'), 'textura própria do domínio entra na ficha');
+  const espDom = await p.evaluate(async (i) => { const u = APP.ficha(i).d.dominio.img, a = APP.domFundo({ foto: u, ajuste: 'repetir' }); await new Promise((r) => setTimeout(r, 500)); const b = APP.domFundo({ foto: u, ajuste: 'repetir' }); return /320px/.test(a) && /640px/.test(b) && b.indexOf(u) < 0; }, ids.pj);
+  ok(espDom, 'textura repetida vira azulejo espelhado (sem emenda)');
   await larguraOk('cartão Expansão de Domínio');
   await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha .dom-bt');
   ok(/Expandir: Jardim de Teste/.test(await txt('.ficha .dom-bt')), 'botão Expandir na aba Combate');
@@ -1257,13 +1270,15 @@ async function rodar(largura) {
   ok(dx1.bq === dx1.nome, 'dentro do domínio dos outros, só o dono usa técnica inata');
   ok(await p.isVisible('.ficha .dom-c') && /Flores de vidro/.test(await txt('.ficha .dom-c')) && /Desfazer/.test(await txt('.ficha .dom-bt')), 'aba Combate mostra o domínio aberto e o Desfazer');
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab-dom');
-  ok(await p.locator('.tab-dom').count() === 2 && /url\("data:image\/jpeg/.test(await p.getAttribute('.tab-mundo .tab-dom', 'style')) && /Jardim de Teste/.test(await txt('.tab-dom-b')), 'o mapa troca pro tema do domínio (com a textura) e o aviso aparece');
+  ok(await p.locator('.tab-dom').count() === 1 && !(await p.locator('.tab-mundo .tab-dom').count()) && await p.locator('.tab.dominio').count() === 1 && /url\("data:image\/jpeg/.test(await p.getAttribute('.tab-dom', 'style')) && /Jardim de Teste/.test(await txt('.tab-dom-b')), 'o mapa troca pro tema do domínio (uma camada só, com a textura) e o aviso aparece');
+  await p.waitForTimeout(1000);
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('.tab-fundo')).opacity) < 0.5, 'o mapa fica apagado por baixo do domínio');
   await clicar(p, '.tab-dom-t');
   ok(/Flores de vidro/.test(await txt('.tab-dom-b')) && /acerta sem rolar/.test(await txt('.tab-dom-b')), 'tocar no aviso mostra o que o domínio faz');
   await larguraOk('mapa com domínio');
   await p.evaluate((pj) => APP.tique({ rodada: 90, turno: 0, ordem: [{ id: pj }] }, { rodada: 89 }), ids.pj); await p.waitForTimeout(500);
   const dx2 = await p.evaluate((i) => ({ cb: APP.ficha(i).d.combate, doms: APP.dominiosAtivos().length, tv: REGRAS.travas(APP.ficha(i).d) }), ids.pj);
-  ok(!dx2.cb.dominio && dx2.cb.domRec === 8 && !dx2.cb.potencial && !dx2.doms && dx2.tv.tec && dx2.tv.por.includes('domrec') && !(await p.locator('.tab-dom').count()), 'efeito imediato fecha na vez seguinte: mapa volta e a inata fica 8 turnos em recarga');
+  ok(!dx2.cb.dominio && dx2.cb.domRec === 8 && !dx2.cb.potencial && !dx2.doms && dx2.tv.tec && dx2.tv.por.includes('domrec') && !(await p.locator('.tab-dom').count()) && !(await p.locator('.tab.dominio').count()), 'efeito imediato fecha na vez seguinte: mapa volta e a inata fica 8 turnos em recarga');
   await p.evaluate((i) => {
     APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 });
     APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {} }); APP.mexer(i.pj, { 'd.maestria.barreiras': 0, 'd.dominio': null, 'd.combate.domRec': null });

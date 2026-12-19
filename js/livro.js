@@ -170,7 +170,7 @@
         sub('Barreiras') +
         tab(['Barreira', 'Maestria', 'Custo', 'Tamanho', 'DT pra romper'], [['Simples', '1', '4 PEA por turno', '5 m', '15'], ['Cortina', '2', '6 PEA por turno', '30 m', '18 (12 pelo lado fraco)'],
           ['Vazia', '5', '16 PEA e 2 PE por rodada', 'infinita por dentro', ''], ['Pura', '6', '25 PEA e 4 PE por rodada', '100 m', '']]) +
-        p('No site: monte o domínio na aba **Técnicas** (cartão Expansão de Domínio, com cor, padrão ou imagem sua) e use o botão **Expandir** na aba Combate ou no Agir com do mapa. O mapa de todo mundo troca pro tema do domínio e o aviso em cima mostra o que ele faz. Falhou no teste, não gasta.');
+        p('No site: o cartão Expansão de Domínio da aba **Técnicas** abre com Barreiras 3 (só incompleta) e 4 (completa e não letal). Tem modelos tirados dos exemplos do livro pra começar. Monte o domínio (com cor, padrão ou imagem sua) e use o botão **Expandir** na aba Combate ou no Agir com do mapa. O mapa de todo mundo troca pro tema do domínio e o aviso em cima mostra o que ele faz. Falhou no teste, não gasta.');
     }],
     ['status', '命', 'PV, PEA, PE e morte', function () {
       return tab(['', 'Regra'], [['**PEA**', 'não zera: o mínimo é **1** (maldição e Restrição podem zerar; maldição com PEA 0 morre)'], ['**PE** zerado', '**desmaia 2 rodadas** e volta com metade'],

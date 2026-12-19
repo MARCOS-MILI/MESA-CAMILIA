@@ -467,7 +467,8 @@ t('Expansão de Domínio: custo, recarga, raio, colisão e Barreiras pelo livro'
   var nl = R.dominio({ tipo: 'naoletal', incompleto: true, dado: '2d6' }, d);
   assert.ok(nl.pea === 20 && nl.pe === 4 && nl.rec === 6 && !nl.letal && !nl.garantido && !nl.incompleto);
   assert.strictEqual(R.dominio({ raio: 10 }, d).mod, 5); assert.strictEqual(R.dominio({ raio: 100 }, d).mod, -2); assert.strictEqual(R.dominio({ raio: 190 }, d).mod, -5);
-  d.maestria.barreiras = 3; assert.ok(!R.dominio({}, d).pode && R.dominio({ incompleto: true }, d).pode);
+  d.maestria.barreiras = 3; assert.ok(R.dominio({}, d).incompleto && R.dominio({}, d).pode && R.dominio({}, d).raio === 20 && !R.dominio({ tipo: 'naoletal' }, d).pode);
+  d.maestria.barreiras = 2; assert.ok(!R.dominio({ incompleto: true }, d).pode && !R.dominio({}, d).incompleto);
   d.combate = { domRec: 3 }; assert.ok(R.travas(d).tec && R.travas(d).por.indexOf('domrec') >= 0);
   d.combate.dominio = { em: 1 }; assert.ok(!R.travas(d).tec);
 });
