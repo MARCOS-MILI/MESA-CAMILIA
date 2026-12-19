@@ -43,6 +43,15 @@
     cache[id] = { d: f.d, v: versao[id] || 0, c: c };
     return c;
   };
+  /* mestre troca entre a visão de mestre e a de jogador (guarda no aparelho) */
+  APP.acoes.visao = function () {
+    if (!APP.gm && !APP.visaoJog) return;
+    APP.visaoJog = !APP.visaoJog; APP.gm = !APP.visaoJog; APP.nevoaModo = null;
+    try { localStorage.setItem('cam:visao', APP.visaoJog ? 'jogador' : 'mestre'); } catch (e) { }
+    if (APP.visaoJog && APP.rota().tela === 'mesa') location.hash = '#/mapa';
+    APP.toast(APP.visaoJog ? 'Visão de jogador: só aparece o que os jogadores veem. Pra voltar, toque em Jogador no topo.' : 'Visão de mestre de volta.');
+    APP.render();
+  };
   APP.pode = function (f) { return !!f && (APP.gm || (APP.estado.user && f.dono === APP.estado.user.uid)); };
   APP.nome = function (f, id) { return (APP.gm && APP.mestre.nomes && APP.mestre.nomes[id]) || (f && f.d && f.d.nome) || 'Sem nome'; };
 
@@ -93,7 +102,7 @@
     var E = APP.estado, cod = String((e && (e.code || e.name)) || 'erro').replace(/^(firestore|auth)\//, '');
     E.errosBanco = [{ em: Date.now(), onde: String(onde || 'banco'), cod: cod, msg: String(e && e.message || '').slice(0, 160) }].concat(E.errosBanco || []).slice(0, 12);
     /* regras antigas: o cartão da Mesa explica; ler a lista de quem entrou e a de mestres não atrapalha o jogo */
-    if (cod === 'permission-denied' && APP.gm && typeof regrasVelhas === 'function') regrasVelhas(true);
+    if (cod === 'permission-denied' && (APP.gm || APP.visaoJog) && typeof regrasVelhas === 'function') regrasVelhas(true);
     if (quieto || (cod === 'permission-denied' && /^(pessoas|mestres)$/.test(onde))) { APP.render(); return; }
     var k = onde + ':' + cod; if (avisados[k] && Date.now() - avisados[k] < 60000) { APP.render(); return; }
     avisados[k] = Date.now();
@@ -207,7 +216,7 @@
     $('#folha').classList.toggle('aberta', !!E.folha);
     $('#flutua').hidden = E.modo !== 'ok' || r.tela === 'cel';
     /* rolagem secreta ligada: nada do mestre vai pros jogadores, então o botão de dado avisa */
-    $('#flutua').classList.toggle('secreta', !!(APP.gm && E.secreta));
+    $('#flutua').classList.toggle('secreta', !!((APP.gm || APP.visaoJog) && E.secreta));
     APP.aposDesenhar.forEach(function (f) { f(r); });
   };
 
@@ -226,6 +235,7 @@
         '<a class="nav-i nav-loja' + (r.tela === 'loja' ? ' on' : '') + '" href="#/loja" aria-label="Loja">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12.5H6.2L5 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>' +
         (APP.gm ? '<a class="nav-i' + (r.tela === 'mesa' ? ' on' : '') + '" href="#/mesa">Mesa</a>' : '') +
+        (APP.visaoJog ? '<button class="nav-i visao on" data-a="visao" title="Você está vendo como jogador. Toque pra voltar à visão de mestre.">Jogador</button>' : '') +
         '<button class="nav-i sair" data-a="sair" title="Sair (' + h(quem) + ')" aria-label="Sair"><i class="nav-u">' + h((quem || '?').charAt(0).toUpperCase()) + '</i><span>' + h(quem) + '</span></button>' +
         '</nav>';
     }
@@ -391,7 +401,7 @@
       /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
       if (opt.alvo.dt !== undefined && opt.alvo.dt !== null) { r.dt = Number(opt.alvo.dt) || 0; r.ok = res.falha ? false : res.critico ? true : r.total >= r.dt; }
     }
-    var secreta = APP.gm && E.secreta;
+    var secreta = (APP.gm || APP.visaoJog) && E.secreta;
     if (secreta) { E.secretas = [Object.assign({ secreta: true }, r)].concat(E.secretas).slice(0, 20); }
     else if (APP.banco) mandar(r);
     E.ultima = r;
@@ -455,7 +465,7 @@
     }).catch(function (e) {
       if (!(negou(e) && extra)) throw e;
       velhasEm = Date.now();
-      if (APP.gm) regrasVelhas(true);
+      if (APP.gm || APP.visaoJog) regrasVelhas(true);
       return rolar(empacotar(r));
     }).catch(function (e) { APP.erroBanco(e, 'rolagem'); });
   }
@@ -678,13 +688,16 @@
       if (APP.banco !== banco) return;
       if (parar) { parar(); parar = null; }
       if (s.modo !== 'ok') {
-        APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false;
+        APP.estado.modo = s.modo; APP.estado.erro = s.erro || APP.estado.erro; APP.gm = false; APP.visaoJog = false;
         APP.estado.fichas = {}; APP.estado.rolagens = []; APP.estado.combate = null;
         APP.estado.tokens = {}; APP.estado.dominios = {}; APP.estado.msgs = []; APP.estado.linhas = {}; APP.estado.linhasOk = false; APP.estado.mapa = null; APP.estado.fundo = null; APP.estado.cel = {};
         APP.estado.pessoas = {}; APP.estado.mestres = {}; APP.estado.ajuda = {}; APP.estado.loja = {};
         APP.render(); return;
       }
-      APP.estado.modo = 'ok'; APP.estado.user = s.user; APP.gm = !!s.gm; APP.estado.carregou = false;
+      APP.estado.modo = 'ok'; APP.estado.user = s.user; APP.estado.carregou = false;
+      /* visão de jogador: o mestre vê o site como os jogadores (o aparelho dele continua fazendo o serviço de mestre) */
+      var vj = ''; try { vj = localStorage.getItem('cam:visao'); } catch (e) { }
+      APP.visaoJog = !!s.gm && vj === 'jogador'; APP.gm = !!s.gm && !APP.visaoJog;
       parar = banco.ouvir({
         fichas: function (m) {
           Object.keys(fila).forEach(function (id) { if (m[id]) Object.keys(fila[id]).forEach(function (k) { B.por(m[id], k, fila[id][k]); }); });

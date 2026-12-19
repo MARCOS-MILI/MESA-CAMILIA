@@ -83,7 +83,7 @@
   /* ---------- estoque: o aparelho do mestre conta as compras que chegam no histórico ---------- */
   var contei = {};
   APP.aoCompras = function (l) {
-    if (!APP.gm || !carregou || !APP.banco || !APP.banco.loja || !l || !l.length) return;
+    if (!(APP.gm || APP.visaoJog) || !carregou || !APP.banco || !APP.banco.loja || !l || !l.length) return;
     var cont = L().contadas || {}, cat = catalogo(), est = {}, o = {}, mexeu = false, velho = Infinity;
     l.forEach(function (r) {
       velho = Math.min(velho, n(r.em));

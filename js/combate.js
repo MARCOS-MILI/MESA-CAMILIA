@@ -19,7 +19,7 @@
     var T = APP.estado.tokens || {};
     /* objeto do mestre não é alvo, e o jogador não alcança o que está na névoa */
     return Object.keys(T).map(function (k) { return { tk: k, t: T[k] }; })
-      .filter(function (o) { return o.t.tipo !== 'obj' && (APP.gm || !APP.naNevoa || o.t.dono === eu() || !APP.naNevoa(o.t)); })
+      .filter(function (o) { return o.t.tipo !== 'obj' && (APP.gm || (!o.t.oculto && (!APP.naNevoa || (o.t.dono === eu() && !APP.visaoJog) || !APP.naNevoa(o.t)))); })
       .sort(function (a, b) { return (a.t.em || 0) - (b.t.em || 0); });
   }
   /* peça do mapa de uma ficha (ou "tk:ID" pra peça avulsa) */

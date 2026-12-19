@@ -175,7 +175,7 @@
   }
   APP.naNevoa = function (t) { return naNevoa(t, APP.mapaAtual()); };
   /* o jogador não vê o que está na névoa (só as peças dele) */
-  function aparece(t, m) { return APP.gm || podeMover(t) || !naNevoa(t, m); }
+  function aparece(t, m) { return APP.gm || (!t.oculto && ((podeMover(t) && !APP.visaoJog) || !naNevoa(t, m))); }
   function nomeDe(t) { var f = t.ficha && APP.ficha(t.ficha); return f ? APP.nome(f, t.ficha) : (t.nome || (t.tipo === 'obj' && O.por(t.obj) ? O.por(t.obj).nome : 'Peça')); }
   function lugar(id, t, m) {
     var a = APP.arrasto; if (a && a.id === id) return a.px;

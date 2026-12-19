@@ -868,6 +868,9 @@ body[data-tela="cel"] .vez-l { display: none; }
   display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 4px 0 10px; padding: 6px 12px; border-radius: 6px;
   border: 1px dashed var(--linha2); color: var(--texto2); text-decoration: none; font-size: .92rem;
 }
+button.guia-l { width: 100%; text-align: left; background: none; cursor: pointer; }
+.mesa .guia-l.visao { margin-top: 8px; }
+.nav-i.visao, .nav-i.visao.on { color: var(--ouro); border-color: var(--ouro); background: rgba(240, 200, 103, .08); }
 .guia-l i { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font: 700 .9rem/1 var(--f-tit); font-style: normal; color: #fff; background: var(--energia); }
 .entrada .guia-l { justify-content: center; margin-top: 14px; }
 .guia { padding-top: 6px; }

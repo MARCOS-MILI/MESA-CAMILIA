@@ -74,7 +74,7 @@
 
   /* ---------- tela inicial ---------- */
   APP.telas.inicio = function () {
-    var E = APP.estado, uid = E.user.uid, ids = Object.keys(E.fichas);
+    var E = APP.estado, uid = E.user.uid, ids = Object.keys(E.fichas).filter(function (id) { var f = E.fichas[id]; return !APP.visaoJog || f.visivel || (f.dono === uid && f.tipo === 'pj'); });
     ids.sort(function (a, b) { return String(APP.nome(E.fichas[a], a)).localeCompare(String(APP.nome(E.fichas[b], b))); });
     var minhas = ids.filter(function (id) { return E.fichas[id].dono === uid && E.fichas[id].tipo === 'pj'; });
     var outras = ids.filter(function (id) { return minhas.indexOf(id) < 0 && E.fichas[id].tipo === 'pj'; });
@@ -147,7 +147,7 @@
           return '<button class="bt mini' + (x < 0 ? ' menos' : '') + '" data-a="st" data-v="' + r + '" data-n="' + x + '">' + (x > 0 ? '+' : '−') + Math.abs(x) + '</button>';
         }).join('') + '</div></div>';
     }).join('');
-    var lm = c.lib >= 4 ? '<button class="chip lm' + (cb.limax ? ' on' : '') + '" data-a="limax">解放 Liberação Máxima' + (cb.limax ? ': ligada' : '') + '</button>' : '';
+    var lm = c.lib >= 4 ? '<button class="chip lm' + (cb.limax ? ' on' : '') + '" data-a="limax">解放 Liberação Máxima' + (cb.limax ? ': ligada' : ' <small>teste DT 15</small>') + '</button>' : '';
     lm += '<button class="chip pot' + (cb.potencial ? ' on' : '') + '" data-a="potencial" aria-pressed="' + !!cb.potencial + '">120% de potencial' + (cb.potencial ? ': +1 em todos os atributos' : '') + '</button>';
     /* Domínio Simples (Anti-Domínio 1): 8 PEA e 2 PE por rodada, anula o acerto garantido, trava as técnicas; 2 turnos de recarga */
     if (n(d.maestria && d.maestria.antidominio) >= 1) {
@@ -252,9 +252,13 @@
     var id = APP.fichaDe(el), f = APP.ficha(id), cb = f.d.combate || {}, C = APP.estado.combate, ini = C && C.ordem && C.ordem.length ? String(C.ini || 'x') : '';
     /* livro: uma vez por combate */
     if (!cb.limax && ini && cb.limaxUsou === ini && !APP.gm) { APP.toast('A Liberação Máxima é uma vez por combate, e já foi usada.'); return; }
-    if (!cb.limax && ini) APP.set(id, 'combate.limaxUsou', ini);
-    APP.set(id, 'combate.limax', !cb.limax);
-    if (!(f.d.combate && f.d.combate.limax)) APP.toast('Liberação Máxima desligada.'); else APP.efeito('gasto');
+    if (cb.limax) { APP.set(id, 'combate.limax', false); APP.toast('Liberação Máxima desligada.'); return; }
+    /* livro: ativar pede teste DT 15 (2d10 + Jujutsu). Não passou: não liga e a vez do combate continua valendo */
+    var res = R.teste(APP.c(id).attr.jujutsu, n(cb.bonus) + R.penal(f.d, 'jujutsu')), ok = !res.falha && (res.critico || res.total >= 15);
+    APP.rolagem(id, 'Liberação Máxima', { total: res.total, texto: 'Ativar (JUJ): ' + res.texto + ' contra DT 15. ' + (ok ? 'Ativou: a técnica gasta o dobro de PEA e PE e dobra tudo.' : 'Não ativou.'), critico: res.critico, falha: res.falha }, { acao: 'teste' });
+    if (!ok) { APP.toast('Liberação Máxima: ' + res.total + ' contra DT 15, não ativou.'); return; }
+    if (ini) APP.set(id, 'combate.limaxUsou', ini);
+    APP.set(id, 'combate.limax', true);
   };
   A.teste = function (at, x, el) {
     var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id), nome = D.ATRIBUTOS.filter(function (a) { return a.id === at; })[0].nome;

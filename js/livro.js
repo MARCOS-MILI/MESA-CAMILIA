@@ -153,7 +153,7 @@
           ['**Alcance Limitado**', 'só no toque'], ['**Dependência**', 'precisa de um gatilho'], ['**Imprecisão**', '1 no 1d6 erra'], ['**Instável**, **Efeito Colateral**, **Alvo Específico**', 'com o mestre']]) +
         sub('Evoluir') +
         tab(['', 'Como'], [['**Técnica Máxima**', '6 PM em Liberação e 2 PT; **+8 PEA, +3 PE**, recarga 6; ganha **+4 efeitos**; ação completa DT 18; só uma'],
-          ['**Liberação Máxima**', 'Liberação 4; paga o **dobro**, tudo **dobra**; uma vez por combate; DT 15'], ['**Reversão**', 'com Energia Reversa, 1 PT: a versão oposta; dano direto faz **2x em maldição e 1,5x em mestiço**']]) +
+          ['**Liberação Máxima**', 'Liberação 4; paga o **dobro**, tudo **dobra**; uma vez por combate; DT 15 (o botão já rola 2d10 + Jujutsu)'], ['**Reversão**', 'com Energia Reversa, 1 PT: a versão oposta; dano direto faz **2x em maldição e 1,5x em mestiço**']]) +
         ex('Exemplo de técnica com formas', ['Inversão: **Empurrar** (sem dano, joga 3 quadrados) ou **Carregada** (Concentração: rola e paga agora, solta na vez seguinte, Imobilizado 2 turnos e Sangramento 2 turnos). No site, cada forma vira um botão.']);
     }],
     ['dominio', '領', 'Domínio e barreiras', function () {

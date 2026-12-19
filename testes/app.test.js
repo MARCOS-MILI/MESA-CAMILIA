@@ -852,6 +852,21 @@ async function rodar(largura) {
   await semFolha();
   await p.evaluate((i) => { APP.mexer(i.pj, { 'd.tecnicas.fg': null, 'd.carga': null, 'd.combate.fort': 0, 'd.combate.potencial': null, 'd.almaVis.flash': null }); APP.mexer(i.npc, { 'd.dano.pv': 0, 'd.dano.pe': 0, 'd.cond.premorte': null }); APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids);
   await p.waitForTimeout(200);
+  // Liberação Máxima: o botão rola o teste (2d10 + Jujutsu contra DT 15); não passou, não liga
+  const lmx = await p.evaluate((pj) => {
+    const el = document.createElement('div'); el.setAttribute('data-f', pj); document.body.appendChild(el);
+    APP.mexer(pj, { 'd.combate.limax': null, 'd.combate.limaxUsou': null });
+    Math.random = () => 0.01; APP.acoes.limax(null, null, el); const falhou = !(APP.ficha(pj).d.combate || {}).limax;
+    Math.random = () => 0.99; APP.acoes.limax(null, null, el); const ligou = !!APP.ficha(pj).d.combate.limax;
+    APP.acoes.limax(null, null, el); const desligou = !APP.ficha(pj).d.combate.limax;
+    Math.random = window.__r; el.remove(); APP.estado.folha = null; APP.estado.palco = null; APP.render();
+    return falhou && ligou && desligou;
+  }, ids.pj);
+  await p.waitForTimeout(300);
+  ok(lmx && /contra DT 15/.test(((await ultRol(/^Liberação Máxima$/))[0] || {}).texto || ''),
+    'Liberação Máxima rola o teste DT 15 sozinha: 2 natural não liga, 20 natural liga, tocar de novo desliga');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await semFolha();
   // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await pos(tk, 26, 2); await quadro(p);
@@ -1382,6 +1397,16 @@ async function rodar(largura) {
   await p.evaluate((i) => { APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {}, 'd.efeitos': null });
     APP.mexer(i.pj, { 'd.tecnicas.tr': null, 'd.tecnicas.tc': null, 'd.tecnicas.tg': null, 'd.tecnicas.ti': null, 'd.tecnicas.tp': null, 'd.carga': null }); }, ids); await p.waitForTimeout(450);
 
+  // visão de jogador: o mestre vê o site como os jogadores (sem Mesa, névoa preta, sem peça escondida, só fichas visíveis) e volta pelo botão do topo
+  const vis0 = await p.evaluate((i) => { const v = !!APP.estado.fichas[i.npc].visivel; APP.estado.tokens[i.tk].oculto = true; APP.banco.token(i.tk, { oculto: true }); APP.mexer(i.npc, { visivel: false }); return v; }, { tk: tkNpc, npc: ids.npc });
+  await p.goto(srv.url + '#/mesa'); await p.waitForSelector('.mesa [data-a="visao"]'); await clicar(p, '.mesa [data-a="visao"]'); await quadro(p); await p.waitForTimeout(150);
+  const vjg = await p.evaluate((tk) => ({ gm: APP.gm, vj: APP.visaoJog, hash: location.hash, mesa: !!document.querySelector('nav a[href="#/mesa"]'), bt: !!document.querySelector('nav [data-a="visao"]'), ls: localStorage.getItem('cam:visao'), tk: !!document.querySelector('[data-tk="' + tk + '"]') }), tkNpc);
+  ok(!vjg.gm && vjg.vj && vjg.hash === '#/mapa' && !vjg.mesa && vjg.bt && vjg.ls === 'jogador' && !vjg.tk, 'Ver como jogador: some a Mesa, vai pro mapa e a peça escondida some (' + JSON.stringify(vjg) + ')');
+  await p.goto(srv.url + '#/'); await p.waitForSelector('.inicio'); await quadro(p);
+  ok(await p.locator('a[href="#/f/' + ids.npc + '"]').count() === 0, 'na visão de jogador, a ficha que não está visível não aparece');
+  await clicar(p, 'nav [data-a="visao"]'); await quadro(p);
+  ok(await p.evaluate(() => APP.gm && !APP.visaoJog && localStorage.getItem('cam:visao') === 'mestre' && !!document.querySelector('nav a[href="#/mesa"]')) && await p.locator('a[href="#/f/' + ids.npc + '"]').count() === 1, 'o botão Jogador, no topo, volta pra visão de mestre');
+  await p.evaluate((i) => { APP.estado.tokens[i.tk].oculto = false; APP.banco.token(i.tk, { oculto: false }); APP.mexer(i.npc, { visivel: i.v }); }, { tk: tkNpc, npc: ids.npc, v: vis0 }); await quadro(p);
   // versão nova do site: quem está com a cópia velha recarrega sozinho uma vez e depois vê o aviso
   const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..');
   const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8'), vj = JSON.parse(fs.readFileSync(path.join(raiz, 'versao.json'), 'utf8')).v;

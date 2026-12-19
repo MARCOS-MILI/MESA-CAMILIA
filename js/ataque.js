@@ -25,7 +25,7 @@
   }
   /* peça sem ficha (peça avulsa com foto): a condição fica na própria peça */
   function tokDe(aid) { return !APP.ficha(aid) && String(aid).indexOf('tk:') === 0 && APP.pecaDe ? APP.pecaDe(aid) : null; }
-  function escreve(aid) { var f = APP.ficha(aid), p = !f && tokDe(aid); return f ? APP.pode(f) : !!p && (APP.gm || p.t.dono === eu()); }
+  function escreve(aid) { var f = APP.ficha(aid), p = !f && tokDe(aid); return f ? APP.pode(f) || !!APP.visaoJog : !!p && (APP.gm || APP.visaoJog || p.t.dono === eu()); }
   APP.temCond = temCond;
   /* o alvo está com condição que dá +1 dado no dano (Imobilizado, Paralisado)? E dado extra em quem acerta (Congelado: +1d10)? */
   function maisDadoEm(aid) { var c = D.CONDICOES.filter(function (x) { return x.maisDado && temCond(aid, x.id); })[0]; return c ? c.nome : ''; }
@@ -494,7 +494,7 @@
     var aut = autoridade(r.alvoId), aplica = proprio ? !!r.ap || aut : !r.ap && aut;
     if (!aplica && !aut) {
       /* reserva: o mestre aplica se ninguém aplicou (o dono pode estar sem o site aberto) */
-      if (!r.ap && APP.gm && escreve(r.alvoId) && temEfeito(r)) {
+      if (!r.ap && (APP.gm || APP.visaoJog) && escreve(r.alvoId) && temEfeito(r)) {
         var atraso = 8000 + (parseInt(String(eu()).replace(/\W/g, '').slice(-4), 36) || 0) % 4000;
         setTimeout(function () { if (!levou(r.alvoId, k) && !feito[k] && !pend[k]) aplicar(r, 'levou'); }, atraso);
       }
@@ -800,7 +800,7 @@
     if (Date.now() - n(r.em) > 120000) return;
     var vai = function () { var x = APP.ficha(r.ficha); if (!x || (x.levou || {})[k]) return; curarPV(r.ficha, n(r.dano), k, r.em); APP.toast(msg); };
     if (autoridade(r.ficha)) vai();
-    else if (APP.gm && escreve(r.ficha)) setTimeout(vai, 8000 + (parseInt(String(eu()).replace(/\W/g, '').slice(-4), 36) || 0) % 4000);
+    else if ((APP.gm || APP.visaoJog) && escreve(r.ficha)) setTimeout(vai, 8000 + (parseInt(String(eu()).replace(/\W/g, '').slice(-4), 36) || 0) % 4000);
   }
 
   /* ---------- Expansão de Domínio ----------

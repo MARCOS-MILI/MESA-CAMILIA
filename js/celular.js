@@ -23,15 +23,15 @@
   /* linhas que eu controlo: o jogador só a dele (id = uid); o mestre, os contatos que criou */
   function minhas() {
     var L = linhas(), u = uid();
-    if (!APP.gm) return [u];
+    if (!(APP.gm || APP.visaoJog)) return [u];
     return Object.keys(L).filter(function (id) { return L[id].dono === u; }).sort(function (a, b) { return String(L[a].nome).localeCompare(String(L[b].nome)); });
   }
   function eu() {
-    if (!APP.gm) return uid();
+    if (!(APP.gm || APP.visaoJog)) return uid();
     var ms = minhas(), c = localStorage.getItem('cam:cel-como') || '';
     return ms.indexOf(c) >= 0 ? c : (ms[0] || '');
   }
-  function semSinal() { var c = conf(); return !APP.gm && (c.desligado || !!c.cortados[uid()]); }
+  function semSinal() { var c = conf(); return !(APP.gm || APP.visaoJog) && (c.desligado || !!c.cortados[uid()]); }
   function cor(id) { var s = 0; id = String(id || ''); for (var i = 0; i < id.length; i++) s = (s * 31 + id.charCodeAt(i)) % 360; return s; }
   function dois(n) { return ('0' + n).slice(-2); }
   function hora(em) { var d = new Date(em); return dois(d.getHours()) + ':' + dois(d.getMinutes()); }
@@ -112,7 +112,7 @@
   }
   function garantirLinha() {
     var u = uid();
-    if (APP.gm || !u || !APP.estado.linhasOk || linhas()[u] || CEL.criando) return;
+    if ((APP.gm || APP.visaoJog) || !u || !APP.estado.linhasOk || linhas()[u] || CEL.criando) return;
     CEL.criando = true;
     setTimeout(function () {
       APP.banco.linha(u, { dono: u, nome: nomePadrao(), npc: false, em: Date.now() }).catch(function () { }).then(function () { CEL.criando = false; });
@@ -123,9 +123,9 @@
   APP.telas.cel = function (r) {
     garantirLinha();
     var k = r.c || '', L = eu(), c = conf(), mudo = semSinal(), corpo;
-    if (k.indexOf('g/') === 0) corpo = APP.gm ? chat(k, L, true) : inicio(L);
+    if (k.indexOf('g/') === 0) corpo = (APP.gm || APP.visaoJog) ? chat(k, L, true) : inicio(L);
     else corpo = k ? chat(k, L, false) : inicio(L);
-    return '<div class="cel-tela">' + (APP.gm ? controle(c) : '') +
+    return '<div class="cel-tela">' + ((APP.gm || APP.visaoJog) ? controle(c) : '') +
       '<div class="cel' + (c.ruido ? ' r' + c.ruido : '') + (mudo ? ' mudo' : '') + '">' + status(c, mudo) + corpo +
       '<div class="cel-chiado" aria-hidden="true"></div></div></div>';
   };
@@ -152,7 +152,7 @@
   }
   function inicio(L) {
     var Ls = linhas(), cs = conversas(L), u = uid(), ms = minhas(), topo;
-    if (APP.gm) {
+    if ((APP.gm || APP.visaoJog)) {
       topo = '<div class="cel-eu">' + (ms.length ? '<label class="campo"><span>Falando como</span><select class="in" data-a-mudar="cel-como">' +
         ms.map(function (id) { return '<option value="' + h(id) + '"' + (id === L ? ' selected' : '') + '>' + h(nomeLinha(id)) + '</option>'; }).join('') + '</select></label>' +
         '<label class="chk"><input type="checkbox" data-a-chk="cel-agenda"' + (Ls[L] && Ls[L].agenda ? ' checked' : '') + '><span>Aparece nos contatos dos jogadores</span></label>'
@@ -166,9 +166,9 @@
     ks.sort(function (a, b) { return ((cs[b] && cs[b].ult ? cs[b].ult.em : 0) - (cs[a] && cs[a].ult ? cs[a].ult.em : 0)) || (a === 'todos' ? -1 : 1); });
     var contatos = Object.keys(Ls).filter(function (id) {
       if (id === L || cs[id] || ms.indexOf(id) >= 0) return false;
-      return APP.gm || !Ls[id].npc || Ls[id].agenda;
+      return (APP.gm || APP.visaoJog) || !Ls[id].npc || Ls[id].agenda;
     }).sort(function (a, b) { return nomeLinha(a).localeCompare(nomeLinha(b)); });
-    var grampo = APP.gm ? Object.keys(cs).filter(function (k) { return k.indexOf('g/') === 0; }) : [];
+    var grampo = (APP.gm || APP.visaoJog) ? Object.keys(cs).filter(function (k) { return k.indexOf('g/') === 0; }) : [];
     return '<div class="cel-corpo">' + topo + '<div class="cel-lista">' +
       ks.map(function (k) { return item(k, cs[k]); }).join('') +
       (contatos.length ? '<p class="cel-sec">Contatos</p>' + contatos.map(function (id) {
@@ -209,7 +209,7 @@
   function compor(k, grampo) {
     if (grampo) return '<p class="cel-aviso">Você está só ouvindo esta conversa.</p>';
     if (semSinal()) return '<p class="cel-aviso mudo">Sem serviço. Nada sai deste celular agora.</p>';
-    if (APP.gm && !eu()) return '<p class="cel-aviso">Crie um contato na tela anterior pra falar.</p>';
+    if ((APP.gm || APP.visaoJog) && !eu()) return '<p class="cel-aviso">Crie um contato na tela anterior pra falar.</p>';
     var c = conf();
     if (CEL.grav) {
       var s = Math.floor((Date.now() - CEL.grav.inicio) / 1000);
@@ -246,7 +246,7 @@
 
   /* ---------- ações do mestre ---------- */
   function mexer(c) {
-    if (!APP.gm) return;
+    if (!(APP.gm || APP.visaoJog)) return;
     var novo = JSON.parse(JSON.stringify(APP.estado.cel || {}));
     Object.keys(c).forEach(function (k) { g.BANCO.por(novo, k, c[k]); });
     APP.estado.cel = novo; APP.render();
@@ -286,7 +286,7 @@
   function pronto(k) {
     if (semSinal()) { APP.toast('Sem serviço.'); return false; }
     if (!k || k.indexOf('g/') === 0 || !eu()) return false;
-    if (!APP.gm && !linhas()[uid()]) garantirLinha();
+    if (!(APP.gm || APP.visaoJog) && !linhas()[uid()]) garantirLinha();
     return true;
   }
   A['cel-enviar'] = function () {

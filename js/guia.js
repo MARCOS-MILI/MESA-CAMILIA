@@ -131,7 +131,8 @@
       'Pra tornar mestre alguém que entra com usuário e senha: a pessoa entra no site uma vez, e você vai em **Mesa**, cartão **Quem é mestre**, **Tornar mestre**. O site dela recarrega sozinho.',
       'Se aparecer o cartão **Regras do Firebase** na Mesa, o console ainda está com as regras velhas: toque em **Copiar regras** e cole em console.firebase.google.com, **Firestore Database**, **Regras**, **Publicar**. O site funciona assim mesmo, mas as rolagens chegam mais devagar nos outros.',
       'Se o Firebase recusar alguma coisa, o cartão **Erros do Firebase** na Mesa diz onde foi e o que costuma ser. **Copiar** leva a lista pra mandar pra quem arruma o site.',
-      'O mestre ganha a aba **Mesa** e vê todas as fichas. O resto é jogador e vê só a própria ficha.'
+      'O mestre ganha a aba **Mesa** e vê todas as fichas. O resto é jogador e vê só a própria ficha.',
+      'Quer ver como os jogadores veem? Em **Mesa**, toque em **Ver o site como jogador**: some a Mesa, a névoa fica preta, as peças escondidas e os nomes reais somem e só aparecem as fichas visíveis. O botão **Jogador**, no topo, volta. O celular continua o do mestre, e o seu aparelho segue aplicando o dano de reserva.'
     ]],
     ['帳', 'Antes da sessão', [
       'Mande o convite lá de baixo pros jogadores.',

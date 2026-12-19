@@ -71,7 +71,8 @@
     });
     var html = '<div class="mesa"><div class="mesa-k" aria-hidden="true"><i>領</i><i>域</i><i>展</i><i>開</i></div>' +
       '<a class="guia-l" href="#/guia/mestre"><i aria-hidden="true">?</i>Como usar, parte do mestre (e convite pros jogadores)</a>' +
-      '<a class="guia-l" href="#/livro"><i aria-hidden="true">§</i>Regras do livro em tabelas</a>';
+      '<a class="guia-l" href="#/livro"><i aria-hidden="true">§</i>Regras do livro em tabelas</a>' +
+      '<button class="guia-l visao" data-a="visao"><i aria-hidden="true">眼</i>Ver o site como jogador (mapa com névoa, sem as peças escondidas e sem os nomes reais)</button>';
     html += iniciativa(true);
     html += U.cartao('眼', 'Fichas ao vivo', (ids.length ? '<div class="mcs">' + ids.map(function (id) { return cartaoVivo(id, E.fichas[id]); }).join('') + '</div>' : '<p class="nota">Nenhuma ficha ainda.</p>') +
       '<div class="linha bts"><button class="bt fan" data-a="nova" data-v="npc">+ NPC</button><button class="bt fan" data-a="nova" data-v="npc-maldicao">+ Maldição</button></div>', 'vivo');
