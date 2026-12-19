@@ -496,8 +496,10 @@ t('Ações da vez, recarga, Carregamento, Concentração e Imprecisão pelo livr
 
 t('Crítico a partir de 18 e Flash Negro na técnica (combinado com o mestre)', function () {
   // dados fixos: 9 + 9 = 18 natural
-  var nove = function () { return 0.85; };
-  assert.ok(!R.teste(3, 0, nove).critico && R.teste(3, 0, nove, 18).critico && R.teste(3, 0, nove, 18).nat === 18);
+  var dezOito = seq([0.95, 0.75]); // 10 + 8 = 18, sem par
+  assert.ok(!R.teste(3, 0, seq([0.95, 0.75])).critico && R.teste(3, 0, dezOito, 18).critico && R.teste(3, 0, seq([0.95, 0.75]), 18).nat === 18);
+  // regra da mesa: 8+8 e 9+9 também são crítico (7+7 não; 1+1 é falha)
+  assert.ok(R.teste(0, 0, seq([0.75])).critico && R.teste(0, 0, seq([0.85])).critico && !R.teste(0, 0, seq([0.65])).critico && R.teste(0, 0, seq([0])).falha);
   var d = R.nova();
   var t = { dado: '2d10', uso: 'ataque', comGolpe: 'punho', critMin: 18, flash: true,
     formas: { a: { nome: 'Empurrar', semDano: true, empurra: 3 }, b: { nome: 'Carregada', carrega: true, critMin: 17 }, c: { nome: 'Sem', flash: false } } };

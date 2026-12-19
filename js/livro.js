@@ -23,7 +23,7 @@
         tab(['O que', 'DT'], [['Ataque físico (soco, corte, arremesso)', '**Velocidade do alvo** (12 se não tiver)'], ['Ativar técnica inata', '12'], ['Fortificar ou imbuir', '12'], ['Invocar Shikigami', '12'],
           ['Barreira simples ou cortina', '12'], ['Liberação Máxima', '15'], ['Expansão de Domínio', '18'], ['Técnica Máxima', '18'], ['Barreira Vazia ou Pura', '20'], ['Estabilizar sangramento (Intelecto)', '16'], ['Se soltar de Congelado (Físico)', '16']]) +
         sub('Dados naturais (só os dois dados, sem somar nada)') +
-        tab(['Saiu', 'O que acontece'], [['**20**', 'Crítico: passa em qualquer DT. Soco e arma sem tabela dão **dano dobrado**. Golpe fortificado vira **Flash Negro**. Técnica pode ter crítico maior (ex.: 18 a 20) se o mestre combinar.'], ['**2**', 'Falha crítica: erra mesmo que a soma passasse, e algo ruim acontece.']]) +
+        tab(['Saiu', 'O que acontece'], [['**20**, e na mesa também **8+8** e **9+9**', 'Crítico: passa em qualquer DT. Soco e arma sem tabela dão **dano dobrado**. Golpe fortificado vira **Flash Negro**. Técnica pode ter crítico maior (ex.: 18 a 20) se o mestre combinar.'], ['**2**', 'Falha crítica: erra mesmo que a soma passasse, e algo ruim acontece.']]) +
         p('**Ajuda** (fora do combate): quem ajuda soma o atributo dele no teste de quem faz. A DT não muda.') +
         ex('Exemplo', ['Murillo (Físico 4) tenta arrombar uma porta de madeira, DT 12. Rola 2d10 = 9, soma 4 = **13**. Passou.', 'Se tivesse saído 1 e 1 (**2 natural**), falhava mesmo somando, e o mestre inventa o problema.']);
     }],
@@ -62,8 +62,8 @@
         ['Arma da tabela', 'o dado dela (arma branca soma o Físico no site)'],
         ['Fortificar o punho', '**+1 dado a cada 6 PEA** (até 18 PEA)'],
         ['Fortificar a arma', '**+1 dado a cada 9 PEA** (até 18 PEA)'],
-        ['**Flash Negro** (20 natural fortificado)', '**Liberação x 3 + PEA aplicado**, dobrado pelo crítico, no lugar do golpe'],
-        ['Crítico (20 natural) desarmado', '**dobro**'],
+        ['**Flash Negro** (crítico fortificado)', '**Liberação x 3 + PEA aplicado**, dobrado pelo crítico, no lugar do golpe'],
+        ['Crítico desarmado', '**dobro**'],
         ['Queda', '1 por metro'],
         ['Liberação Máxima', 'tudo dobra (dano, alcance, duração); crítico não dobra de novo']]) +
         sub('Dano de técnica (efeito Dano Direto)') +
@@ -115,7 +115,7 @@
         lista(['**Pode**: dano, vários golpes, derrubar, sangrar, cegar, confundir, prender, empurrar, desarmar, pegar todos em volta, se esconder, se fortalecer.',
           '**Não pode**: gastar PEA, alcançar longe (só corpo a corpo ou a arma), virar reação sem o efeito **Contra-ataque**, durar mais de 1 turno sem **Aumentar Duração**.',
           '**Sem Dano Direto, não tira PV**: um golpe só de Derrubar derruba e pronto. (É como o site lê o livro: o dano é um dos efeitos.)',
-          'Crítico (20 natural) desarmado **dobra o dano**. Alvo Imobilizado dá **+1 dado**, como em qualquer golpe.']) +
+          'Crítico desarmado **dobra o dano**. Alvo Imobilizado dá **+1 dado**, como em qualquer golpe.']) +
         sub('Efeitos') +
         tab(['Efeito', 'O que faz', 'Cada vez a mais'], [
           ['**Dano Direto**', 'desarmado **Físico d4**; com arma, o dano da arma', '**+2** no dano'],

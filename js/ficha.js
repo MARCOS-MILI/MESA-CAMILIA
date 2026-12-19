@@ -168,7 +168,7 @@
     if (APP.abas.alvo) html += APP.abas.alvo(id);
     var al = APP.alvoDe && APP.alvoDe(id);
     html += U.cartao('試', al ? 'Testes contra ' + h(al.nome) : 'Testes', '<div class="at-bts">' + tests + '</div>' +
-      '<div class="linha fim"><span class="nota">2d10 + atributo + bônus. 20 natural é crítico.</span>' + U.campo('Bônus', 'combate.bonus', n(cb.bonus), { num: true, cls: 'curto' }) + '</div>');
+      '<div class="linha fim"><span class="nota">2d10 + atributo + bônus. Crítico: 10+10, 9+9 ou 8+8 (regra da mesa).</span>' + U.campo('Bônus', 'combate.bonus', n(cb.bonus), { num: true, cls: 'curto' }) + '</div>');
 
     var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
     var extraArma = Math.floor(c.fort / 9), extraPunho = Math.floor(c.fort / 6);
@@ -293,7 +293,7 @@
     var extra = (c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '. ' : '') +
       (gr ? (gr.dado ? 'Amaldiçoada ' + gr.nome + ': +' + gr.dado + '. ' : gr.nome + ' (fere maldição). ') : '') + (mn.txt ? 'Acerto: ' + mn.txt + '. ' : '');
     /* Flash Negro: o dano é (3 × Liberação + PEA do fortificar) × 2, no lugar do dano do golpe */
-    if (flash) { extra = 'Flash Negro (20 natural fortificado): (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
+    if (flash) { extra = 'Flash Negro (crítico fortificado): (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
     return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk };
   }
   APP.golpePrep = golpePrep;
@@ -341,7 +341,7 @@
   A['subiu-ok'] = function (x, y, el) { var id = APP.fichaDe(el); APP.mexer(id, { 'd.subiu': null }); };
   /* Flash Negro não é escolha: sai sozinho no 20 natural do golpe fortificado (livro, Fortificar) */
   APP.flashNota = function (c) {
-    return '<p class="nota flash-n"><span class="k">黒閃</span> <b>Flash Negro</b>: sai sozinho quando o golpe fortificado (soco ou arma) tira 20 natural no acerto. ' +
+    return '<p class="nota flash-n"><span class="k">黒閃</span> <b>Flash Negro</b>: sai sozinho quando o golpe fortificado (soco ou arma) tira crítico no acerto (10+10, 9+9 ou 8+8). ' +
       (c.fort ? 'Agora daria (3 × ' + c.lib + ' + ' + c.fort + ') × 2 = <b>' + c.flash + '</b>, no lugar do dano do golpe.' : 'Sem fortificar não tem Flash Negro.') + '</p>';
   };
   /* Flash Negro acertou: +5 PE pra quem acertou, 120% de potencial (o primeiro da cena) e +1 na Visualização da alma (o primeiro da vida) */
@@ -658,7 +658,7 @@
       U.campo('Carregamento (turnos que pode carregar; 0 = não carrega)', p + 'carga', n(val('carga')), { num: true, min: 0, max: 5 }) +
       '<div class="grade2">' + U.campo('Crítico a partir de (2d10; 0 = só 20)', p + 'critMin', n(t.critMin), { num: true, min: 0, max: 20 }) +
       U.chk('No crítico dá Flash Negro', p + 'flash', !!t.flash) + '</div>' +
-      '<p class="nota mini">Combinado com o mestre. Crítico 18: sai com 18, 19 ou 20 nos dois dados (6%, contra 1% do 20). Com Flash Negro, o crítico troca o dano por (3 × Liberação + PEA gasto) × 2, e vale o resto do Flash Negro (+5 PE, 120%).</p>' +
+      '<p class="nota mini">Combinado com o mestre. Crítico 18: sai com 18, 19 ou 20 na soma dos dois dados, ou 8+8 (7%, contra 3% do normal). Com Flash Negro, o crítico troca o dano por (3 × Liberação + PEA gasto) × 2, e vale o resto do Flash Negro (+5 PE, 120%).</p>' +
       '<div class="grade2">' + U.sel('O que faz', p + 'uso', t.uso || (det.uso && (t.uso === undefined || t.uso === null) ? det.uso : ''), usos) +
       (info.uso === 'protege' ? U.campo('Anula quantos ataques', p + 'protUsos', n(val('protUsos')), { num: true, min: 0, max: 9 }) : U.sel('Acerto com', p + 'atk', t.atk || 'jujutsu', atrs)) + '</div>' +
       (info.uso === 'protege' ? '<div class="grade2">' + U.campo('Turnos ligada', p + 'protT', info.protT, { num: true, min: 0, max: 20 }) +

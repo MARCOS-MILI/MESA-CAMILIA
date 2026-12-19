@@ -839,7 +839,7 @@ async function rodar(largura) {
     formas: { car: { nome: 'Carregada', carrega: true, critMin: 18, flash: true, o: 1 } } } }); APP.mexer(i.npc, { 'd.dano.pe': 0 });
     const c = APP.c(i.pj); return { pea: c.atual.pea, tpea: c.tecnicas.fg.pea, fort: c.fort, lib: c.lib, npe: APP.c(i.npc).atual.pe }; }, ids);
   await pos(tk, 5, 5); await pos(tkNpc, 6, 5); await semFolha();
-  const rFg = await p.evaluate((a) => { Math.random = () => 0.85; const r = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'fg', forma: 'car' }); Math.random = window.__r; return r && { texto: r.texto, critico: r.critico }; }, { pj: ids.pj, npc: ids.npc });
+  const rFg = await p.evaluate((a) => { let k = 0; Math.random = () => [0.95, 0.75][k++ % 2]; const r = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'fg', forma: 'car' }); Math.random = window.__r; return r && { texto: r.texto, critico: r.critico }; }, { pj: ids.pj, npc: ids.npc });
   await p.waitForTimeout(300);
   const cgG = await p.evaluate((pj) => (APP.ficha(pj).d.carga || {}).fg, ids.pj), peaG1 = await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj);
   ok(rFg && rFg.critico && cgG && cgG.crit && cgG.fo === fg0.fort && peaG1 === fg0.pea - fg0.tpea - fg0.fort, 'carregar paga a técnica e o Fortificar juntos, e 18 natural já é crítico com "Crítico a partir de 18" (' + fg0.pea + ' -> ' + peaG1 + ', ' + (rFg && rFg.texto) + ')');

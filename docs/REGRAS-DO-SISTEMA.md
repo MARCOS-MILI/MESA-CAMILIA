@@ -116,6 +116,7 @@ Ações da vez e limitações (19/12/2026):
 - C30. Desmaiado por PE zerado dura 2 rodadas, contadas na vez de quem desmaiou, e acorda com metade do PE (item 77).
 - C31. Flash Negro numa técnica: "PEA aplicados" = custo de PEA da técnica mais o Fortificar, e o dano troca o da técnica (como no golpe). Técnica sem Flash Negro continua sem dobrar dano no crítico, só acerta (item 81)
 - C32. O teste da Liberação Máxima usa Jujutsu, e falhar não gasta a vez do combate (como a Expansão de Domínio que não abre) (item 82)
+- C33. Crítico também em 8+8 e 9+9 é regra da mesa, não do livro: confirmar com o Lucas (item 83)
 
 ## Suposições da reconstrução (09/12/2026)
 
@@ -213,3 +214,4 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 80. Ainda na mão do mestre: manobras (Investida, Desarmar, Intervenção, Recuo), Sincronia, Punho Divergente, Imbuir, Reforçar, barreiras, colisão de domínios, colossais, mecha, tipo de dano (perfurante, explosivo), a rolagem da Reflexão Pré-Morte e quanto gasta a ação pré-definida do shikigami fora do golpe.
 81. Técnica com crítico maior ou Flash Negro (combinado com o mestre, ex.: a forma Carregada do Morgan): campo "Crítico a partir de" (soma natural dos 2d10; 18 = 18, 19 ou 20, 6%) e "No crítico dá Flash Negro". No crítico, o dano vira (3 × Liberação + PEA gasto na técnica + Fortificar, se ela sai no golpe) × 2, no lugar do dano dela, com o resto do Flash Negro (alvo -5 PE, quem acerta +5 PE, 120%, recarga -1). A técnica carregada guarda o crítico do Carregar. Técnica feita no soco ou na arma paga o Fortificar junto no Carregar; o Soltar não cobra nada.
 82. Liberação Máxima: o botão rola o teste de ativação (2d10 + Jujutsu contra DT 15). Passou, liga e conta a vez do combate; não passou, não liga. O 120% de potencial não tem teste no livro: liga sozinho no Flash Negro e na Expansão de Domínio, e o botão manual fica pros outros casos (ex.: Feiticeiro Independente).
+83. Regra da mesa (19/12/2026, pedida pelo Marcos): além do 10+10, os pares **8+8** e **9+9** também são crítico em qualquer teste de 2d10. O crítico sai em 3% em vez de 1% (e o Flash Negro do golpe fortificado também). Com "Crítico a partir de 18" na técnica, fica 7%. O 1+1 continua falha crítica. Pra voltar ao livro, é tirar o par no `REGRAS.teste`.

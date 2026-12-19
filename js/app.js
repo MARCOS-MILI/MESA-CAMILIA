@@ -398,7 +398,7 @@
     if (opt.quem && !f) r.quem = String(opt.quem).slice(0, 40);
     if (opt.alvo && opt.alvo.nome) {
       r.alvo = String(opt.alvo.nome).slice(0, 40); r.alvoId = String(opt.alvo.id || '').slice(0, 40);
-      /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); 20 natural sempre dá, 2 natural nunca */
+      /* ataque acerta e reação dá certo com total >= DT (no empate a reação ganha); crítico (20, 9+9 ou 8+8) sempre dá, 2 natural nunca */
       if (opt.alvo.dt !== undefined && opt.alvo.dt !== null) { r.dt = Number(opt.alvo.dt) || 0; r.ok = res.falha ? false : res.critico ? true : r.total >= r.dt; }
     }
     var secreta = (APP.gm || APP.visaoJog) && E.secreta;

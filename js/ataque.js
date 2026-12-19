@@ -335,7 +335,7 @@
     else if (!area && aid && corpo && temCond(aid, 'inconsciente')) { G.oport = true; G.extra = (G.extra + ' Alvo inconsciente: corpo a corpo que acerta é crítico.').trim(); }
     if (G.oport && !G.dobrar && !G.flash) G.crit = true;
     var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk), null, G.cm);
-    /* 20 natural no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
+    /* crítico no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico) {
       if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.dobrar = false; G.extra = gf.extra; } }

@@ -424,12 +424,13 @@
     return Math.max(1, n(rc.ate) - rodada - (rodada === n(rc.r) ? 1 : 0));
   }
 
-  /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural (ou a partir de cm, da técnica que tem crítico maior) */
+  /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural e, regra da mesa (19/12/2026), também com 8+8 e 9+9
+     (3% em vez de 1%); ou a partir de cm, da técnica que tem crítico maior */
   function teste(valor, bonus, rng, cm) {
-    var r = rolar('2d10', rng);
+    var r = rolar('2d10', rng), v = r.partes[0].vals;
     var nat = r.total, mod = n(valor) + n(bonus);
     return {
-      nat: nat, mod: mod, total: nat + mod, critico: nat >= (n(cm) || 20), falha: nat === 2, dados: r.partes[0].vals,
+      nat: nat, mod: mod, total: nat + mod, critico: nat >= (n(cm) || 20) || (v[0] === v[1] && v[0] >= 8), falha: nat === 2, dados: v,
       texto: '2d10 (' + r.partes[0].vals.join(', ') + ')' + (mod ? (mod > 0 ? ' + ' : ' - ') + Math.abs(mod) : '') + ' = ' + (nat + mod)
     };
   }
