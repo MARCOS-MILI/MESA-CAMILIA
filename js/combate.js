@@ -161,7 +161,8 @@
   APP.vezHtml = function () {
     var c = C(), r = APP.rota(); if (!c || APP.estado.modo !== 'ok' || r.tela === 'cel') return '';
     var o = c.ordem[n(c.turno)] || c.ordem[0], minha = minhaVez(o);
-    return '<button class="vez-b' + (minha ? ' minha' : '') + '" data-a="vez-ver" data-key="vz"><i aria-hidden="true">巡</i><span><small>Rodada ' + n(c.rodada, 1) + '</small><b>' +
+    var fim = APP.gm && o && APP.vezTerminou && APP.vezTerminou(o.id);
+    return '<button class="vez-b' + (minha ? ' minha' : '') + '" data-a="vez-ver" data-key="vz"><i aria-hidden="true">巡</i><span><small>Rodada ' + n(c.rodada, 1) + (fim ? ' · terminou a vez' : '') + '</small><b>' +
       (minha ? 'Sua vez: ' : 'Vez de ') + h(nomeIni(o)) + '</b></span></button>';
   };
   A['vez-ver'] = function () { APP.abrir({ tipo: 'mesa-viva' }); };
@@ -331,6 +332,7 @@
     var bt = function (v, cls, corpo, off) {
       var s = sDe(v), lg = s && APP.longe ? APP.longe(ator, alvoId, s) : '';
       if (lg) { off = true; corpo = corpo.replace(/<\/small>$/, ' · ' + h(lg) + '</small>'); if (corpo.indexOf('<small>') < 0) corpo += ' <small>' + h(lg) + '</small>'; }
+      if (s && APP.acTag) corpo += APP.acTag(ator, s);
       return '<button class="' + cls + '"' + (off ? ' disabled' : ' data-a="agir" data-v="' + h(v) + '" data-n="' + av + '"') + '>' + corpo + '</button>';
     };
     var html = '<div class="tp-agir" data-f="' + h(ator) + '">';
@@ -361,13 +363,14 @@
     } else if (aba === 'tec') {
       var tecs = R.lista(d.tecnicas);
       html += tecs.length ? '<div class="tp-lista">' + tecs.map(function (t2) {
-        var tc = c.tecnicas[t2.id];
+        var tc = c.tecnicas[t2.id], rc = APP.recargaTxt ? APP.recargaTxt(ator, 't' + t2.id) : '';
         return APP.tecFormas(ator, t2).map(function (x) {
           var info = x.info, falta = info.precisa && !(APP.temCond && APP.temCond(alvoId, info.precisa));
           var o = x.carga === 'pronta' ? [] : [tc.pea + ' PEA'];
+          if (rc && x.carga !== 'pronta') return '<button class="bt" disabled>' + h(x.nome) + ' <small>' + h(rc) + '</small></button>';
           if (x.carga && x.carga !== 'pronta') {
             o.push(APP.cargaTxt(ator, x));
-            return x.carga === 'espera' ? '<button class="bt" disabled>' + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small></button>' : bt('usar:' + x.v, 'bt fan', 'Carregar ' + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small>');
+            return x.carga === 'espera' ? '<button class="bt" disabled>' + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small></button>' : bt('usar:' + x.v, 'bt fan', (APP.cargaVerbo ? APP.cargaVerbo(x) : 'Carregar ') + h(x.nome) + ' <small>' + h(o.join(' · ')) + '</small>');
           }
           if (info.ataque) o.push(info.dado || 'sem dano'); if (info.area) o.push('área ' + info.area + ' m' + (info.centro === 'eu' ? ' em volta' : '')); if (info.uso === 'protege') o.push('protege ' + (l.length > 1 ? 'quem usa' : 'você')); if (info.uso === 'nada') o.push('só avisa'); if (info.cond) o.push(APP.nomeCond(info.cond) + ' ' + info.condT + 't'); if (info.cont) o.push(info.cont.nome + ' ' + info.cont.t + 't'); if (info.empurra) o.push('empurra ' + info.empurra);
           if (falta) o.push('só em alvo ' + APP.nomeCond(info.precisa));

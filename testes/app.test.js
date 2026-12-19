@@ -61,7 +61,7 @@ async function rodar(largura) {
 
   // como usar
   await clicar(p, '.inicio .guia-l'); await p.waitForSelector('.guia');
-  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 11, 'como usar abre na parte do jogador');
+  ok(/Como usar o site/.test(await txt('.guia-t')) && await p.locator('.guia-s').count() === 12, 'como usar abre na parte do jogador');
   ok(/Fazer a ficha do zero/.test(await txt('.guia')) && /Já tenho ficha/.test(await txt('.guia')) && /Atualizar ficha/.test(await txt('.guia')), 'guia explica fazer a ficha e atualizar a antiga');
   await larguraOk('como usar (jogador)');
   // regras do livro em tabelas: abre antes de entrar, cada parte com tabela e sem passar da tela
@@ -202,7 +202,7 @@ async function rodar(largura) {
   await p.waitForTimeout(600);
   const salvo = await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('cam:db')).fichas));
   ok(/Gal Teste/.test(salvo), 'grava sozinho no aparelho');
-  await p.selectOption('select[data-k="pec"]', 'seisolhos');
+  await p.selectOption('select[data-k="pec"]', 'seisolhos'); await quadro(p);
   ok(/\+40 PEA/.test(await txt('.resumos')), 'peculiaridade mostra o resumo');
   await p.selectOption('select[data-k="pec"]', 'nenhuma');
 
@@ -819,7 +819,7 @@ async function rodar(largura) {
   ok(rCar && rCar.acao === 'uso' && /Execução \(JUJ\)/i.test(rCar.texto) && cg && cg.frm && cg.frm.f === 'car' && cg.frm.tot === rCar.total && await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj) < peaF && !(((await npcDb()).d.cond) || {}).imobilizado,
     'forma Carregada: o primeiro toque rola a execução, guarda e paga (' + (rCar && rCar.texto) + ', rodada ' + rod + ')');
   const agirCar = await p.evaluate((pj) => { APP.estado.agirAba = 'tec'; const h = APP.meuAgirHtml(pj).replace(/<[^>]+>/g, ' '); APP.estado.agirAba = null; return h; }, ids.pj);
-  ok(/carregando, solta quando a vez passar/.test(agirCar) && await p.evaluate((a) => APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'frm', forma: 'car' }) === null, { pj: ids.pj, npc: ids.npc }) && /ainda está carregando/.test(await txt('#toast')), 'na mesma rodada não solta (' + (agirCar.match(/carregando[^·]*/) || [''])[0].trim() + ')');
+  ok(/carregando, solta quando passar a vez/.test(agirCar) && await p.evaluate((a) => APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'frm', forma: 'car' }) === null, { pj: ids.pj, npc: ids.npc }) && /ainda está carregando/.test(await txt('#toast')), 'na mesma rodada não solta (' + (agirCar.match(/carregando[^·]*/) || [''])[0].trim() + ')');
   // uma rodada depois: solta sem pagar de novo
   await p.evaluate((pj) => { const cgx = APP.ficha(pj).d.carga.frm; APP.mexer(pj, { 'd.carga.frm.r': (cgx.r || 1) - 1 }); }, ids.pj); await p.waitForTimeout(200);
   const agirPr = await p.evaluate((pj) => { APP.estado.agirAba = 'tec'; const h = APP.meuAgirHtml(pj).replace(/<[^>]+>/g, ' '); APP.estado.agirAba = null; return h; }, ids.pj);
@@ -1223,6 +1223,145 @@ async function rodar(largura) {
     APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 });
     APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {} }); APP.mexer(i.pj, { 'd.maestria.barreiras': 0, 'd.dominio': null, 'd.combate.domRec': null });
   }, ids); await p.waitForTimeout(450);
+
+  // ações da vez (livro: Principal + Complementar, ou 2 Complementares, ou 1 Completa): cada botão diz quanto gasta, a barra conta,
+  // o jogador é barrado (segunda Principal, fora da vez), o mestre só é avisado; recarga, Concentração (solta livre na vez seguinte),
+  // Carregamento (sobe o dano), Imprecisão, contra-ataque (perde a próxima vez), a explicação animada do combate e o Encerrar que limpa tudo
+  await p.goto(srv.url + '#/mesa'); await p.waitForSelector('.mesa');
+  await p.evaluate(() => APP.acoes['ini-fim-ok']()); await p.waitForTimeout(450);
+  ok(await p.evaluate((pj) => { const cb = APP.ficha(pj).d.combate || {}; return !cb.ac && !APP.ficha(pj).d.recarga && !APP.estado.combate; }, ids.pj), 'Encerrar o combate limpa as ações da vez e as recargas');
+  await p.evaluate((i) => {
+    APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 });
+    APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {}, 'd.efeitos': null });
+    APP.mexer(i.pj, { 'd.carga': null, 'd.combate.bonus': 0, 'd.combate.fort': 0,
+      'd.tecnicas.tr': { nome: 'Raio Teste', texto: 'Raio.', dado: '2d6', uso: 'ataque', lim: { recarga: 1 }, o: 30 },
+      'd.tecnicas.tc': { nome: 'Lança Teste', texto: 'Lança.', dado: '2d6', uso: 'ataque', lim: { concentracao: 1 }, o: 31 },
+      'd.tecnicas.tg': { nome: 'Canhão Teste', texto: 'Canhão.', dado: '2d6', uso: 'ataque', carga: 2, o: 32 },
+      'd.tecnicas.ti': { nome: 'Sopro Teste', texto: 'Sopro.', dado: '2d6', uso: 'ataque', lim: { imprecisao: 1 }, o: 33 },
+      'd.tecnicas.tp': { nome: 'Escudo Teste', texto: 'Escudo.', uso: 'nada', o: 34 } });
+  }, ids); await p.waitForTimeout(450);
+  await clicar(p, '[data-a="ini-todos"]');
+  await clicar(p, '.mc.npc[data-f="' + ids.npc + '"] [data-a="ini-um"]'); await p.waitForTimeout(200);
+  const cbIni = await p.evaluate(() => APP.estado.combate);
+  ok(cbIni && cbIni.rodada === 1 && cbIni.turno === 0 && cbIni.ini && !(await p.isVisible('#aula.on')), 'combate novo ganha a marca dele; no mestre a explicação não abre sozinha');
+  await clicar(p, '[data-a="aula-todos"]'); await p.waitForTimeout(100);
+  ok(await p.isVisible('#aula.on .aula-c') && /Começou o combate/.test(await txt('#aula h2')) && await p.evaluate(() => !!APP.estado.combate.aula), 'Mostrar a explicação pra todos abre a explicação animada');
+  await clicar(p, '[data-a="aula-x"]');
+  // jogador no começo da rodada 1: abre sozinha, uma vez só
+  await p.evaluate(() => { localStorage.removeItem('cam:aulaAuto'); APP.gm = false; APP.render(); }); await quadro(p); await p.waitForTimeout(100);
+  ok(await p.isVisible('#aula.on .aula-c') && await p.isVisible('#aula .aula-bar'), 'jogador: a explicação abre sozinha na rodada 1 e anda sozinha');
+  for (let i = 0; i < 6; i++) await clicar(p, '#aula [data-a="aula-prox"]');
+  ok(/No site/.test(await txt('#aula h2')) && /Entendi/.test(await txt('#aula .aula-bts')) && await p.isVisible('.aula-auto-i'), 'sete telas, a última com Entendi e o "mostrar todo combate"');
+  await larguraOk('explicação do combate');
+  await p.uncheck('.aula-auto-i'); await clicar(p, '[data-a="aula-x"]');
+  ok(await p.evaluate(() => localStorage.getItem('cam:aulaAuto')) === '0' && !(await p.isVisible('#aula.on')), 'desmarcar guarda a escolha e Entendi fecha');
+  await p.evaluate(() => { APP.gm = true; APP.render(); }); await quadro(p);
+  const vezPj = (prox) => p.evaluate((a) => {
+    const r0 = APP.estado.combate.rodada, g0 = APP.gm; APP.gm = true;
+    for (let i = 0; i < 40; i++) { const c = APP.estado.combate; if (c.ordem[c.turno].id === a.pj && (!a.prox || c.rodada > r0)) break; APP.acoes['ini-prox'](); }
+    APP.gm = g0; APP.render(); return APP.estado.combate.rodada;
+  }, { pj: ids.pj, prox: prox });
+  const comoJog = async (v) => { await p.evaluate((x) => { APP.gm = !x; APP.render(); }, v); await quadro(p); };
+  const acPj = () => p.evaluate((pj) => (APP.ficha(pj).d.combate || {}).ac || {}, ids.pj);
+  const tkPjT = await p.evaluate((pj) => Object.keys(APP.estado.tokens).find((k) => APP.estado.tokens[k].ficha === pj), ids.pj);
+  await pos(tkPjT, 3, 5); await pos(tkNpc, 4, 5);
+  await vezPj(false); await comoJog(true);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha .acs-c'); await quadro(p);
+  const tags = await p.evaluate(() => ['[data-a="golpe"][data-v="punho"]', '[data-a="usar"][data-v="tr"]', '[data-a="usar"][data-v="tp"]'].map((q) => (document.querySelector('.ficha ' + q + ' .ac-t') || {}).textContent || ''));
+  ok(tags.join('|') === 'Principal|Principal|Complementar', 'cada botão diz quanto gasta (' + tags.join(', ') + ')');
+  ok(/Sobrou: 1 Principal \+ 1 Complementar/.test(await txt('.ficha .acs-c')) && await p.isVisible('.ficha [data-a="ac-fim"]'), 'barra Ações da vez mostra o que sobrou e o Terminei a vez');
+  await clicar(p, '.ficha [data-a="golpe"][data-v="punho"]'); await p.waitForTimeout(150);
+  await p.evaluate(() => { const r = APP.estado.rolagens[0]; if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); });
+  const ac1 = await acPj(), nRol = await p.evaluate(() => APP.estado.rolagens.length);
+  ok(ac1.p === 1 && /Soco \(principal\)/.test(ac1.txt) && /Sobrou: 1 Complementar/.test(await txt('.ficha .acs-c')), 'o soco gasta a Principal (' + ac1.txt + ')');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
+  await clicar(p, '.ficha [data-a="usar"][data-v="tr"]');
+  ok(/Raio Teste gasta a Principal\. .* só tem 1 Complementar/.test(await txt('#toast')) && await p.evaluate(() => APP.estado.rolagens.length) === nRol && !(await p.evaluate((pj) => APP.ficha(pj).d.recarga, ids.pj)), 'jogador: a segunda Principal não sai e avisa por quê');
+  await clicar(p, '.ficha [data-a="usar"][data-v="tp"]'); await p.waitForTimeout(150);
+  const ac2 = await acPj();
+  ok(ac2.p === 1 && ac2.c === 1 && /Usou tudo/.test(await txt('.ficha .acs-c')), 'técnica que não ataca gasta a Complementar (' + ac2.txt + ')');
+  await clicar(p, '.ficha [data-a="ac-fim"]'); await p.waitForTimeout(150);
+  ok((await acPj()).fim && /terminou/.test(await txt('.ficha .acs-c')), 'Terminei a vez avisa o mestre');
+  await larguraOk('barra Ações da vez');
+  await p.evaluate(() => { APP.gm = true; APP.acoes['ini-prox'](); APP.gm = false; APP.render(); }); await quadro(p);
+  await clicar(p, '.ficha [data-a="golpe"][data-v="punho"]');
+  ok(/Não é a vez de .*Fora da vez, só reagir/.test(await txt('#toast')) && /Fora da vez/.test(await txt('.ficha .acs-c')), 'fora da vez o jogador não age');
+  // mestre: faz e só avisa; Liberar ações zera
+  await vezPj(true); await comoJog(false);
+  await p.evaluate((pj) => { APP.acoes.golpe('punho', null, document.querySelector('.ficha [data-a="golpe"][data-v="punho"]')); APP.acoes.golpe('punho', null, document.querySelector('.ficha [data-a="golpe"][data-v="punho"]')); APP.estado.palco = null; APP.estado.folha = null; APP.render(); }, ids.pj); await quadro(p);
+  ok((await acPj()).p === 2 && /no mestre só avisa/.test(await txt('.ficha .acs-c')), 'mestre passa do limite e a barra só avisa');
+  await clicar(p, '.ficha [data-a="ac-liberar"]'); await p.waitForTimeout(150);
+  ok(!(await acPj()).p && /Sobrou: 1 Principal \+ 1 Complementar/.test(await txt('.ficha .acs-c')), 'Liberar ações devolve as ações da vez');
+  // recarga: usou, conta na rodada e trava até voltar
+  await comoJog(true);
+  const rRec = await p.evaluate(() => APP.estado.combate.rodada);
+  await clicar(p, '.ficha [data-a="usar"][data-v="tr"]'); await p.waitForTimeout(150);
+  const rec1 = await p.evaluate((pj) => APP.ficha(pj).d.recarga, ids.pj);
+  ok(rec1 && rec1.ttr && rec1.ttr.ate === rRec + 3 && /recarga: faltam 2 turnos/.test(await txt('.ficha .usar')) && await p.isDisabled('.ficha [data-a="usar"][data-v="tr"]'), 'Tempo de Recarga: usou e o botão trava com os turnos que faltam');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
+  // Concentração: rola e paga agora (Principal), solta na vez seguinte como ação livre, sem rolar de novo
+  await vezPj(true); await comoJog(true);
+  ok(/recarga: falta(m 2 turnos| 1 turno)/.test(await txt('.ficha .usar')), 'a recarga conta sozinha na rodada seguinte');
+  const peaC0 = await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj);
+  ok(/Concentrar/.test(await txt('.ficha [data-a="usar"][data-v="tc"]')), 'técnica com Concentração mostra Concentrar');
+  await clicar(p, '.ficha [data-a="usar"][data-v="tc"]'); await p.waitForTimeout(150);
+  const cgC = await p.evaluate((pj) => APP.ficha(pj).d.carga, ids.pj);
+  ok(cgC && cgC.tc && cgC.tc.n === 1 && (await acPj()).p === 1 && await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj) < peaC0 && /Concentrando/.test(await txt('.ficha [data-a="usar"][data-v="tc"]')),
+    'Concentrar rola a execução, paga e gasta a Principal');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
+  await vezPj(true); await comoJog(true);
+  const peaC1 = await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj);
+  ok(/Soltar/.test(await txt('.ficha [data-a="usar"][data-v="tc"]')) && /Livre/.test(await txt('.ficha [data-a="usar"][data-v="tc"] .ac-t')), 'na vez seguinte vira Soltar (Livre) (' + (await txt('.ficha [data-a="usar"][data-v="tc"]')).replace(/\s+/g, ' ') + ')');
+  await clicar(p, '.ficha [data-a="usar"][data-v="tc"]'); await p.waitForTimeout(150);
+  const acS = await acPj();
+  ok(!acS.p && /Soltar Lança Teste/.test(acS.txt) && !((await p.evaluate((pj) => APP.ficha(pj).d.carga, ids.pj)) || {}).tc && await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj) === peaC1, 'Soltar é livre: não gasta ação nem PEA');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
+  // Carregamento: carrega (Principal) e, esperando, o dano sobe uma categoria por rodada (até o limite)
+  await clicar(p, '.ficha [data-a="usar"][data-v="tg"]'); await p.waitForTimeout(150);
+  ok(((await p.evaluate((pj) => APP.ficha(pj).d.carga, ids.pj)) || {}).tg && (await acPj()).p === 1, 'Carregar paga agora e gasta a Principal');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
+  await vezPj(true); await vezPj(true); await comoJog(false);
+  await pos(tkPjT, 3, 5); await pos(tkNpc, 4, 5);
+  await p.evaluate((a) => { Math.random = () => 0.99; window.__tg = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'tg' }); const r = window.__tg; if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(300);
+  const rTg = (await ultRol(/^Canhão Teste$/)).filter((r) => r.acao === 'ataque')[0];
+  ok(rTg && /^3d8/.test(rTg.danoTxt || ''), 'Carregamento: duas rodadas carregando, 2d6 vira 3d8 (' + (rTg ? rTg.danoTxt : await p.evaluate(() => JSON.stringify(window.__tg && [window.__tg.titulo, window.__tg.acao]) + ' ' + document.querySelector('#toast').textContent)) + ')');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  // Imprecisão: 1 no 1d6 falha, mas já gastou
+  await p.evaluate((pj) => { APP.acoes['ac-liberar'](pj); APP.set(pj, 'dano', { pv: 0, pea: 0, pe: 0 }); }, ids.pj);
+  await p.evaluate((a) => { Math.random = () => 0.01; window.__ti = APP.atacar(a.pj, a.npc, { tipo: 'tec', id: 'ti' }); Math.random = window.__r; APP.estado.palco = null; }, { pj: ids.pj, npc: ids.npc }); await p.waitForTimeout(200);
+  const rTi = (await ultRol(/^Sopro Teste$/))[0];
+  ok(rTi && rTi.acao === 'uso' && /Imprecisão: saiu 1/.test(rTi.texto) && (await acPj()).p === 1, 'Imprecisão: saiu 1 no 1d6, não sai e gasta a ação (' + (rTi && rTi.texto) + ' | ' + await txt('#toast') + ')');
+  // contra-ataque: depois de Desviar que deu; o outro não reage e quem contra-ataca perde a próxima vez
+  await p.evaluate((pj) => { APP.acoes['ac-liberar'](pj); APP.gm = true; APP.acoes['ini-prox'](); }, ids.pj); await quadro(p);
+  await p.evaluate((a) => APP.contraOferecer(a.pj, { ficha: a.npc, quem: 'Maldição' }), { pj: ids.pj, npc: ids.npc }); await quadro(p);
+  ok(await p.isVisible('#contra.on .contra-c') && /Contra-atacar/.test(await txt('#contra')), 'Desviou: aparece a oferta de contra-atacar');
+  await larguraOk('oferta de contra-ataque');
+  await p.evaluate(() => { Math.random = () => 0.99; }); await clicar(p, '#contra [data-a="contra"][data-v="golpe:punho"]'); await p.evaluate(() => { Math.random = window.__r; }); await p.waitForTimeout(200);
+  const rCt = (await ultRol(/^Soco$/))[0], cbCt = await p.evaluate((pj) => APP.ficha(pj).d.combate, ids.pj);
+  ok(rCt && rCt.sr && rCt.alvoId === ids.npc && cbCt.cta && cbCt.perde && !(await p.isVisible('#contra.on')), 'contra-ataque sai sem reação e marca que perde a próxima vez');
+  await p.evaluate((pj) => { APP.contraOferecer(pj, { ficha: 'x', quem: 'x' }); }, ids.pj); await quadro(p);
+  ok(!(await p.isVisible('#contra.on')), 'dois contra-ataques seguidos não dá');
+  if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
+  await vezPj(false); await comoJog(true);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha .acs-c');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); }); await quadro(p);
+  await clicar(p, '.ficha [data-a="golpe"][data-v="punho"]');
+  ok(/Perdeu esta vez/.test(await txt('.ficha .acs-c')) && /perdeu esta vez/.test(await txt('#toast')), 'na vez seguinte, quem contra-atacou não age');
+  await comoJog(false);
+  // PE zerado: Desmaiado por 2 rodadas e acorda com metade do PE; Desmaiado marcado na mão, com PE, não entra nessa conta
+  const tq = async (r) => { await p.evaluate((a) => APP.tique({ rodada: a.r, turno: 0, ordem: [{ id: a.pj }] }, { rodada: a.r - 1 }), { pj: ids.pj, r }); await p.waitForTimeout(450); };
+  await p.evaluate((pj) => APP.mexer(pj, { 'd.dano.pe': APP.c(pj).pe, 'd.cond.desmaiado': true, 'd.condT.desmaiado': null }), ids.pj); await p.waitForTimeout(450);
+  await tq(300); const dm1 = await p.evaluate((pj) => (APP.ficha(pj).d.condT || {}).desmaiado, ids.pj);
+  await tq(301); await tq(302);
+  const dm2 = await p.evaluate((pj) => ({ cond: !!(APP.ficha(pj).d.cond || {}).desmaiado, pe: APP.c(pj).atual.pe, max: APP.c(pj).pe }), ids.pj);
+  ok(dm1 && dm1.t === 2 && dm1.pe && !dm2.cond && dm2.pe === Math.ceil(dm2.max / 2), 'PE zerado: Desmaiado 2 rodadas e acorda com metade do PE (' + dm2.pe + ' de ' + dm2.max + ')');
+  await p.evaluate((pj) => { APP.set(pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(pj, { 'd.cond.desmaiado': true }); }, ids.pj); await p.waitForTimeout(450);
+  await tq(303);
+  ok(await p.evaluate((pj) => !(APP.ficha(pj).d.condT || {}).desmaiado && APP.c(pj).atual.pe === APP.c(pj).pe, ids.pj), 'Desmaiado marcado na mão, com PE, não vira o desmaio do PE');
+  await p.evaluate((pj) => APP.mexer(pj, { 'd.cond.desmaiado': null }), ids.pj);
+  await p.evaluate(() => { APP.acoes['ini-fim-ok'](); localStorage.setItem('cam:aulaAuto', '1'); APP.estado.palco = null; });
+  await p.evaluate((i) => { APP.set(i.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.set(i.npc, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i.npc, { 'd.cond': {}, 'd.condT': {}, 'd.efeitos': null });
+    APP.mexer(i.pj, { 'd.tecnicas.tr': null, 'd.tecnicas.tc': null, 'd.tecnicas.tg': null, 'd.tecnicas.ti': null, 'd.tecnicas.tp': null, 'd.carga': null }); }, ids); await p.waitForTimeout(450);
 
   // versão nova do site: quem está com a cópia velha recarrega sozinho uma vez e depois vê o aviso
   const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..');

@@ -120,45 +120,103 @@
   /* livro (Liberação de carga): a técnica carregada sai no começo de qualquer turno depois, sem refazer o teste de execução.
      No combate: pronta quando a vez andou (rodada ou turno depois do que carregou). Fora do combate: pronta logo. */
   function vezAgora() { var cb = APP.estado.combate, r = rodada(); return { r: r, tu: r ? n(cb.turno) : 0 }; }
-  function cargaDe(fid, tid, fmid) {
+  /* pronta quando passaram N vezes (N = turnos de Concentração; forma que carrega e Carregamento: 1) */
+  function cargaDe(fid, tid, fmid, nT) {
     var f = APP.ficha(fid), cg = f && f.d.carga && f.d.carga[tid];
-    if (!cg || cg.f !== fmid) return 'carregar';
+    if (!cg || (cg.f || '') !== (fmid || '')) return 'carregar';
     var v = vezAgora();
     if (!v.r || !n(cg.r)) return 'pronta';
-    return v.r > n(cg.r) || (v.r === n(cg.r) && v.tu > n(cg.tu)) ? 'pronta' : 'espera';
+    var len = Math.max(1, ((APP.estado.combate || {}).ordem || []).length), passos = (v.r - n(cg.r)) * len + (v.tu - n(cg.tu));
+    return passos >= 1 + (Math.max(1, n(cg.n) || n(nT) || 1) - 1) * len ? 'pronta' : 'espera';
   }
+  /* o que faz a técnica esperar: forma que carrega, Concentração (limitação) ou Carregamento (efeito que sobe o dano) */
+  function modoCarga(t, fmid, d) {
+    var fm = fmid && t.formas && t.formas[fmid];
+    if (fm && fm.carrega) return { n: 1, tipo: 'forma' };
+    var info = R.tecAlvo(t, d, fm ? fmid : '');
+    if (info.conc) return { n: info.conc, tipo: 'conc' };
+    if (info.carga && info.ataque && info.dado) return { n: 1, max: info.carga, tipo: 'carga' };
+    return null;
+  }
+  /* quantas categorias o Carregamento sobe: um por rodada carregando, até o nível */
+  function cargaSobe(mc, cg) { var r = rodada(); return Math.min(n(mc.max) || 1, r && n(cg.r) ? Math.max(1, r - n(cg.r)) : 1); }
+  APP.cargaEstado = function (fid, tid, fmid) {
+    var f = APP.ficha(fid), t = f && f.d.tecnicas && f.d.tecnicas[tid]; if (!t) return null;
+    var fm = fmid && t.formas && t.formas[fmid] ? fmid : '', mc = modoCarga(t, fm, f.d);
+    return mc ? { modo: mc, estado: cargaDe(fid, tid, fm, mc.n) } : null;
+  };
   APP.tecFormas = function (fid, t, tid) {
     var f = APP.ficha(fid), l = R.lista(t.formas); tid = tid || t.id;
-    if (!l.length) return [{ v: tid, forma: '', nome: t.nome || 'Técnica', info: R.tecAlvo(t, f.d), carga: '' }];
-    return l.map(function (fm) {
-      return { v: tid + ':' + fm.id, forma: fm.id, nome: nomeForma(t, fm), info: R.tecAlvo(t, f.d, fm.id), carga: fm.carrega ? cargaDe(fid, tid, fm.id) : '' };
-    });
+    var um = function (v, fmid, nome) { var mc = modoCarga(t, fmid, f.d); return { v: v, forma: fmid, nome: nome, info: R.tecAlvo(t, f.d, fmid), carga: mc ? cargaDe(fid, tid, fmid, mc.n) : '', modo: mc }; };
+    if (!l.length) return [um(tid, '', t.nome || 'Técnica')];
+    return l.map(function (fm) { return um(tid + ':' + fm.id, fm.id, nomeForma(t, fm)); });
   };
-  /* texto curto do botão da forma que carrega */
+  /* nome do botão e texto curto da técnica que espera */
+  APP.cargaVerbo = function (x) { return !x.modo ? '' : x.carga === 'pronta' ? 'Soltar ' : x.carga === 'carregar' ? (x.modo.tipo === 'conc' ? 'Concentrar ' : 'Carregar ') : ''; };
   APP.cargaTxt = function (fid, x) {
-    if (x.carga === 'carregar') return 'rola e paga agora, solta depois que a vez passar';
-    if (x.carga === 'espera') return 'carregando, solta quando a vez passar';
-    if (x.carga === 'pronta') { var cg = APP.ficha(fid).d.carga[x.v.split(':')[0]] || {}; return 'carregada com ' + n(cg.tot) + ', já paga'; }
+    var mc = x.modo || { n: 1, tipo: 'forma' }, nt = mc.n > 1 ? mc.n + ' turnos' : 'a vez';
+    if (x.carga === 'carregar') return mc.tipo === 'conc' ? 'Concentração: rola e paga agora, solta depois de ' + (mc.n > 1 ? mc.n + ' vezes' : '1 vez') :
+      mc.tipo === 'carga' ? 'Carregamento: paga agora; cada rodada carregando sobe o dano (até ' + mc.max + ')' : 'rola e paga agora, solta depois que a vez passar';
+    if (x.carga === 'espera') return (mc.tipo === 'conc' ? 'concentrando' : 'carregando') + ', solta quando passar ' + nt;
+    if (x.carga === 'pronta') {
+      var cg = APP.ficha(fid).d.carga[x.v.split(':')[0]] || {};
+      return 'carregada com ' + n(cg.tot) + ', já paga' + (mc.tipo === 'carga' && x.info.dado ? ' · dano ' + R.subirDano(x.info.dado, cargaSobe(mc, cg)) : '');
+    }
     return '';
   };
+  /* Imprecisão: no 1d6, até N a ação falha (já pagou). Devolve a rolagem da falha, ou null se saiu */
+  function imprecisa(ator, titulo, nI, fx) {
+    if (!nI) return null;
+    var im = R.rolar('1d6'); if (im.total > nI) return null;
+    APP.toast(titulo + ': Imprecisão, saiu ' + im.total + ' no 1d6. Falhou.');
+    return APP.rolagem(ator, titulo, { total: 0, texto: 'Imprecisão: saiu ' + im.total + ' no 1d6 (falha até ' + nI + '). Não sai, mas já gastou.' }, { acao: 'uso', fx: fx || '' });
+  }
+  APP.imprecisa = imprecisa;
   /* carregar: paga e já rola o teste de execução (fica guardado e vale no Soltar) */
-  function carregar(ator, f, t, s, fm) {
-    var c = APP.c(ator), info = R.tecAlvo(t, f.d, s.forma);
+  function carregar(ator, f, t, s, fm, mc) {
+    mc = mc || { n: 1, tipo: 'forma' };
+    var c = APP.c(ator), info = R.tecAlvo(t, f.d, fm ? s.forma : '');
     var p = APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
-    var res = R.teste(c.attr[info.atk], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, info.atk)), v = vezAgora();
-    p.o['d.carga.' + s.id] = { f: s.forma, r: v.r, tu: v.tu, em: Date.now(), tot: n(res.total), crit: !!res.critico, falha: !!res.falha, txt: String(res.texto || '').slice(0, 120) };
+    var nome = nomeForma(t, fm), v = vezAgora();
+    if (info.imprecisao) { APP.mexer(ator, p.o); var fl = imprecisa(ator, nome, info.imprecisao, t.fx); if (fl) return fl; p.o = {}; }
+    var res = R.teste(c.attr[info.atk], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, info.atk));
+    p.o['d.carga.' + s.id] = { f: fm ? s.forma : '', n: mc.n, r: v.r, tu: v.tu, em: Date.now(), tot: n(res.total), crit: !!res.critico, falha: !!res.falha, txt: String(res.texto || '').slice(0, 120) };
     emSi(p.o, f, ator, t, info);
     APP.mexer(ator, p.o);
-    var nome = nomeForma(t, fm), nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === info.atk; })[0] || {}).curto || info.atk;
-    var quando = v.r ? 'Solta a partir da próxima vez, sem rolar de novo.' : 'Solta quando quiser, sem rolar de novo.';
-    APP.toast(nome + ': carregando com ' + res.total + '. ' + quando);
-    return APP.rolagem(ator, nome + ' (carregando)', { total: res.total, texto: ('Execução (' + nomeAt + '): ' + res.texto + '. ' + quando + ' ' + (p.extra || '')).trim(), critico: res.critico, falha: res.falha }, { acao: 'uso', fx: t.fx || '' });
+    var nomeAt = (D.ATRIBUTOS.filter(function (x) { return x.id === info.atk; })[0] || {}).curto || info.atk;
+    var quando = !v.r ? 'Solta quando quiser, sem rolar de novo.' : mc.n > 1 ? 'Solta depois de ' + mc.n + ' vezes, sem rolar de novo.' : 'Solta a partir da próxima vez, sem rolar de novo.';
+    if (mc.tipo === 'carga') quando += ' Cada rodada carregando sobe o dano (até ' + mc.max + ').';
+    var verbo = mc.tipo === 'conc' ? 'concentrando' : 'carregando';
+    APP.toast(nome + ': ' + verbo + ' com ' + res.total + '. ' + quando);
+    return APP.rolagem(ator, nome + ' (' + verbo + ')', { total: res.total, texto: ('Execução (' + nomeAt + '): ' + res.texto + '. ' + quando + ' ' + (p.extra || '')).trim(), critico: res.critico, falha: res.falha }, { acao: 'uso', fx: t.fx || '' });
   }
+  APP.carregarTec = function (ator, s) {
+    var f = APP.ficha(ator), t = f && f.d.tecnicas && f.d.tecnicas[s.id]; if (!t) return null;
+    var fm = s.forma && t.formas && t.formas[s.forma] || null;
+    return carregar(ator, f, t, s, fm, modoCarga(t, fm ? s.forma : '', f.d));
+  };
   A['carga-x'] = function (tid, x, el) {
     var id = APP.fichaDe(el), o = {}; if (!id) return;
     o['d.carga.' + tid] = null; APP.mexer(id, o); APP.render();
   };
 
+  /* Preparação (limitação do golpe marcial): paga o PE agora e guarda em d.carga.m{golpe}; o ataque sai na vez seguinte (+1 vez por nível) */
+  function prepararMarcial(ator, f, c, gm, mi, s, nP) {
+    var o = {}, v = vezAgora(), nome = gm.nome || 'Golpe marcial';
+    if (mi.pe) {
+      if (c.atual.pe < mi.pe) { APP.toast(nome + ' gasta ' + mi.pe + ' PE (Exaustão) e só tem ' + c.atual.pe + '.'); return null; }
+      o['d.dano.pe'] = n(f.d.dano && f.d.dano.pe) + mi.pe; if (c.atual.pe === mi.pe) o['d.cond.desmaiado'] = true;
+    }
+    o['d.carga.m' + s.id] = { f: '', n: nP, r: v.r, tu: v.tu, em: Date.now(), tot: 0 };
+    APP.mexer(ator, o);
+    var quando = !v.r ? 'Sai quando quiser.' : nP > 1 ? 'Sai depois de ' + nP + ' vezes.' : 'Sai na próxima vez.';
+    APP.toast(nome + ': preparando. ' + quando);
+    return APP.rolagem(ator, nome + ' (preparando)', { total: 0, texto: ('Preparação: ' + quando + (mi.pe ? ' Gastou ' + mi.pe + ' PE.' : '')).trim() }, { acao: 'uso', fx: 'impacto' });
+  }
+  APP.marcialPrep = function (fid, gid) {
+    var f = APP.ficha(fid), gm = f && f.d.marcial && f.d.marcial[gid], nP = gm ? R.clamp(n(gm.lim && gm.lim.preparacao), 0, 3) : 0;
+    return nP ? cargaDe(fid, 'm' + gid, '', nP) : '';
+  };
   /* s: {tipo: 'golpe', qual, flash} | {tipo: 'tec', id, forma} | {tipo: 'fisica', id} */
   APP.atacar = function (ator, aid, s) {
     if (s && s.tipo === 'sh') return atacarSh(ator, aid, s);
@@ -169,15 +227,23 @@
     if (bq) { APP.toast('Dentro da Expansão de Domínio de ' + bq + ', só o dono usa técnica inata. Soco, arma e Físico ainda dá.'); return null; }
     var domG = domGarantido(ator);
     var t0 = s.tipo === 'tec' && f.d.tecnicas && f.d.tecnicas[s.id], fm0 = t0 && s.forma && t0.formas && t0.formas[s.forma] || null;
-    var info0 = t0 ? R.tecAlvo(t0, f.d, fm0 ? s.forma : '') : null, solta = false, cgS = null;
-    if (fm0 && fm0.carrega) {
+    var info0 = t0 ? R.tecAlvo(t0, f.d, fm0 ? s.forma : '') : null, solta = false, cgS = null, mc0 = t0 ? modoCarga(t0, fm0 ? s.forma : '', f.d) : null;
+    if (mc0) {
       if (tv.tec) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não usa técnica agora.'); return null; }
-      var cs = cargaDe(ator, s.id, s.forma);
-      if (cs === 'carregar') return carregar(ator, f, t0, s, fm0);
-      if (cs === 'espera') { APP.toast(nomeForma(t0, fm0) + ' ainda está carregando: solta quando a vez passar.'); return null; }
+      var cs = cargaDe(ator, s.id, fm0 ? s.forma : '', mc0.n);
+      if (cs === 'carregar') return carregar(ator, f, t0, s, fm0, mc0);
+      if (cs === 'espera') { APP.toast(nomeForma(t0, fm0) + ' ainda está ' + (mc0.tipo === 'conc' ? 'em concentração' : 'carregando') + ': solta quando a vez passar.'); return null; }
       solta = true; cgS = Object.assign({}, f.d.carga[s.id]); /* guarda antes: pagar apaga a carga da ficha */
     }
     var gm0 = s.tipo === 'marcial' && f.d.marcial && f.d.marcial[s.id], mi0 = gm0 ? R.marcial(gm0, f.d, c.desarmado) : null;
+    /* Preparação do golpe marcial: o primeiro toque prepara (gasta a ação e o PE); sai na vez seguinte, sem gastar de novo */
+    var prep0 = gm0 ? R.clamp(n(gm0.lim && gm0.lim.preparacao), 0, 3) : 0, prepSai = false;
+    if (prep0) {
+      var ps = cargaDe(ator, 'm' + s.id, '', prep0);
+      if (ps === 'carregar') return prepararMarcial(ator, f, c, gm0, mi0, s, prep0);
+      if (ps === 'espera') { APP.toast((gm0.nome || 'O golpe') + ' está em preparação: sai quando passar a vez.'); return null; }
+      prepSai = true;
+    }
     var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos)) || !!(mi0 && mi0.area);
     if (!aid && !areaEu) return null;
     /* alcance: longe não dá (área em volta de quem usa não precisa de alvo) */
@@ -209,12 +275,16 @@
       if (tv.tec) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não usa técnica agora.'); return null; }
       var info = info0; if (!info.ataque) return null;
       if (info.precisa && !area && !temCond(aid, info.precisa)) { APP.toast((t.nome || 'Técnica') + ' só funciona em alvo ' + nomeCond(info.precisa) + '.'); return null; }
-      var p = solta ? { o: {}, extra: 'Carga solta (já paga).' } : APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
+      var p = solta ? { o: {}, extra: (mc0.tipo === 'conc' ? 'Concentração solta' : 'Carga solta') + ' (já paga).' } : APP.pagarTec(ator, s.id); if (p.erro) { APP.toast(p.erro); return null; }
       if (solta) p.o['d.carga.' + s.id] = null; else emSi(p.o, f, ator, t, info);
       APP.mexer(ator, p.o);
+      if (!solta) { var fl = imprecisa(ator, nomeForma(t, fm0), info.imprecisao, t.fx); if (fl) return fl; }
+      /* Carregamento: cada rodada carregando sobe o dano uma categoria */
+      var kC = solta && mc0.tipo === 'carga' ? cargaSobe(mc0, cgS) : 0, dadoT = kC ? R.subirDano(info.dado, kC) : info.dado;
       /* +1 dado no alvo preso; técnica que só pega alvo preso já tem esse dado no número dela */
-      var cp = info.precisa && D.CONDICOES.filter(function (x) { return x.id === info.precisa; })[0], somaPreso = preso && info.dado && !(cp && cp.maisDado);
-      G.titulo = nomeForma(t, fm0); G.attr = info.atk; G.expr = somaPreso ? R.maisDados(info.dado, 1) : info.dado; G.dobrar = lm; G.extra = p.extra + (somaPreso ? ' +1 dado: alvo ' + preso + '.' : '');
+      var cp = info.precisa && D.CONDICOES.filter(function (x) { return x.id === info.precisa; })[0], somaPreso = preso && dadoT && !(cp && cp.maisDado);
+      G.titulo = nomeForma(t, fm0); G.attr = info.atk; G.expr = somaPreso ? R.maisDados(dadoT, 1) : dadoT; G.dobrar = lm;
+      G.extra = p.extra + (kC ? ' Carregamento: dano sobe ' + kC + (kC > 1 ? ' categorias' : ' categoria') + ' (' + info.dado + ' vira ' + dadoT + ').' : '') + (somaPreso ? ' +1 dado: alvo ' + preso + '.' : '');
       /* técnica feita no soco ou na arma (a inversão na marreta): soma o dano do golpe */
       var gq = info.comGolpe === 'arma' ? armaDe(f) : info.comGolpe, gt = gq && APP.golpePrep(ator, gq, false);
       if (gt) {
@@ -232,13 +302,14 @@
       if (mi0.cont) G.cont = contTxt(mi0.cont);
       G.extra = ('Arte Marcial (ação completa).' + (preso && mi0.dado ? ' +1 dado: alvo ' + preso + '.' : '') + (mi0.golpes > 1 ? ' ' + mi0.golpes + ' golpes, cada um -4 no acerto.' : '') + (mi0.sr ? ' Quebra de Guarda: -2 no acerto, sem reação.' : '')).trim();
       var oM = {};
-      if (mi0.pe) {
+      if (prepSai) { oM['d.carga.m' + s.id] = null; G.extra += ' Preparado na vez anterior (já pago).'; }
+      else if (mi0.pe) {
         if (c.atual.pe < mi0.pe) { APP.toast((gm0.nome || 'O golpe') + ' gasta ' + mi0.pe + ' PE (Exaustão) e só tem ' + c.atual.pe + '.'); return null; }
         oM['d.dano.pe'] = n(f.d.dano && f.d.dano.pe) + mi0.pe; if (c.atual.pe === mi0.pe) oM['d.cond.desmaiado'] = true;
         G.extra += ' Gastou ' + mi0.pe + ' PE.';
       }
       if (Object.keys(oM).length) APP.mexer(ator, oM);
-      if (mi0.imprecisao) {
+      if (mi0.imprecisao && !prepSai) {
         var im = R.rolar('1d6');
         if (im.total <= mi0.imprecisao) {
           APP.toast((gm0.nome || 'O golpe') + ': Imprecisão, saiu ' + im.total + ' no 1d6. Falhou.');
@@ -249,6 +320,14 @@
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
     } else return null;
+    /* contra-ataque (reação ativa): o alvo não reage */
+    if (s.contra) { G.sr = true; G.extra = ('Contra-ataque: o alvo não reage.' + (G.extra ? ' ' + G.extra : '')).trim(); }
+    /* ataque de oportunidade: quem ataca está Oculto ou Invisível; sem reação e crítico se acertar.
+       Alvo Inconsciente: golpe corpo a corpo que acerta é crítico (o +4 já vem da Velocidade) */
+    var oport = temCond(ator, 'oculto') || temCond(ator, 'invisivel'), corpo = s.tipo === 'marcial' || s.tipo === 'fisica' || (s.tipo === 'golpe' && (!s.qual || s.qual === 'punho' || !R.alcanceArma((f.d.equip || {})[s.qual])));
+    if (oport) { G.sr = true; G.oport = true; G.extra = (G.extra + ' Ataque de oportunidade (' + (temCond(ator, 'oculto') ? 'Oculto' : 'Invisível') + '): sem reação, crítico se acertar.').trim(); }
+    else if (!area && aid && corpo && temCond(aid, 'inconsciente')) { G.oport = true; G.extra = (G.extra + ' Alvo inconsciente: corpo a corpo que acerta é crítico.').trim(); }
+    if (G.oport && !G.dobrar && !G.flash) G.crit = true;
     var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk));
     /* 20 natural no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
@@ -450,6 +529,8 @@
       { acao: 'reacao', alvo: { id: r.ficha, nome: r.quem, dt: a20 ? 20 : n(r.total) } });
     if (rr && rr.ok) desfazer(r); else if (levou(r.alvoId, k)) APP.toast('Não deu: fica como está.');
     if (APP.estado.folha && APP.estado.folha.tipo === 'rolagem') APP.estado.folha.de = null;
+    /* deu: pode contra-atacar (reação ativa) */
+    if (rr && rr.ok && APP.contraOferecer) APP.contraOferecer(r.alvoId, r);
   };
   A['nao-reagir'] = function (x, k) {
     var r = fim(k); if (!r) return;
@@ -485,6 +566,8 @@
       o['d.dano.pv'] = m.dano; lv.dp = m.dano - n(d.dano && d.dano.pv); msg.push('−' + n(r.dano) + ' PV (' + m.atual + '/' + c.pv + ')');
       if (m.eventos.indexOf('premorte') >= 0 && !(d.cond && d.cond.premorte)) { o['d.cond.premorte'] = true; lv.pm = true; msg.push('Pré-Morte'); }
       if (m.eventos.indexOf('morte') >= 0) msg.push('golpe de 60 ou mais: morte');
+      /* Inconsciente acorda ao levar dano (Desmaiado e Pré-Morte não) */
+      if (d.cond && d.cond.inconsciente) { o['d.cond.inconsciente'] = null; o['d.condT.inconsciente'] = null; msg.push('acordou'); }
       /* Vampirismo: o preso (de antes deste golpe) ou o próprio golpe que rouba vida sem condição */
       var vs = !r.cond && n(r.vamp) && r.ficha ? { fid: r.ficha, vamp: n(r.vamp), de: r.quem } : null;
       var vp = vampiro(aid, lv.dp, o, vs);
@@ -855,12 +938,19 @@
   function tiqueFicha(id, rod) {
     var f = APP.ficha(id); if (!f || !APP.pode(f)) return;
     var d = f.d, o = {}, fim = [], total = 0, textos = [], temas = [], sai = {};
+    var c0 = APP.c(id);
     Object.keys(d.condT || {}).forEach(function (k) {
       var x = d.condT[k]; if (!x || !n(x.t) || !(d.cond && d.cond[k])) return;
       var t = n(x.t) - 1;
-      if (t <= 0) { o['d.cond.' + k] = null; o['d.condT.' + k] = null; fim.push(nomeCond(k)); sai[k] = true; } else o['d.condT.' + k + '.t'] = t;
+      if (t <= 0) {
+        o['d.cond.' + k] = null; o['d.condT.' + k] = null; fim.push(nomeCond(k)); sai[k] = true;
+        /* desmaiou com o PE zerado: acorda com metade do PE (livro) */
+        if (k === 'desmaiado' && x.pe && c0) { o['d.dano.pe'] = Math.min(n(d.dano && d.dano.pe), c0.pe - Math.ceil(c0.pe / 2)); fim.push('acordou com ' + Math.ceil(c0.pe / 2) + ' PE'); }
+      } else o['d.condT.' + k + '.t'] = t;
     });
-    var c0 = APP.c(id), dren = 0, drenTxt = [];
+    /* PE zerado: Desmaiado por 2 rodadas (conta daqui) */
+    if (d.cond && d.cond.desmaiado && !(d.condT && d.condT.desmaiado) && c0 && c0.atual.pe <= 0) o['d.condT.desmaiado'] = { t: 2, de: 'PE zerado', pe: true, desde: rod };
+    var dren = 0, drenTxt = [];
     Object.keys(d.protecao || {}).forEach(function (k) {
       var x = d.protecao[k]; if (!x) return;
       if (n(x.dren) > 0 && c0) {
@@ -967,9 +1057,12 @@
     /* técnica carregando (forma que carrega): solta na rodada seguinte */
     Object.keys(d.carga || {}).forEach(function (tid) {
       var cg = d.carga[tid], t = d.tecnicas && d.tecnicas[tid]; if (!cg || !t) return;
-      var fm = t.formas && t.formas[cg.f], pr = cargaDe(id, tid, cg.f) === 'pronta';
-      l.push('<li class="cd-i cg" data-key="cg' + h(tid) + '"><div><b>' + h(nomeForma(t, fm)) + '</b> <span class="tag">' + (pr ? 'carregada' : 'carregando') + '</span>' +
-        '<small>' + (pr ? 'Pronta com ' + n(cg.tot) + ' na execução: solte pelo botão da técnica (já está paga).' : 'Execução ' + n(cg.tot) + '. Solta quando a vez passar.') + '</small></div>' +
+      var fm = t.formas && t.formas[cg.f], mc = modoCarga(t, cg.f, d) || { n: 1, tipo: 'forma' }, pr = cargaDe(id, tid, cg.f, mc.n) === 'pronta';
+      var tg = mc.tipo === 'conc' ? (pr ? 'concentrada' : 'concentrando') : pr ? 'carregada' : 'carregando';
+      l.push('<li class="cd-i cg" data-key="cg' + h(tid) + '"><div><b>' + h(nomeForma(t, fm)) + '</b> <span class="tag">' + tg + '</span>' +
+        '<small>' + (pr ? 'Pronta com ' + n(cg.tot) + ' na execução: solte pelo botão da técnica (já está paga, soltar é ação livre).' +
+          (mc.tipo === 'carga' ? ' Esperar mais uma rodada sobe o dano (até ' + mc.max + ').' : '') :
+          'Execução ' + n(cg.tot) + '. Solta ' + (mc.n > 1 ? 'depois de ' + mc.n + ' vezes suas' : 'na sua próxima vez') + '.') + '</small></div>' +
         '<button class="bt mini menos" data-a="carga-x" data-v="' + h(tid) + '" aria-label="Desistir da carga">×</button></li>');
     });
     return l.length ? '<ul class="cds">' + l.join('') + '</ul><p class="nota mini">No combate, o Próximo turno do mestre conta os turnos e rola o dano por turno sozinho.</p>' : '';

@@ -5,6 +5,9 @@
 
   function combate() { var c = APP.estado.combate; return c && c.ordem ? c : { rodada: 1, turno: 0, ordem: [] }; }
   function gravarCombate(c) {
+    /* ini marca o combate (a recarga, as ações da vez e a explicação são deste combate); aula = o mestre mandou a explicação pra todos */
+    var C0 = APP.estado.combate;
+    if (c && c.ordem.length) { c.ini = c.ini || (C0 && C0.ini) || Date.now(); if (!c.aula && C0 && C0.aula) c.aula = C0.aula; }
     APP.estado.combate = c && c.ordem.length ? c : null;
     APP.render();
     APP.banco.combate(APP.estado.combate).catch(function (e) { APP.toast('Não salvou a iniciativa: ' + (e.code || e.message)); });
@@ -17,7 +20,7 @@
     var li = C.ordem.map(function (o, i) {
       var f = APP.ficha(o.id), c = f ? APP.c(o.id) : null;
       return '<li class="ini-i' + (i === C.turno ? ' vez' : '') + '" data-key="i' + h(o.id) + '">' +
-        '<span class="ini-n">' + (i + 1) + '</span><div class="ini-t"><b>' + h(nomeIni(o)) + '</b>' +
+        '<span class="ini-n">' + (i + 1) + '</span><div class="ini-t"><b>' + h(nomeIni(o)) + '</b>' + (i === C.turno && APP.vezTerminou && APP.vezTerminou(o.id) ? ' <span class="tag cam">terminou</span>' : '') +
         (c && editar ? U.miniBarras(c) : '') + '</div>' +
         (editar ? '<input class="in ini-vel" type="number" inputmode="numeric" data-ini-vel="' + h(o.id) + '" value="' + n(o.vel) + '" aria-label="Velocidade">' +
           '<button class="bt mini menos" data-a="ini-tirar" data-v="' + h(o.id) + '" aria-label="Tirar">×</button>' : '<span class="ini-vel-l">' + n(o.vel) + '</span>') + '</li>';
@@ -28,7 +31,8 @@
       corpo += '<div class="linha bts">' +
         '<button class="bt pri" data-a="ini-prox"' + (C.ordem.length ? '' : ' disabled') + '>Próximo turno</button>' +
         '<button class="bt fan" data-a="ini-ordenar">Ordenar</button>' +
-        '<button class="bt perigo" data-a="ini-fim"' + (C.ordem.length ? '' : ' disabled') + '>Encerrar</button></div>';
+        '<button class="bt perigo" data-a="ini-fim"' + (C.ordem.length ? '' : ' disabled') + '>Encerrar</button></div>' +
+        (C.ordem.length ? '<button class="bt fan mini" data-a="aula-todos">Mostrar a explicação do turno pra todos</button>' : '');
       if (fora.length) corpo += '<div class="linha"><select class="in" id="ini-add" aria-label="Quem entra">' + fora.map(function (id) {
         return '<option value="' + h(id) + '">' + h(APP.nome(APP.ficha(id), id)) + ' (vel ' + APP.c(id).vel + ')</option>';
       }).join('') + '</select><button class="bt" data-a="ini-add">Entrar</button></div>' +
@@ -230,10 +234,16 @@
   A['ini-todos'] = function () { entrar(Object.keys(APP.estado.fichas).filter(function (id) { return APP.estado.fichas[id].tipo === 'pj'; })); };
   A['ini-prox'] = function () {
     var antes = combate(), p = R.proximo(antes);
+    p.ini = antes.ini; if (antes.aula) p.aula = antes.aula;
     gravarCombate(p);
     if (APP.tique) APP.tique(p, antes);
     var o = p.ordem[p.turno];
     if (o) APP.toast('Vez de ' + nomeIni(o) + (p.turno === 0 ? ' (rodada ' + p.rodada + ')' : '') + '.');
+  };
+  A['aula-todos'] = function () {
+    var C = combate(); if (!C.ordem.length) return;
+    gravarCombate(Object.assign({}, C, { aula: Date.now() }));
+    APP.toast('A explicação do turno abre agora pra todo mundo.');
   };
   A['ini-ordenar'] = function () { var C = combate(); gravarCombate({ rodada: C.rodada, turno: 0, ordem: R.ordenar(C.ordem) }); };
   A['ini-fim'] = function () {
@@ -247,6 +257,11 @@
       /* o 120% de potencial do Flash Negro dura até o fim do combate */
       if (f.d.combate && f.d.combate.potencial) APP.set(id, 'combate.potencial', false);
       if (f.d.combate && (f.d.combate.domSimples || f.d.combate.domSimplesRec)) APP.mexer(id, { 'd.combate.domSimples': null, 'd.combate.domSimplesRec': null });
+      /* ações da vez, contra-ataque, recargas e cargas são do combate que acabou */
+      var cb = f.d.combate || {}, o = {};
+      ['ac', 'perde', 'cta', 'limaxUsou'].forEach(function (k) { if (cb[k]) o['d.combate.' + k] = null; });
+      if (f.d.recarga && Object.keys(f.d.recarga).length) o['d.recarga'] = null;
+      if (Object.keys(o).length) APP.mexer(id, o);
     });
     gravarCombate(null);
   };

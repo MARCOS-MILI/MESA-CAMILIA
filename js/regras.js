@@ -84,7 +84,7 @@
   function tecnica(t, opt) {
     opt = opt || {};
     var L = t.lim || {};
-    var c = n(L.custo), e = n(L.exaustao), dr = n(L.drenagem), r = n(L.recarga), o = n(L.outras);
+    var c = n(L.custo), e = n(L.exaustao), dr = n(L.drenagem), r = n(L.recarga), o = n(L.outras), cc = n(L.concentracao), im = n(L.imprecisao);
     var mel = n(t.melhorias);
     var r0 = {
       pea: 10 + custoEscada(c, 4, 2),
@@ -93,8 +93,10 @@
       recarga: custoEscada(r, 2, 1),
       alcance: 2 + 2 * n(t.alcance),
       duracao: 2 + 2 * n(t.duracao),
-      limitacoes: c + e + dr + r + o,
-      efeitos: 2 + c + e + dr + r + o + mel,
+      limitacoes: c + e + dr + r + o + cc + im,
+      efeitos: 2 + c + e + dr + r + o + cc + im + mel,
+      /* Concentração: só solta N turnos depois; Imprecisão: no 1d6, até N falha */
+      conc: clamp(Math.round(cc), 0, 5), imprecisao: clamp(Math.round(im), 0, 5),
       usados: n(t.nEfeitos) + n(t.alcance) + n(t.duracao),
       pt: (t.max ? 2 : 1) + mel + (t.reversao ? 1 : 0)
     };
@@ -383,6 +385,44 @@
     if (!extra) return expr;
     return String(expr).replace(/(\d*)d(\d+)/, function (x, q, f) { return ((q === '' ? 1 : n(q)) + extra) + 'd' + f; });
   }
+  /* Carregamento (livro): cada turno carregando sobe o Dano Direto uma categoria (2d6, 2d10, 3d8, 3d12, 4d10, 4d12, 5d12).
+     Dado fora da lista ganha +1 dado por nível. */
+  var CAT_DANO = ['2d6', '2d10', '3d8', '3d12', '4d10', '4d12', '5d12'];
+  function subirDano(expr, k) {
+    var e = String(expr || '').replace(/\s+/g, ''); k = Math.max(0, Math.round(n(k)));
+    if (!e || !k) return e;
+    var m = e.match(/^(\d+d\d+)(.*)$/i), i = m ? CAT_DANO.indexOf(m[1].toLowerCase()) : -1;
+    if (i < 0) return maisDados(e, k);
+    var j = Math.min(CAT_DANO.length - 1, i + k), x = CAT_DANO[j] + m[2];
+    return i + k > j ? maisDados(x, i + k - j) : x;
+  }
+
+  /* ---------- ações da vez (livro): 1 Principal + 1 Complementar, ou 2 Complementares, ou 1 Completa. Livres não contam ----------
+     ac = {p, c, k, mov}: quantas Principais, Complementares e Completas já foram; mov 'comp' (Andar mais) conta Complementar e 'correr' conta Completa.
+     t: 'p', 'c', 'k', 'pc' (Principal + Complementar, o golpe fortificado) ou 'l' (livre) */
+  function acUsado(ac) { ac = ac || {}; return { p: n(ac.p), c: n(ac.c) + (ac.mov === 'comp' ? 1 : 0), k: n(ac.k) + (ac.mov === 'correr' ? 1 : 0) }; }
+  function acCabe(ac, t) {
+    var u = acUsado(ac);
+    if (!t || t === 'l') return true;
+    if (u.k) return false;
+    if (t === 'k' || t === 'pc') return !u.p && !u.c;
+    if (t === 'p') return !u.p && u.c <= 1;
+    if (t === 'c') return u.p + u.c < 2;
+    return true;
+  }
+  function acFalta(ac) {
+    var u = acUsado(ac);
+    if (u.k || u.p + u.c >= 2) return '';
+    if (u.p) return '1 Complementar';
+    if (u.c) return '1 Principal ou 1 Complementar';
+    return '1 Principal + 1 Complementar, ou 2 Complementares, ou 1 Completa';
+  }
+  /* Tempo de Recarga: rc = {r, ate}, usada na rodada r, volta na rodada ate. Devolve quantos turnos faltam (0 = pode usar) */
+  function recargaFalta(rc, rodada) {
+    rodada = n(rodada);
+    if (!rc || !n(rc.ate) || !rodada || rodada < n(rc.r) || rodada >= n(rc.ate)) return 0;
+    return Math.max(1, n(rc.ate) - rodada - (rodada === n(rc.r) ? 1 : 0));
+  }
 
   /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural. */
   function teste(valor, bonus, rng) {
@@ -433,6 +473,8 @@
   var RX_FERE = /dano|golpe|ataca|acert|fere|ferir|corta|perfura|explo/i;
   var RX_AREA_M = /(?:campo|[aá]rea|raio|zona|c[ií]rculo|onda|explos[aã]o)[^.\n]{0,45}?(\d+)\s*(?:m\b|metros?)/i;
   var RX_AREA = /\bem\s+[aá]rea\b|ataque\s+em\s+[aá]rea/i;
+  /* Carregamento (efeito) e Concentração (limitação) escritos na técnica: "Carregamento x2", "Concentração" */
+  var RX_CARGA = /carregamento(?:\s*(?:x|n[ií]vel|nv\.?)\s*(\d))?/i, RX_CONC = /concentra[çc][ãa]o(?:\s*(?:x|n[ií]vel|nv\.?)\s*(\d))?/i;
   var RX_PRESOS = /todas\s+as\s+correntes|todos\s+(?:os\s+)?(?:alvos\s+)?(?:que\s+(?:est[aã]o\s+)?)?(?:pres[oa]s|imobilizad)/i;
   var RX_AREA_EU = /no\s+centro|centro\s+(?:dele|de\s+si)|(?:em\s+volta|ao\s+redor)\s+(?:dele|de\s+si|d[oe]\s+usu|de\s+quem\s+usa)|\baura\b/i;
   var RX_JOGA = /arremess|lan[cç]a(?:r|do|dos)?\s+(?:o\s+|a\s+)?(?:alvo|inimigo|oponente|pessoa|longe)|joga(?:r|do)?\s+(?:o\s+|a\s+)?(?:alvo|inimigo|oponente|longe)|\btaca(?:r)?\b/i;
@@ -502,6 +544,8 @@
       else if (RX_UTIL.test(txt) && !RX_FERE.test(String((t && t.efeitos) || ''))) r.uso = 'nada';
     }
     if (r.uso !== 'protege') delete r.contra;
+    if ((m = String((t && t.efeitos) || '').match(RX_CARGA))) r.carga = clamp(n(m[1]) || 1, 1, 5);
+    if ((m = txt.match(RX_CONC))) r.conc = clamp(n(m[1]) || 1, 1, 5);
     return r;
   }
   /* alcance de uma arma em metros (0 = corpo a corpo): o campo alcance, "Alcance de 15 metros", ou arma de tiro sem número (20 m) */
@@ -576,6 +620,8 @@
     var area = clamp(Math.round(n(v('area'))) * x2, 0, 60), txt = String(t.texto || '') + ' ' + String(t.efeitos || '');
     var presos = !!v('presos'), cg = String(t.comGolpe || '');
     var USOS = ['ataque', 'protege', 'nada'], uso = USOS.indexOf(t.uso) >= 0 ? t.uso : (cond || cont || emp || area || presos || cg) ? 'ataque' : det.uso || (dado ? 'ataque' : 'nada');
+    /* Concentração (limitação, ou escrita no texto) e Carregamento (efeito): a técnica gasta agora e só sai depois */
+    var L = t.lim || {}, conc = n(L.concentracao) ? clamp(Math.round(n(L.concentracao)), 1, 5) : clamp(n(det.conc), 0, 5), carga = clamp(Math.round(n(v('carga'))), 0, 5);
     var emSi = String(v('emSi') || ''), contra = String(v('contra') || '');
     if (ids.indexOf(emSi) < 0) emSi = '';
     if (contra !== 'dano' && ids.indexOf(contra) < 0) contra = '';
@@ -584,7 +630,8 @@
       area: area, centro: area ? (v('centro') === 'eu' ? 'eu' : 'alvo') : '', borda: !!area && /bordas?\b/i.test(txt),
       anula: v('anula') === 'tudo' ? 'tudo' : 'tec', contra: uso === 'protege' ? contra : '', emSi: emSi, emSiT: emSi ? clamp(Math.round(n(v('emSiT'))) || 1, 1, 20) : 0, protUsos: clamp(Math.round(n(v('protUsos'))), 0, 9),
       protT: v('protT') !== undefined && v('protT') !== '' ? clamp(Math.round(n(v('protT'))), 0, 20) : tc.duracao, duracao: tc.duracao,
-      presos: presos && !area, comGolpe: cg === 'punho' || cg === 'arma' || (d && d.equip && d.equip[cg]) ? cg : '' };
+      presos: presos && !area, comGolpe: cg === 'punho' || cg === 'arma' || (d && d.equip && d.equip[cg]) ? cg : '',
+      conc: conc, carga: carga, imprecisao: tc.imprecisao, recarga: tc.recarga, max: !!t.max };
   }
   /* golpe de Arte Marcial (Técnica de Combate do livro): acerta com Físico, não gasta PEA, é corpo a corpo e o efeito dura 1 turno.
      Dano: o dado do golpe (vazio, o soco). Condição e empurrão saem do texto, como na técnica; "múltiplos alvos" pega todos em volta. */
@@ -741,7 +788,8 @@
   g.REGRAS = {
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
     mudar: mudar, rolar: rolar, teste: teste, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
-    exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp,
+    exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp, subirDano: subirDano,
+    acUsado: acUsado, acCabe: acCabe, acFalta: acFalta, recargaFalta: recargaFalta,
     detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,
     espacoDe: espacoDe, armaGrau: armaGrau, armaBranca: armaBranca, armaDado: armaDado, manuseio: manuseio, podeGrau: podeGrau, iene: iene
   };

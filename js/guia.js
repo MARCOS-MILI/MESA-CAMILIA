@@ -49,6 +49,15 @@
       'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira. Se ela tem Drenagem, gasta PEA no começo da sua vez e desliga quando o PEA acaba.',
       'Técnica com mais de um jeito de usar (**Formas de usar**, na aba Técnicas) mostra um botão por forma. A forma que carrega tem **Carregar**: rola e paga na hora, e na sua vez seguinte vira **Soltar**, que acerta com o resultado guardado, sem pagar de novo.'
     ]],
+    ['動', 'Ações da vez', [
+      'Na sua vez: **1 Principal + 1 Complementar**, ou **2 Complementares**, ou **1 Completa**. Falar e soltar objeto são livres. Cada botão mostra quanto gasta, numa etiqueta colorida.',
+      'O cartão **Ações da vez** (aba Combate e Agir com) mostra o que sobrou. Se não couber, o botão não faz nada e diz por quê. Fora da sua vez, só reagir.',
+      'Soco e arma são Principal; fortificar o golpe também gasta a Complementar. Técnica de ataque é Principal, técnica que não ataca é Complementar, Técnica Máxima, golpe marcial e Expansão de Domínio são Completa. Andar mais é Complementar e Correr é Completa.',
+      'Acabou? Toque em **Terminei a vez**: o mestre vê na iniciativa. **Como funciona o turno** abre a explicação animada (ela também abre sozinha no começo do combate).',
+      '**Concentração** e **Carregamento**: o botão vira **Concentrar** ou **Carregar**, paga e rola agora, e numa vez seguinte vira **Soltar** (ação livre, sem pagar de novo). No Carregamento, cada rodada esperando sobe o dano uma categoria, até o limite da técnica.',
+      '**Recarga** conta sozinha: o botão fica travado mostrando os turnos que faltam. **Uso Limitado** é uma vez por combate. **Imprecisão** rola 1d6 antes: se cair na falha, a técnica não sai, mas já gastou.',
+      'Desviou ou bloqueou? Aparece **Contra-atacar**: o outro não reage, mas você perde a próxima vez, e dois seguidos não dá.'
+    ]],
     ['領', 'Expansão de Domínio', [
       'Na aba **Técnicas**, cartão **Expansão de Domínio**: nome, tipo (Terreno, Efeito Imediato ou Não letal), incompleta ou não, o dano e a condição em quem está dentro, o raio e o texto do que ele faz.',
       'O visual é seu: escolha a **cor** e o **padrão** (chamas, correntes, olhos, gelo...) ou mande uma **imagem como textura**. Ao expandir, o mapa de todo mundo troca pra esse visual.',
@@ -135,7 +144,9 @@
     ]],
     ['戦', 'Combate', [
       'Em **Mesa**, na **Iniciativa**: **Todos os jogadores** põe todo mundo, e **+ Iniciativa** no cartão de cada NPC põe ele. **Ordenar** arruma pela Velocidade.',
-      '**Próximo turno** passa a vez. Também dá pra passar pelo botão da vez, em qualquer tela, até no mapa. **Encerrar** quando a luta acabar.',
+      '**Próximo turno** passa a vez. Também dá pra passar pelo botão da vez, em qualquer tela, até no mapa. **Encerrar** quando a luta acabar (zera as ações da vez e as recargas).',
+      '**Mostrar a explicação do turno pra todos**, na Iniciativa, abre a explicação animada no aparelho de todo mundo. Nos jogadores ela já abre sozinha na rodada 1.',
+      'Ações da vez: o jogador é barrado quando passa do que pode; você não, a barra só avisa. **Liberar ações**, no cartão Ações da vez da ficha, devolve as ações dele. Quem tocou em **Terminei a vez** aparece com **terminou** na iniciativa.',
       'Ao passar o turno, as condições que vieram de ataque perdem 1 turno e somem no fim, e o dano por turno (veneno, sangramento) rola sozinho na vez de quem está com ele.',
       'Em **Fichas ao vivo** você vê e mexe no PV, PEA e PE de todo mundo.',
       'Quando um jogador acerta um NPC seu, o golpe entra na hora e aparece pra você **Desviar** ou **Bloquear** por 25 segundos (no topo, ou grande no meio se estiver no mapa): se der, desfaz.',

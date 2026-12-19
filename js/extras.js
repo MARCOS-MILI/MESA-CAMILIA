@@ -18,8 +18,8 @@
   function shInvocar(s, sc) {
     if (s.destruido) return '<p class="aviso-erro">Destruído: recarga de 6 turnos' + (n(s.recarga) ? ' (faltam ' + n(s.recarga) + ')' : '') + '. Conta sozinha na vez do dono.</p>';
     return '<div class="linha bts">' +
-      '<button class="bt pri" data-a="invocar" data-v="' + h(s.id) + '">Invocar <small>' + sc.invocar.pea + ' PEA · ' + sc.invocar.pe + ' PE</small></button>' +
-      '<button class="bt" data-a="invocar" data-v="' + h(s.id) + '" data-n="parcial">Parcial <small>' + sc.invocar.parcialPEA + ' PEA · ' + sc.invocar.parcialPE + ' PE por rodada</small></button></div>';
+      '<button class="bt pri" data-a="invocar" data-v="' + h(s.id) + '">Invocar <small>' + sc.invocar.pea + ' PEA · ' + sc.invocar.pe + ' PE</small><i class="ac-t ac-c">Complementar</i></button>' +
+      '<button class="bt" data-a="invocar" data-v="' + h(s.id) + '" data-n="parcial">Parcial <small>' + sc.invocar.parcialPEA + ' PEA · ' + sc.invocar.parcialPE + ' PE por rodada</small><i class="ac-t ac-c">Complementar</i></button></div>';
   }
 
   /* foto do shikigami (160 px, quadrada): vai pra peça dele no mapa */

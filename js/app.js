@@ -572,7 +572,7 @@
   }
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-a]'); if (!el) return;
-    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'LABEL') return;
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'LABEL' || el.disabled) return;
     var a = el.getAttribute('data-a');
     if (!A[a]) return;
     if (el.tagName !== 'A') e.preventDefault();

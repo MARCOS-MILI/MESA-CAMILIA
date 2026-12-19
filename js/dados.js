@@ -188,6 +188,8 @@
     { id: 'exaustao', nome: 'Exaustão', efeito: '+2 PE, depois +1' },
     { id: 'drenagem', nome: 'Drenagem', efeito: '2 PEA por turno, depois +1' },
     { id: 'recarga', nome: 'Recarga', efeito: '2 turnos, depois +1' },
+    { id: 'concentracao', nome: 'Concentração', efeito: 'solta 1 turno depois, +1 cada' },
+    { id: 'imprecisao', nome: 'Imprecisão', efeito: '1d6: falha no 1, depois 1-2...' },
     { id: 'outras', nome: 'Outras', efeito: 'Personalizada, Instável, Dependência...' }
   ];
 

@@ -472,5 +472,27 @@ t('Expansão de Domínio: custo, recarga, raio, colisão e Barreiras pelo livro'
   d.combate.dominio = { em: 1 }; assert.ok(!R.travas(d).tec);
 });
 
+t('Ações da vez, recarga, Carregamento, Concentração e Imprecisão pelo livro', function () {
+  // Principal + Complementar, ou 2 Complementares, ou 1 Completa; Andar mais conta como Complementar e Correr como Completa
+  assert.ok(R.acCabe({}, 'p') && R.acCabe({}, 'k') && R.acCabe({ p: 1 }, 'c') && !R.acCabe({ p: 1 }, 'p') && !R.acCabe({ p: 1 }, 'k'));
+  assert.ok(R.acCabe({ c: 1 }, 'c') && !R.acCabe({ c: 2 }, 'p') && !R.acCabe({ k: 1 }, 'c') && R.acCabe({ k: 1 }, 'l'));
+  assert.ok(!R.acCabe({ mov: 'comp', c: 1 }, 'p') && !R.acCabe({ mov: 'correr' }, 'p') && R.acCabe({}, 'pc') && !R.acCabe({ c: 1 }, 'pc'));
+  assert.strictEqual(R.acFalta({}), '1 Principal + 1 Complementar, ou 2 Complementares, ou 1 Completa');
+  assert.strictEqual(R.acFalta({ p: 1 }), '1 Complementar'); assert.strictEqual(R.acFalta({ k: 1 }), '');
+  // recarga: usou na rodada 1 com 2 turnos, volta na 4
+  var rc = { r: 1, ate: 4 };
+  assert.deepStrictEqual([1, 2, 3, 4].map(function (x) { return R.recargaFalta(rc, x); }), [2, 2, 1, 0]);
+  assert.strictEqual(R.recargaFalta(null, 3), 0);
+  // Carregamento: cada rodada sobe uma categoria do dano
+  assert.strictEqual(R.subirDano('2d6', 2), '3d8'); assert.strictEqual(R.subirDano('3d12', 1), '4d10');
+  assert.strictEqual(R.subirDano('3d12+2', 2), '4d12+2'); assert.strictEqual(R.subirDano('1d8', 1), '2d8');
+  var d = R.nova();
+  var tc = R.tecnica({ dado: '2d6', lim: { concentracao: 2, imprecisao: 1 } }, d);
+  assert.ok(tc.conc === 2 && tc.imprecisao === 1);
+  var ta = R.tecAlvo({ dado: '2d6', uso: 'ataque', lim: { concentracao: 1 } }, d);
+  assert.ok(ta.conc === 1 && ta.ataque);
+  assert.strictEqual(R.tecAlvo({ dado: '2d6', efeitos: 'Carregamento x2' }, d).carga, 2);
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

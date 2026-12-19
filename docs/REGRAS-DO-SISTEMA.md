@@ -107,6 +107,14 @@ Formas, golpe marcial e domínio (19/12/2026):
 - C24. Expansão que falha não gasta nada, e o domínio só pega o outro lado se não marcar "pega aliados" (itens 64 e 65).
 - C25. Manutenção do Terreno na vez do dono, e a colisão de domínios resolvida na mão pelo mestre (itens 67 e 68).
 
+Ações da vez e limitações (19/12/2026):
+
+- C26. O mestre não é barrado pelas ações da vez, só avisado; jogador é (item 70).
+- C27. Se soltar é uma tentativa por rodada e não gasta ação (item 71).
+- C28. Que ação é cada coisa: técnica que não ataca como Complementar, Técnica Máxima e golpe marcial como Completa (item 72).
+- C29. Recarga conta em rodadas; quem usou na rodada 1 com 2 turnos volta na rodada 4 (item 73).
+- C30. Desmaiado por PE zerado dura 2 rodadas, contadas na vez de quem desmaiou, e acorda com metade do PE (item 77).
+
 ## Suposições da reconstrução (09/12/2026)
 
 O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.js` em diante foram reescritos a partir deste resumo. Onde o resumo não fecha a conta, a ficha assume o seguinte (tudo num lugar só em `js/dados.js`, fácil de trocar):
@@ -187,3 +195,17 @@ O texto da passagem chegou cortado no meio do `dados.js`, e os arquivos `regras.
 67. Efeito Imediato pega quem está dentro ao abrir e fecha na vez seguinte do dono. Terreno pega de novo e cobra a manutenção a cada vez do dono; fecha sozinho quando o PEA ou o PE não dão. Não letal não tem efeito pronto: vale o texto que o dono escreveu.
 68. Dentro do domínio de outro, só o dono usa técnica inata (soco, arma e Físico passam). Dá pra expandir o próprio domínio por cima: a colisão o mestre resolve na mão pela regra do livro (o aviso no mapa lembra como).
 69. Ao fechar (Desfazer, fim do Efeito Imediato ou falta de energia), a técnica inata fica em recarga: 8 turnos nos letais, 6 no não letal, contando na vez do dono.
+
+## Ações da vez, limitações e reações (19/12/2026)
+
+70. Na vez: 1 Principal + 1 Complementar, ou 2 Complementares, ou 1 Completa; livres não contam. Fica em `d.combate.ac` e zera na rodada nova ou num combate novo. Jogador fora da vez só reage; dentro da vez, o que não cabe não sai e o site diz por quê. O mestre faz e a barra só avisa; Liberar ações devolve.
+71. Se soltar e Estabilizar: Se soltar é uma tentativa por rodada (livro: Imobilizado tenta uma vez por rodada); Estabilizar e Levantar são Complementar.
+72. Custo de cada coisa: soco, arma, ação física, técnica de ataque, Domínio Simples e cura são Principal; fortificar soma a Complementar (Guerreador não gasta); técnica que não ataca, invocar, levantar e estabilizar são Complementar; Técnica Máxima, golpe marcial, Expansão de Domínio e Correr são Completa; Andar mais é Complementar; soltar carga ou concentração é livre.
+73. Tempo de Recarga: começa quando usa e conta em rodadas (`d.recarga`); o Flash Negro tira 1. Uso Limitado do golpe marcial: uma vez por combate. Encerrar o combate zera as recargas.
+74. Concentração: rola e paga na hora (Principal) e solta depois de 1 vez por nível, como ação livre, sem rolar de novo. Carregamento: igual, e cada rodada a mais esperando sobe o dano uma categoria (2d6, 2d10, 3d8, 3d12, 4d10, 4d12, 5d12), até o número do Carregamento da técnica. Preparação do golpe marcial funciona como Concentração.
+75. Imprecisão: rola 1d6 antes; até o nível, falha e já gastou.
+76. Contra-ataque: depois de Desviar ou Bloquear que deu, quem reagiu pode contra-atacar com soco, arma de mão ou golpe marcial com Contra-ataque; o alvo não reage e quem contra-atacou perde a próxima vez. Dois seguidos não dá.
+77. PE zerado: desmaiado por 2 rodadas e acorda com metade do PE. Acerto em quem está Inconsciente, de perto, é crítico; quem está Inconsciente acorda ao levar dano. Quem ataca estando Oculto ou Invisível acerta sem reação e com crítico (ataque de oportunidade).
+78. Liberação Máxima: uma vez por combate.
+79. Explicação animada do combate: abre sozinha nos jogadores na rodada 1 de cada combate (uma vez por aparelho, dá pra desligar) e quando o mestre manda pra todos.
+80. Ainda na mão do mestre: manobras (Investida, Desarmar, Intervenção, Recuo), Sincronia, Punho Divergente, Imbuir, Reforçar, barreiras, colisão de domínios, colossais, mecha, tipo de dano (perfurante, explosivo), a rolagem da Reflexão Pré-Morte e quanto gasta a ação pré-definida do shikigami fora do golpe.

@@ -325,6 +325,8 @@ function falso(R) {
   ok(await esperar(j, () => document.querySelectorAll('.ini-i').length === 2), 'jogador vê a iniciativa');
   ok(/Desconhecido/.test(await j.textContent('.ini')), 'NPC escondido aparece como Desconhecido na iniciativa');
   ok(!(await j.isVisible('[data-a="ini-prox"]')), 'jogador não mexe na iniciativa');
+  ok(await esperar(j, () => !!document.querySelector('#aula.on .aula-c')) && !(await m.isVisible('#aula.on')), 'começou o combate: a explicação animada abre sozinha na jogadora (no mestre não)');
+  await j.click('#aula [data-a="aula-x"]'); await quadro(j);
 
   // vez, alvo, ataque e reação entre aparelhos
   ok(await esperar(j, () => /Rodada 1/.test((document.querySelector('.vez-b') || {}).textContent || '')), 'jogador vê de quem é a vez em qualquer tela');
@@ -517,6 +519,10 @@ function falso(R) {
   await m.evaluate((id) => APP.mexer(id, { 'd.cond.imobilizado': null }), idAna);
   ok(await esperar(j, (id) => !document.querySelector('.tk.presa[data-tk="' + id + '"]'), idTkAna), 'solta, a peça volta ao normal');
 
+  // ações da vez: o agarrar já gastou a Principal, então o soco não sai até o mestre liberar
+  ok(await j.evaluate((a) => APP.atacar(a.ana, a.npc, { tipo: 'golpe', qual: 'punho' }) === null, { ana: idAna, npc: idNpc }) && /gasta a Principal/.test(await j.textContent('#toast')), 'jogadora: a segunda Principal na mesma vez não sai');
+  const liberar = async () => { await m.evaluate((id) => APP.acoes['ac-liberar'](id), idAna); return esperar(j, (id) => !((APP.ficha(id).d.combate || {}).ac || {}).p, idAna); };
+  ok(await liberar(), 'Liberar ações do mestre chega na jogadora');
   // a jogadora soca o NPC: quem aplica é o aparelho do mestre
   const pvNpc0 = await m.evaluate((id) => APP.c(id).atual.pv, idNpc);
   await j.click('.tk[data-tk="' + idTkNpc + '"]'); await quadro(j);
@@ -732,6 +738,7 @@ function falso(R) {
   await m.evaluate((id) => { APP.mexer(id, { 'd.dano.pv': 0 }); APP.enviar(id); }, idNpc);
   await j.goto(srv.url + '#/f/' + idAna + '/combate'); await j.waitForSelector('.nav'); await j.waitForTimeout(600);
   const pvV0 = await m.evaluate((id) => APP.c(id).atual.pv, idNpc);
+  await liberar();
   await j.evaluate((a) => { window.__r = Math.random; Math.random = () => 0.99; APP.atacar(a.ana, a.npc, { tipo: 'golpe', qual: 'punho' }); Math.random = window.__r; }, { ana: idAna, npc: idNpc });
   base = await db(j);
   const rVelho = Object.values(base).filter((r) => r && r.alvoId === undefined && /\u2063/.test(r.texto || '') && /"acao":"ataque"/.test(r.texto)).pop();

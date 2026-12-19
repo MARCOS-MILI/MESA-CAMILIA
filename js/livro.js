@@ -36,6 +36,7 @@
           ['**Completa**', 'expandir domínio; Técnica Máxima; **correr** (dobra o deslocamento); manobra; investida (3 m ou mais do alvo); **golpe de Arte Marcial**'],
           ['**Livre**', 'falar, gritar, soltar algo, se abaixar, provocar']]) +
         p('**Deslocamento** = metade da Velocidade, sem teste. O mapa já conta isso (Normal, Andar mais e Correr no painel da peça).') +
+        p('No site, cada botão mostra quanto gasta e o cartão **Ações da vez** conta o que sobrou: o que não cabe não sai.') +
         p('**Emboscada**: rodada surpresa em que só quem sabia age. **Chegou atrasado**: age quando chega e depois entra na ordem.');
     }],
     ['ataque', '的', 'Ataque e reação', function () {
@@ -52,7 +53,7 @@
           ['**Contra-atacar** (depois de desviar ou bloquear)', 'ataca de volta, mas **perde o próximo turno**; não dá pra fazer dois seguidos'],
           ['**Intervir** (proteger aliado)', '2d10 + Agilidade contra o total do ataque que quer parar; perde o próximo turno; uma vez por rodada'],
           ['**Reforçar** (gastar PEA no corpo)', 'reduz o dano em até 5, 10 ou 20 PEA, conforme seu teste ficou abaixo, igual ou acima do ataque']]) +
-        p('**Liberação de carga**: técnica carregada ou de concentração sai no começo de qualquer turno depois, **sem rolar o teste de novo**, e não custa o próximo turno. No site, a forma "Carrega" da técnica faz isso: o primeiro toque rola e paga, o botão vira **Soltar** quando a vez passa.') +
+        p('**Liberação de carga**: técnica carregada ou de concentração sai no começo de qualquer turno depois, **sem rolar o teste de novo**, e não custa o próximo turno. No site, a forma "Carrega" e as limitações **Concentração** e **Carregamento** fazem isso: o primeiro toque rola e paga, o botão vira **Soltar** quando a vez passa. No Carregamento, cada rodada esperando sobe o dano uma categoria.') +
         ex('Exemplo', ['Gal (Jujutsu 4) usa a Prisão num NPC de Velocidade 12. Rola 2d10 = 10, +4 = **14**: acertou.', 'O NPC (Agilidade 2) tenta desviar: precisa de **14** ou mais. Rola 11, +2 = **13**: não deu. Entra o dano e ele fica Imobilizado.', 'Se o NPC tirasse 12 nos dados (12 + 2 = 14), empatava e **desviava**.']);
     }],
     ['dano', '撃', 'Dano', function () {

@@ -120,6 +120,20 @@
       '<fieldset class="aba-corpo"' + (pode ? '' : ' disabled') + '>' + corpo + '</fieldset></div>';
   };
 
+  function tg(id, s) { return APP.acTag ? APP.acTag(id, s) : ''; }
+  /* botões de usar a técnica: um por forma; Concentrar, Carregar ou Soltar quando ela espera; recarga trava; cada um com o tipo de ação */
+  function usarBts(id, t) {
+    var fs = APP.tecFormas ? APP.tecFormas(id, t) : [{ v: t.id, forma: '', carga: '' }], tem = R.lista(t.formas).length;
+    var rc = APP.recargaTxt ? APP.recargaTxt(id, 't' + t.id) : '';
+    if (rc && !fs.some(function (x) { return x.carga === 'pronta'; })) return '<button class="bt mini" data-a="usar" data-v="' + h(t.id) + '" disabled>Recarga <small>' + h(rc) + '</small></button>';
+    if (!tem && !fs[0].carga) return '<button class="bt pri" data-a="usar" data-v="' + h(t.id) + '">Usar' + (APP.acTag ? APP.acTag(id, { tipo: 'tec', id: t.id }) : '') + '</button>';
+    return '<span class="usar-f">' + fs.map(function (x) {
+      var vb = APP.cargaVerbo ? APP.cargaVerbo(x) : '', base = tem ? (t.formas[x.forma] || {}).nome || 'Forma' : '', rot = h(base ? vb + base : vb.trim() || 'Usar');
+      if (x.carga === 'espera') return '<button class="bt mini" data-a="usar" data-v="' + h(x.v) + '" disabled>' + (base ? h(base) : x.modo && x.modo.tipo === 'conc' ? 'Concentrando' : 'Carregando') + ' <small>' + h(APP.cargaTxt(id, x)) + '</small></button>';
+      return '<button class="bt mini' + (x.carga === 'pronta' || !tem ? ' pri' : '') + '" data-a="usar" data-v="' + h(x.v) + '">' + rot +
+        (x.carga && x.carga !== 'pronta' && !base ? ' <small>' + h(APP.cargaTxt(id, x)) + '</small>' : '') + (APP.acTag ? APP.acTag(id, { tipo: 'tec', id: t.id, forma: x.forma }) : '') + '</button>';
+    }).join('') + '</span>';
+  }
   /* ---------- aba Combate ---------- */
   var NOME_REC = { pv: 'PV', pea: 'PEA', pe: 'PE' };
   APP.abas.combate = function (id, f, c, d) {
@@ -138,9 +152,9 @@
     /* Domínio Simples (Anti-Domínio 1): 8 PEA e 2 PE por rodada, anula o acerto garantido, trava as técnicas; 2 turnos de recarga */
     if (n(d.maestria && d.maestria.antidominio) >= 1) {
       lm += n(cb.domSimplesRec) > 0 && !cb.domSimples ? '<button class="chip dom" disabled>Domínio Simples: recarga de ' + n(cb.domSimplesRec) + ' turno' + (n(cb.domSimplesRec) > 1 ? 's' : '') + '</button>' :
-        '<button class="chip dom' + (cb.domSimples ? ' on' : '') + '" data-a="dom-simples" aria-pressed="' + !!cb.domSimples + '">' + (cb.domSimples ? 'Domínio Simples ligado: acerto garantido não vale em você. Desligar' : 'Domínio Simples <small>8 PEA · 2 PE por rodada</small>') + '</button>';
+        '<button class="chip dom' + (cb.domSimples ? ' on' : '') + '" data-a="dom-simples" aria-pressed="' + !!cb.domSimples + '">' + (cb.domSimples ? 'Domínio Simples ligado: acerto garantido não vale em você. Desligar' : 'Domínio Simples <small>8 PEA · 2 PE por rodada</small>' + tg(id, { tipo: 'domsimples' })) + '</button>';
     }
-    var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
+    var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + (APP.acoesHtml ? APP.acoesHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
     if (APP.dominiosHtml) html += APP.dominiosHtml(id);
 
     var conds = D.CONDICOES.map(function (k) {
@@ -161,24 +175,26 @@
     var golpe = '<div class="golpe">' +
       '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' +
       '<p class="nota">Punho +' + extraPunho + ' dado' + (extraPunho === 1 ? '' : 's') + ' · arma +' + extraArma + ' dado' + (extraArma === 1 ? '' : 's') + '</p>' +
-      '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small></button>' +
-      armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), extraArma)) + '</small></button>'; }).join('') +
-      R.lista(d.marcial).map(function (gm) { return '<button class="bt" data-a="marcial" data-v="' + h(gm.id) + '">' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(R.marcial(gm, d, c.desarmado).dado) + ' · Arte Marcial</small></button>'; }).join('') +
+      '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small>' + tg(id, { tipo: 'golpe', qual: 'punho' }) + '</button>' +
+      armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), extraArma)) + '</small>' + tg(id, { tipo: 'golpe', qual: it.id }) + '</button>'; }).join('') +
+      R.lista(d.marcial).map(function (gm) {
+        var rc = APP.recargaTxt ? APP.recargaTxt(id, 'm' + gm.id) : '', ps = APP.marcialPrep ? APP.marcialPrep(id, gm.id) : '';
+        if (rc) return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(rc) + '</small></button>';
+        if (ps === 'espera') return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>preparando, sai quando a vez passar</small></button>';
+        return '<button class="bt' + (ps === 'pronta' ? ' pri' : '') + '" data-a="marcial" data-v="' + h(gm.id) + '">' + (ps === 'carregar' ? 'Preparar ' : ps === 'pronta' ? 'Soltar ' : '') + h(gm.nome || 'Golpe marcial') +
+          ' <small>' + h(R.marcial(gm, d, c.desarmado).dado) + ' · Arte Marcial</small>' + tg(id, { tipo: 'marcial', id: gm.id }) + '</button>';
+      }).join('') +
       '</div>' +
       APP.flashNota(c) + '</div>';
-    if (c.ear) golpe += '<div class="linha bts"><button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + c.attr.jujutsu + '</button><button class="bt rev" data-a="cura" data-v="6">1d6+' + c.attr.jujutsu + ' (custa o dobro)</button></div>';
+    if (c.ear) golpe += '<div class="linha bts"><button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + c.attr.jujutsu + tg(id, { tipo: 'cura' }) + '</button><button class="bt rev" data-a="cura" data-v="6">1d6+' + c.attr.jujutsu + ' (custa o dobro)' + tg(id, { tipo: 'cura' }) + '</button></div>';
     html += U.cartao('拳', 'Golpe', golpe, '', U.q('g:golpe', 'soco, Fortificar e Flash Negro'));
 
     var tecs = R.lista(d.tecnicas);
     var lt = tecs.length ? '<ul class="usar">' + tecs.map(function (t) {
       var tc = c.tecnicas[t.id];
       return '<li data-key="u' + h(t.id) + '"><div><b>' + h(t.nome || 'Técnica') + '</b><small>' + tc.pea + ' PEA · ' + tc.pe + ' PE' + (tc.drenagem ? ' · ' + tc.drenagem + '/turno' : '') + ' · ' + tc.alcance + ' m · ' + tc.duracao + ' t' + (t.dado ? ' · ' + h(t.dado) : '') +
-        (t.pvCusto && R.rolar(t.pvCusto) ? ' · perde ' + h(t.pvCusto) + ' PV' : '') + (n(t.trocaPV) > 0 ? ' · ' + n(t.trocaPV) + ' PV = 1 PEA' : '') + '</small></div>' +
-        (R.lista(t.formas).length && APP.tecFormas ? '<span class="usar-f">' + APP.tecFormas(id, t).map(function (x) {
-          var fm = t.formas[x.forma] || {};
-          return x.carga === 'espera' ? '<button class="bt mini" disabled>' + h(fm.nome || 'Forma') + ' <small>' + h(APP.cargaTxt(id, x)) + '</small></button>' :
-            '<button class="bt mini' + (x.carga === 'pronta' ? ' pri' : '') + '" data-a="usar" data-v="' + h(x.v) + '">' + (x.carga === 'carregar' ? 'Carregar ' : x.carga === 'pronta' ? 'Soltar ' : '') + h(fm.nome || 'Forma') + '</button>';
-        }).join('') + '</span>' : '<button class="bt pri" data-a="usar" data-v="' + h(t.id) + '">Usar</button>') + '</li>';
+        (t.pvCusto && R.rolar(t.pvCusto) ? ' · perde ' + h(t.pvCusto) + ' PV' : '') + (n(t.trocaPV) > 0 ? ' · ' + n(t.trocaPV) + ' PV = 1 PEA' : '') +
+        (tc.recarga ? ' · recarga ' + tc.recarga : '') + (tc.conc ? ' · Concentração ' + tc.conc : '') + (tc.imprecisao ? ' · Imprecisão ' + tc.imprecisao : '') + '</small></div>' + usarBts(id, t) + '</li>';
     }).join('') + '</ul>' : '<p class="nota">Nenhuma técnica. Crie na aba Técnicas.</p>';
     var bqd = APP.domBloqueia && APP.domBloqueia(id);
     if (bqd) lt = '<p class="trava">Dentro do domínio de <b>' + h(bqd) + '</b>: só o dono usa técnica inata.</p>' + lt;
@@ -233,8 +249,11 @@
     APP.toast('Domínio Simples: −8 PEA, −2 PE. O acerto garantido de domínio não vale em você, e técnica amaldiçoada fica travada. Paga de novo a cada rodada, na sua vez.');
   };
   A.limax = function (x, y, el) {
-    var id = APP.fichaDe(el), f = APP.ficha(id);
-    APP.set(id, 'combate.limax', !(f.d.combate && f.d.combate.limax));
+    var id = APP.fichaDe(el), f = APP.ficha(id), cb = f.d.combate || {}, C = APP.estado.combate, ini = C && C.ordem && C.ordem.length ? String(C.ini || 'x') : '';
+    /* livro: uma vez por combate */
+    if (!cb.limax && ini && cb.limaxUsou === ini && !APP.gm) { APP.toast('A Liberação Máxima é uma vez por combate, e já foi usada.'); return; }
+    if (!cb.limax && ini) APP.set(id, 'combate.limaxUsou', ini);
+    APP.set(id, 'combate.limax', !cb.limax);
     if (!(f.d.combate && f.d.combate.limax)) APP.toast('Liberação Máxima desligada.'); else APP.efeito('gasto');
   };
   A.teste = function (at, x, el) {
@@ -339,14 +358,22 @@
       if (n(sh.recarga) <= 1) { o[q + 'recarga'] = null; o[q + 'destruido'] = false; } else o[q + 'recarga'] = n(sh.recarga) - 1;
       msg.push((sh.nome || 'Shikigami') + ': recarga −1');
     });
+    /* Tempo de Recarga das técnicas e golpes (Uso Limitado não conta) */
+    Object.keys(d.recarga || {}).forEach(function (k) {
+      var x = d.recarga[k]; if (!x || n(x.ate) >= 1e6 || !R.recargaFalta(x, (APP.estado.combate || {}).rodada)) return;
+      o['d.recarga.' + k + '.ate'] = n(x.ate) - 1; msg.push('recarga −1');
+    });
+    if (n(d.combate && d.combate.domRec) > 0) { o['d.combate.domRec'] = n(d.combate.domRec) <= 1 ? null : n(d.combate.domRec) - 1; msg.push('domínio: recarga −1'); }
+    if (n(d.combate && d.combate.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(d.combate.domSimplesRec) <= 1 ? null : n(d.combate.domSimplesRec) - 1;
     APP.mexer(id, o);
     APP.toast('Flash Negro! ' + APP.nome(f, id) + ': ' + msg.join(' · ') + '. Tira 1 turno de qualquer recarga.');
   };
   /* golpe de Arte Marcial: com alvo, ataque completo (Físico contra a DT); sem alvo, só rola o dano */
   A.marcial = function (gid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), gm = f && f.d.marcial && f.d.marcial[gid]; if (!gm) return;
-    var al = APP.alvoDe && APP.alvoDe(id), mi = R.marcial(gm, f.d, APP.c(id).desarmado);
-    if ((al || mi.area) && APP.atacar) { APP.atacar(id, al ? al.id : null, { tipo: 'marcial', id: gid }); return; }
+    var al = APP.alvoDe && APP.alvoDe(id), mi = R.marcial(gm, f.d, APP.c(id).desarmado), ps = APP.marcialPrep ? APP.marcialPrep(id, gid) : '';
+    if (ps === 'pronta' && !al && !mi.area) { APP.toast('Escolha o alvo (no mapa ou no cartão Alvo) pra soltar ' + (gm.nome || 'o golpe') + '.'); return; }
+    if ((al || mi.area || ps === 'carregar' || ps === 'espera') && APP.atacar) { APP.atacar(id, al ? al.id : null, { tipo: 'marcial', id: gid }); return; }
     APP.rolarExpr(id, gm.nome || 'Golpe marcial', mi.dado, opcoes(id, 'dano', { extra: 'Arte Marcial (ação completa).', de: null }));
   };
   A.cura = function (tipo, x, el) {
@@ -402,17 +429,21 @@
     if (tv.tec) { APP.toast(APP.nome(f, id) + ' está ' + APP.nomeCond(tv.por.filter(function (k) { return k !== 'agarrado'; })[0] || tv.por[0]) + ': não pode usar técnica agora.'); return; }
     var bq = APP.domBloqueia && APP.domBloqueia(id);
     if (bq) { APP.toast('Dentro da Expansão de Domínio de ' + bq + ', só o dono usa técnica inata. Soco, arma e Físico ainda dá.'); return; }
-    /* forma que carrega: carregar não precisa de alvo; soltar precisa */
-    var fx = forma && APP.tecFormas ? APP.tecFormas(id, t, tid).filter(function (y) { return y.forma === forma; })[0] : null;
-    if (fx && fx.carga) {
+    /* forma que carrega, Concentração ou Carregamento: carregar não precisa de alvo; soltar precisa (a de ataque) */
+    var fx = APP.tecFormas ? APP.tecFormas(id, t, tid).filter(function (y) { return y.forma === forma; })[0] : null, soltando = false;
+    if (fx && fx.carga && !info.ataque) {
+      if (fx.carga === 'carregar') { APP.carregarTec(id, s); return; }
+      if (fx.carga === 'espera') { APP.toast(fx.nome + ' ainda está em concentração: solta quando a vez passar.'); return; }
+      soltando = true;
+    } else if (fx && fx.carga) {
       var al0 = APP.alvoDe && APP.alvoDe(id);
       if (fx.carga !== 'pronta' || al0 || (info.area && info.centro === 'eu')) APP.atacar(id, fx.carga === 'pronta' && al0 ? al0.id : null, s);
       else APP.toast('Escolha o alvo (no mapa ou no cartão Alvo) pra soltar ' + fx.nome + '.');
       return;
     }
-    var erro = pagar(c, tc, {});
+    var erro = soltando ? '' : pagar(c, tc, {});
     if (erro) { APP.toast(erro); return; }
-    if (n(t.trocaPV) > 0) {
+    if (n(t.trocaPV) > 0 && !soltando) {
       var mx = trocaMax(t, c, tc);
       if (!mx) { APP.toast(c.atual.pv <= 1 ? 'Com 1 PV não dá pra trocar.' : 'O PEA já está cheio.'); return; }
       APP.abrir({ tipo: 'troca', id: id, t: tid, q: mx });
@@ -421,7 +452,9 @@
     var al = APP.alvoDe && APP.alvoDe(id);
     if (APP.atacar && info.ataque && info.area && info.centro === 'eu') { APP.atacar(id, null, s); return; }
     if (al && APP.atacar && info.ataque) { APP.atacar(id, al.id, s); return; }
-    var pg = pagarTec(id, tid), o = pg.o, extra = pg.extra, pv = pg.pv;
+    var pg = soltando ? { o: {}, extra: 'Concentração solta (já paga).', pv: null } : pagarTec(id, tid), o = pg.o, extra = pg.extra, pv = pg.pv;
+    if (soltando) o['d.carga.' + tid] = null;
+    else if (info.imprecisao && APP.imprecisa) { APP.mexer(id, o); if (APP.imprecisa(id, t.nome || 'Técnica', info.imprecisao, t.fx)) return; o = {}; }
     var prot = info.uso === 'protege' && APP.protecaoLigar && APP.protecaoLigar(id, tid, o);
     APP.mexer(id, o);
     var lm = !!(f.d.combate && f.d.combate.limax), nome = t.nome || 'Técnica', ef = efeitoTec(f, t);
@@ -430,7 +463,7 @@
     if (t.dado && R.rolar(t.dado)) APP.rolarExpr(id, nome, t.dado, info.ataque ? opcoes(id, 'dano', { dobrar: lm, extra: extra, de: null, efeito: ef, fx: t.fx }) : { acao: 'uso', extra: extra, efeito: ef, fx: t.fx });
     else {
       APP.rolagem(id, nome, { total: 0, texto: extra }, opcoes(id, 'uso', { efeito: ef, quieto: true, fx: t.fx }));
-      APP.toast(nome + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE' + (pv && pv.total > 0 ? ', -' + pv.total + ' PV' : '') + '.'); APP.efeito(pv && pv.total > 0 ? 'dano' : 'gasto');
+      APP.toast(soltando ? nome + ': soltou a concentração.' : nome + ': -' + tc.pea + ' PEA, -' + tc.pe + ' PE' + (pv && pv.total > 0 ? ', -' + pv.total + ' PV' : '') + '.'); APP.efeito(pv && pv.total > 0 ? 'dano' : 'gasto');
     }
     avisoFim(o);
   };
@@ -608,12 +641,17 @@
     var atrs = D.ATRIBUTOS.map(function (a) { return [a.id, a.nome]; });
     function val(k) { return t[k] !== undefined && t[k] !== null ? t[k] : (det[k] !== undefined ? det[k] : ''); }
     function achou(k) { return (t[k] === undefined || t[k] === null) && det[k] !== undefined; }
-    var lido = ['cond', 'precisa', 'empurra', 'contDado', 'contAte', 'uso', 'vamp', 'area', 'anula', 'contra', 'emSi'].filter(achou);
+    var lido = ['cond', 'precisa', 'empurra', 'contDado', 'contAte', 'uso', 'vamp', 'area', 'anula', 'contra', 'emSi', 'carga'].filter(achou);
     var usos = [['', 'Automático'], ['ataque', 'Ataca o alvo'], ['protege', 'Protege quem usa'], ['nada', 'Só gasta e avisa']];
     var diz = info.uso === 'protege' ? 'esta técnica protege quem usou: fica ligada e anula técnica de Jujutsu que acertar ele' + (info.protUsos ? ' (' + (info.protUsos === 1 ? 'uma vez' : info.protUsos + ' vezes') + ')' : '') + (info.protT ? ', por ' + info.protT + ' turnos' : ', até desligar') + '.' :
       info.ataque ? 'com alvo escolhido, esta técnica vira ataque: rola o acerto e, se acertar, aplica isto sozinho na ficha dele.' : 'esta técnica só gasta e avisa a mesa.';
+    var gasta = t.max ? 'Completa' : info.ataque ? 'Principal' : 'Complementar';
+    var espera = info.conc ? ' Com Concentração ' + info.conc + ', paga e rola agora e só solta ' + (info.conc > 1 ? info.conc + ' vezes' : '1 vez') + ' depois (soltar é livre).' :
+      info.carga && info.ataque && info.dado ? ' Com Carregamento ' + info.carga + ', paga agora e solta numa vez depois: cada rodada carregando sobe o dano uma categoria (' + info.dado + ' vira ' + R.subirDano(info.dado, 1) + ').' : '';
     return '<div class="no-alvo"><h4 class="sub">O que ela faz no combate</h4>' +
       '<p class="nota mini">Hoje ' + diz + (lido.length ? ' <b>Lido da descrição</b>: confira e mude se precisar.' : '') + '</p>' +
+      '<p class="nota mini">Gasta a ação <b>' + gasta + '</b> da vez.' + espera + (info.recarga ? ' Depois de usar, fica ' + info.recarga + ' turnos em recarga.' : '') + (info.imprecisao ? ' Imprecisão: no 1d6, até ' + info.imprecisao + ' falha.' : '') + '</p>' +
+      U.campo('Carregamento (turnos que pode carregar; 0 = não carrega)', p + 'carga', n(val('carga')), { num: true, min: 0, max: 5 }) +
       '<div class="grade2">' + U.sel('O que faz', p + 'uso', t.uso || (det.uso && (t.uso === undefined || t.uso === null) ? det.uso : ''), usos) +
       (info.uso === 'protege' ? U.campo('Anula quantos ataques', p + 'protUsos', n(val('protUsos')), { num: true, min: 0, max: 9 }) : U.sel('Acerto com', p + 'atk', t.atk || 'jujutsu', atrs)) + '</div>' +
       (info.uso === 'protege' ? '<div class="grade2">' + U.campo('Turnos ligada', p + 'protT', info.protT, { num: true, min: 0, max: 20 }) +
