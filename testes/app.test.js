@@ -879,11 +879,11 @@ async function rodar(largura) {
   if (await p.isVisible('.palco-c')) { await clicar(p, '.palco-c'); await p.waitForFunction(() => !document.querySelector('.palco-c'), null, { timeout: 2000 }).catch(() => { }); }
   // aura que rouba vida: o soco fortificado devolve a % do dano em PV; no preso que já rouba vida vale o maior (sem somar); maldição não drena
   const esp0 = await p.evaluate((n) => APP.ficha(n).d.especie, ids.npc);
-  const golpeV = async (prep) => {
+  const golpeV = async (prep, qual) => {
     await p.evaluate((a) => { const c = APP.c(a.pj); APP.mexer(a.pj, Object.assign({ 'd.combate.fort': 6, 'd.dano.pea': 0, 'd.dano.pv': Math.min(20, c.pv - 1) }, a.pjx)); APP.mexer(a.npc, Object.assign({ 'd.dano.pv': 0, 'd.cond': {}, 'd.condT': {} }, a.npx)); }, Object.assign({ pj: ids.pj, npc: ids.npc }, prep));
     await p.waitForTimeout(450);
     const a0 = await p.evaluate((a) => ({ pj: APP.c(a.pj).atual.pv, npc: APP.c(a.npc).atual.pv }), { pj: ids.pj, npc: ids.npc });
-    await p.evaluate((a) => { Math.random = () => 0.5; const r = APP.atacar(a.pj, a.npc, { tipo: 'golpe', qual: 'punho' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc });
+    await p.evaluate((a) => { Math.random = () => 0.5; const r = APP.atacar(a.pj, a.npc, { tipo: 'golpe', qual: a.q }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; }, { pj: ids.pj, npc: ids.npc, q: qual || 'punho' });
     await p.waitForTimeout(500);
     const a1 = await p.evaluate((a) => ({ pj: APP.c(a.pj).atual.pv, npc: APP.c(a.npc).atual.pv }), { pj: ids.pj, npc: ids.npc });
     return { perdeu: a0.npc - a1.npc, cura: a1.pj - a0.pj };
@@ -894,7 +894,12 @@ async function rodar(largura) {
   ok(vAu2.perdeu >= 4 && vAu2.cura === Math.floor(vAu2.perdeu / 2), 'no preso que já rouba vida vale o maior dos dois, sem somar (' + vAu2.perdeu + ' / ' + vAu2.cura + ')');
   const vAu3 = await golpeV({ pjx: { 'd.aura.vamp': 50 }, npx: { 'd.especie': 'maldicao', 'd.cond': { imobilizado: true }, 'd.condT': { imobilizado: { t: 3, de: 'teste' } } } });
   ok(vAu3.perdeu > 0 && vAu3.cura === 0, 'maldição não tem vida pra drenar: o mestre decide');
-  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.aura': null, 'd.maestria.liberacao': a.lib, 'd.combate.fort': 0, 'd.dano.pv': 0 }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond': {}, 'd.condT': {}, 'd.especie': a.esp || 'humano' }); }, { pj: ids.pj, npc: ids.npc, lib: au0.lib0 === undefined ? 1 : au0.lib0, esp: esp0 }); await semFolha();
+  const armasV = { 'd.equip.tcor': { nome: 'Corrente com peso', dado: '2d10', alcance: 4, branca: true, loja: 'corrente-com-peso' }, 'd.equip.tarc': { nome: 'Arco longo', dado: '1d6+3', alcance: 8, branca: false, loja: 'arco-longo' } };
+  const vAu4 = await golpeV({ pjx: armasV, npx: { 'd.especie': 'humano', 'd.cond': { imobilizado: true }, 'd.condT': { imobilizado: { t: 3, de: 'teste' } } } }, 'tcor');
+  ok(vAu4.perdeu >= 4 && vAu4.cura === Math.floor(vAu4.perdeu / 2), 'corrente comprada na loja (4 m, arma branca) também rouba vida (' + vAu4.perdeu + ' / ' + vAu4.cura + ')');
+  const vAu5 = await golpeV({ npx: { 'd.cond': { imobilizado: true }, 'd.condT': { imobilizado: { t: 3, de: 'teste' } } } }, 'tarc');
+  ok(vAu5.perdeu > 0 && vAu5.cura === 0, 'arco (tiro) não rouba vida');
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.aura': null, 'd.equip.tcor': null, 'd.equip.tarc': null, 'd.maestria.liberacao': a.lib, 'd.combate.fort': 0, 'd.dano.pv': 0 }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond': {}, 'd.condT': {}, 'd.especie': a.esp || 'humano' }); }, { pj: ids.pj, npc: ids.npc, lib: au0.lib0 === undefined ? 1 : au0.lib0, esp: esp0 }); await semFolha();
   // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await pos(tk, 26, 2); await quadro(p);

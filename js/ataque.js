@@ -275,9 +275,9 @@
       if (!APP.pagarFort(ator, c)) return null;
       G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.atk = n(gp.atk); G.fx = gp.fx || '';
       G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
-      /* aura que rouba vida: só no golpe fortificado de contato (soco ou arma de corpo a corpo) */
+      /* aura que rouba vida: só no golpe fortificado de contato (soco ou arma branca, a corrente de 4 m inclusa; tiro e arremesso não) */
       var auV = R.aura(f.d, c), itV = s.qual !== 'punho' && f.d.equip && f.d.equip[s.qual];
-      if (auV && auV.vamp && c.fort > 0 && !(itV && n(itV.alcance) > 0)) { G.vamp = auV.vamp; G.vampTxt = ' ' + auV.nome + ': rouba ' + (auV.vamp === 50 ? 'metade' : auV.vamp + '%') + ' do dano em PV.'; G.extra += G.vampTxt; }
+      if (auV && auV.vamp && c.fort > 0 && (!itV || R.armaBranca(itV))) { G.vamp = auV.vamp; G.vampTxt = ' ' + auV.nome + ': rouba ' + (auV.vamp === 50 ? 'metade' : auV.vamp + '%') + ' do dano em PV.'; G.extra += G.vampTxt; }
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
       var t = t0; if (!t) return null;
