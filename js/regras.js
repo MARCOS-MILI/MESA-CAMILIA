@@ -427,6 +427,21 @@
     return Math.max(1, n(rc.ate) - rodada - (rodada === n(rc.r) ? 1 : 0));
   }
 
+  /* regeneração sem teste: Mestiço com Liberação 5 converte até 20 PEA em PV; Maldição, pelo grau (Especial sem limite). 0 = não tem */
+  var REGEN_MAL = { g4: 5, g3: 15, g2: 20, g1: 25 };
+  function regenLimite(d, c) {
+    if (d.especie === 'mestico') return c.lib >= 5 ? 20 : 0;
+    if (d.especie === 'maldicao') return REGEN_MAL[c.grau && c.grau.id] || Infinity;
+    return 0;
+  }
+  /* Restrição Amaldiçoada regenera sozinha no começo da vez: 2 PV de 50% pra cima, 4 abaixo; a Inativa 1 e 2 */
+  function restRegen(d, c) {
+    var k = d.pec === 'rac' ? 1 : d.pec === 'rai' ? 0.5 : 0, a = c.atual.pv;
+    return k && !c.semPV && a > 0 && a < c.pv ? (a * 2 >= c.pv ? 2 : 4) * k : 0;
+  }
+  /* Curandeiro: a cura com energia positiva ganha esse dado de graça (avançada: 1d20) */
+  function curandeiro(d) { return d.ear && /curandeir/i.test(d.espec || '') ? (d.especAv ? '1d20' : '1d12') : ''; }
+
   /* Propriedade de Aura de quem tem Liberação 3: texto e efeito no mapa pro golpe (soco, arma, golpe marcial) */
   function aura(d, c) {
     var a = d && d.aura, t = a && D.AURAS.filter(function (x) { return x.id === a.tipo; })[0];
@@ -739,6 +754,8 @@
     if (d && d.combate && d.combate.domSimples) { r.tec = true; r.por.push('domsimples'); }
     /* depois de desfazer a Expansão de Domínio, a técnica inata fica em recarga */
     if (d && d.combate && n(d.combate.domRec) > 0 && !d.combate.dominio) { r.tec = true; r.por.push('domrec'); }
+    /* Energia Reversa que falhou duas vezes ao tirar a recarga: 12 turnos sem técnica (e 18 sem domínio) */
+    if (d && d.combate && n(d.combate.revQueima) > 6) { r.tec = true; r.por.push('revq'); }
     return r;
   }
   /* Velocidade agora, com as condições: Imobilizado, Congelado e Paralisado zeram; Derrubado -3, Atordoado -4... É a DT pra acertar. */
@@ -806,7 +823,7 @@
 
   g.REGRAS = {
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
-    mudar: mudar, rolar: rolar, teste: teste, aura: aura, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
+    mudar: mudar, rolar: rolar, teste: teste, aura: aura, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp, subirDano: subirDano,
     acUsado: acUsado, acCabe: acCabe, acFalta: acFalta, recargaFalta: recargaFalta,
     detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,

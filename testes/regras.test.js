@@ -524,5 +524,24 @@ t('Propriedade de Aura: Liberação 3, 1 PM, texto e efeito do golpe', function 
   d.aura.vamp = 150; assert.strictEqual(R.aura(d, c).vamp, 100);
 });
 
+t('Energia Reversa: regeneração por espécie, Restrição, Curandeiro e cérebro danificado', function () {
+  var d = R.nova(); d.especie = 'mestico';
+  var c = R.calc(d); assert.strictEqual(R.regenLimite(d, c), 0, 'mestiço só com Liberação 5');
+  d.maestria.liberacao = 5; c = R.calc(d); assert.strictEqual(R.regenLimite(d, c), 20);
+  var m = R.nova('npc-maldicao'); m.grau = 1; c = R.calc(m); assert.strictEqual(R.regenLimite(m, c), 15, 'Maldição Grau 3: 15');
+  m.grau = 4; c = R.calc(m); assert.strictEqual(R.regenLimite(m, c), Infinity, 'Especial sem limite');
+  assert.strictEqual(R.regenLimite(R.nova(), R.calc(R.nova())), 0, 'humano não tem');
+  var r = R.nova(); r.pec = 'rac'; c = R.calc(r);
+  assert.strictEqual(R.restRegen(r, c), 0, 'PV cheio não regenera');
+  r.dano = { pv: 1 }; c = R.calc(r); assert.strictEqual(R.restRegen(r, c), 2);
+  r.dano = { pv: c.pv - 1 }; c = R.calc(r); assert.strictEqual(R.restRegen(r, c), 4, 'abaixo da metade: 4');
+  r.dano = { pv: c.pv }; c = R.calc(r); assert.strictEqual(R.restRegen(r, c), 0, 'zerado não regenera');
+  r.pec = 'rai'; r.dano = { pv: 1 }; c = R.calc(r); assert.strictEqual(R.restRegen(r, c), 1, 'Inativa: metade');
+  var u = R.nova(); u.ear = true; u.espec = 'Curandeiro'; assert.strictEqual(R.curandeiro(u), '1d12');
+  u.especAv = true; assert.strictEqual(R.curandeiro(u), '1d20'); u.ear = false; assert.strictEqual(R.curandeiro(u), '');
+  var q = R.nova(); q.combate = { revQueima: 7 }; assert.ok(R.travas(q).tec && R.travas(q).por.indexOf('revq') >= 0);
+  q.combate.revQueima = 6; assert.ok(!R.travas(q).tec, 'depois de 12 turnos volta a técnica (o domínio espera os 18)');
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

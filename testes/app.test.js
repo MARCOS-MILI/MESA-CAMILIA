@@ -921,6 +921,59 @@ async function rodar(largura) {
   const dv3 = await dv('desviar');
   ok(dv3.pv === dv3.pvT && dv3.ef.length === 0, 'desviou do Punho Divergente: nada entra');
   await p.evaluate((a) => { APP.mexer(a.pj, { 'd.maestria.liberacao': a.lib, 'd.combate.fort': 0, 'd.combate.div': null, 'd.dano.pea': 0 }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.efeitos': {}, 'd.ajuste.vel': 0 }); }, Object.assign({ lib: lib0d === undefined ? 1 : lib0d }, ids)); await semFolha();
+  // Energia Reversa: PE no 1d6 (custa o dobro), Liberação 5 fere Maldição e Mestiço e não fere quem é vivo, cura o alvo pelo toque,
+  // regeneração do Mestiço (PEA vira PV), Restrição regenera no começo da vez, e tirar a recarga com Jujutsu DT 18
+  const er0 = await p.evaluate((a) => { const f = APP.ficha(a.pj).d, g = APP.ficha(a.npc).d; return { lib: (f.maestria || {}).liberacao || 0, ear: !!f.ear, espP: f.especie, esp: g.especie, pec: g.pec, libN: (g.maestria || {}).liberacao || 0 }; }, ids);
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.especie': 'humano', 'd.ear': true, 'd.maestria.liberacao': 5, 'd.dano.pea': 0, 'd.dano.pe': 5 }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond': {}, 'd.condT': {}, 'd.efeitos': {}, 'd.ajuste.vel': -10 }); }, ids);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('button[data-a="cura"][data-v="6"]'); await quadro(p);
+  const erJ = await p.evaluate((pj) => APP.c(pj).attr.jujutsu, ids.pj);
+  await p.evaluate(() => { Math.random = () => 0.5; }); await clicar(p, 'button[data-a="cura"][data-v="6"]'); await p.evaluate(() => { Math.random = window.__r; });
+  await p.waitForTimeout(450);
+  const er1 = await p.evaluate((pj) => { const c = APP.c(pj); return { pe: c.atual.pe, peT: c.pe, gasto: c.pea - c.atual.pea, ear: c.ear }; }, ids.pj);
+  ok(er1.ear && er1.pe === er1.peT && er1.gasto === 2 * (4 + erJ), 'Energia Reversa 1d6 + Jujutsu volta PE e custa o dobro em PEA (' + er1.gasto + ')');
+  ok(await p.isVisible('button[data-a="rev"][data-v="atk"]') && await p.isVisible('button[data-a="rev"][data-v="outro"]'), 'Liberação 5 com Energia Reversa: botões de curar o alvo e de energia positiva');
+  const erAt = async (esp) => {
+    await p.evaluate((a) => { APP.mexer(a.pj, { 'd.dano.pea': 0 }); APP.mexer(a.npc, { 'd.especie': a.esp, 'd.dano.pv': 0 }); }, Object.assign({ esp: esp }, ids));
+    await p.waitForTimeout(450);
+    return p.evaluate((a) => { Math.random = () => 0.5; const r = APP.atacar(a.pj, a.npc, { tipo: 'rev' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r;
+      const lv = Object.values(APP.ficha(a.npc).levou || {}).sort((x, y) => y.em - x.em)[0] || {}, c = APP.c(a.pj);
+      return { ok: !!(r && r.ok), titulo: r && r.titulo, v: lv.v, gasto: c.pea - c.atual.pea }; }, ids);
+  };
+  const erM = await erAt('maldicao'), erH = await erAt('humano'), erX = await erAt('mestico');
+  ok(erM.ok && erM.titulo === 'Energia Reversa' && erM.gasto === 12 + erJ && erM.v === 2 * (12 + erJ), 'energia positiva em Maldição: o dobro (' + erM.v + '), custa o dano em PEA (' + erM.gasto + ')');
+  ok(erH.ok && erH.v === 0 && erX.v === Math.floor(1.5 * (12 + erJ)), 'humano não sente, Mestiço leva 1,5x (' + erX.v + ')');
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.dano.pea': 0 }); APP.mexer(a.npc, { 'd.especie': 'humano', 'd.dano.pv': Math.max(0, APP.c(a.npc).pv - 2) }); }, ids);
+  await p.waitForTimeout(450);
+  const erC = await p.evaluate((a) => { const v0 = APP.c(a.npc).atual.pv; Math.random = () => 0.5; const r = APP.atacar(a.pj, a.npc, { tipo: 'cura' }); Math.random = window.__r;
+    return { r: !!r, v0: v0, pvT: APP.c(a.npc).pv }; }, ids);
+  await p.waitForTimeout(450);
+  const erC1 = await p.evaluate((a) => ({ pv: APP.c(a.npc).atual.pv, gasto: APP.c(a.pj).pea - APP.c(a.pj).atual.pea }), ids);
+  ok(erC.r && erC1.pv === Math.min(erC.pvT, erC.v0 + 11 + erJ) && erC1.gasto === 11 + erJ, 'cura reversa no alvo pelo toque: 1d20 + Jujutsu, o PEA sai de quem cura (' + erC.v0 + ' para ' + erC1.pv + ')');
+  // Mestiço com Liberação 5: PEA vira PV sem teste, até 20
+  await p.evaluate((a) => { APP.mexer(a.npc, { 'd.especie': 'mestico', 'd.maestria.liberacao': 5, 'd.dano.pea': 0, 'd.dano.pv': Math.max(0, APP.c(a.npc).pv - 1) }); }, ids);
+  await p.goto(srv.url + '#/f/' + ids.npc + '/combate'); await p.waitForSelector('button[data-a="cura"][data-v="pea"]'); await quadro(p);
+  const erR0 = await p.evaluate((npc) => { const c = APP.c(npc); return { pv: c.atual.pv, pea: c.atual.pea, falta: c.pv - c.atual.pv }; }, ids.npc);
+  await clicar(p, 'button[data-a="cura"][data-v="pea"]'); await p.waitForTimeout(450);
+  const erR1 = await p.evaluate((npc) => { const c = APP.c(npc); return { pv: c.atual.pv, pea: c.atual.pea }; }, ids.npc);
+  const erRq = Math.min(20, erR0.falta, erR0.pea - 1);
+  ok(erRq > 0 && erR1.pv - erR0.pv === erRq && erR0.pea - erR1.pea === erRq, 'Mestiço com Liberação 5 regenera: ' + erRq + ' PEA viram ' + erRq + ' PV');
+  // Restrição Amaldiçoada: 4 PV no começo da vez abaixo da metade
+  await p.evaluate((a) => { APP.mexer(a.npc, { 'd.especie': 'humano', 'd.pec': 'rac', 'd.dano.pv': Math.max(0, APP.c(a.npc).pv - 1), 'd.efeitos': {} }); }, ids);
+  await p.waitForTimeout(450);
+  const erS0 = await p.evaluate((npc) => APP.c(npc).atual.pv, ids.npc);
+  await p.evaluate((npc) => APP.tique({ rodada: 99, turno: 0, ordem: [{ id: npc }] }, { rodada: 98 }), ids.npc); await p.waitForTimeout(450);
+  const erS1 = await p.evaluate((npc) => APP.c(npc).atual.pv, ids.npc);
+  ok(erS0 === 1 && erS1 === 5, 'Restrição Amaldiçoada regenera 4 PV no começo da vez abaixo da metade (' + erS0 + ' para ' + erS1 + ')');
+  // tirar a recarga com a Energia Reversa: passou no Jujutsu DT 18, a recarga sai; falhou duas vezes, cérebro danificado
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await quadro(p);
+  const erK = await p.evaluate((pj) => {
+    const tira = (rnd) => { APP.mexer(pj, { 'd.recarga.tzz': { r: 1, ate: 50, c: 'x' }, 'd.combate.revQueima': null }); Math.random = rnd; APP.acoes.cura('rec:tzz', null, document.body); Math.random = window.__r;
+      const d = APP.ficha(pj).d; return { rec: !!(d.recarga || {}).tzz, q: (d.combate || {}).revQueima || 0 }; };
+    return { passa: tira(() => 0.99), falha: tira(() => 0.05) };
+  }, ids.pj);
+  ok(!erK.passa.rec && !erK.passa.q && erK.falha.rec && erK.falha.q === 18, 'Energia Reversa tira a recarga no Jujutsu DT 18; falhando no Intelecto também, 12 turnos sem técnica e 18 sem domínio');
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.especie': a.espP, 'd.ear': a.ear, 'd.maestria.liberacao': a.lib, 'd.dano.pea': 0, 'd.dano.pe': 0, 'd.recarga.tzz': null, 'd.combate.revQueima': null });
+    APP.mexer(a.npc, { 'd.especie': a.esp, 'd.pec': a.pec, 'd.maestria.liberacao': a.libN, 'd.dano.pv': 0, 'd.dano.pea': 0, 'd.efeitos': {}, 'd.ajuste.vel': 0 }); }, Object.assign({}, er0, ids));
   // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await pos(tk, 26, 2); await quadro(p);

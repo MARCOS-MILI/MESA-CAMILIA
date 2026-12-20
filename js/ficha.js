@@ -125,7 +125,8 @@
   function usarBts(id, t) {
     var fs = APP.tecFormas ? APP.tecFormas(id, t) : [{ v: t.id, forma: '', carga: '' }], tem = R.lista(t.formas).length;
     var rc = APP.recargaTxt ? APP.recargaTxt(id, 't' + t.id) : '';
-    if (rc && !fs.some(function (x) { return x.carga === 'pronta'; })) return '<button class="bt mini" data-a="usar" data-v="' + h(t.id) + '" disabled>Recarga <small>' + h(rc) + '</small></button>';
+    var rx = APP.c(id).ear && ((APP.ficha(id).d.recarga || {})['t' + t.id] || {}).ate < 1e6 ? '<button class="bt mini rev" data-a="cura" data-v="rec:t' + h(t.id) + '">Energia Reversa <small>Jujutsu DT 18 tira a recarga</small>' + tg(id, { tipo: 'cura' }) + '</button>' : '';
+    if (rc && !fs.some(function (x) { return x.carga === 'pronta'; })) return '<button class="bt mini" data-a="usar" data-v="' + h(t.id) + '" disabled>Recarga <small>' + h(rc) + '</small></button>' + rx;
     if (!tem && !fs[0].carga) return '<button class="bt pri" data-a="usar" data-v="' + h(t.id) + '">Usar' + (APP.acTag ? APP.acTag(id, { tipo: 'tec', id: t.id }) : '') + '</button>';
     return '<span class="usar-f">' + fs.map(function (x) {
       var vb = APP.cargaVerbo ? APP.cargaVerbo(x) : '', base = tem ? (t.formas[x.forma] || {}).nome || 'Forma' : '', rot = h(base ? vb + base : vb.trim() || 'Usar');
@@ -187,7 +188,7 @@
       }).join('') +
       '</div>' +
       APP.flashNota(c) + '</div>';
-    if (c.ear) golpe += '<div class="linha bts"><button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + c.attr.jujutsu + tg(id, { tipo: 'cura' }) + '</button><button class="bt rev" data-a="cura" data-v="6">1d6+' + c.attr.jujutsu + ' (custa o dobro)' + tg(id, { tipo: 'cura' }) + '</button></div>';
+    golpe += revHtml(id, c, d);
     html += U.cartao('拳', 'Golpe', golpe, '', U.q('g:golpe', 'soco, Fortificar e Flash Negro'));
 
     var tecs = R.lista(d.tecnicas);
@@ -349,6 +350,13 @@
   };
   A['subiu-ok'] = function (x, y, el) { var id = APP.fichaDe(el); APP.mexer(id, { 'd.subiu': null }); };
   /* Flash Negro não é escolha: sai sozinho no 20 natural do golpe fortificado (livro, Fortificar) */
+  /* no Agir com do mapa (aba Atacar): Energia Reversa no alvo, com Liberação 5 */
+  APP.revAgir = function (fid, bt) {
+    var f = APP.ficha(fid), c = APP.c(fid); if (!f || !c || !c.ear) return '';
+    var J = c.attr.jujutsu, b = (c.lib >= 5 || R.curandeiro(f.d) === '1d20' ? bt('cura', 'bt rev', 'Curar com Energia Reversa <small>toque, 1d20+' + J + '</small>') : '') +
+      (c.lib >= 5 ? bt('rev', 'bt rev', 'Energia positiva <small>2d10+' + J + ' · corpo a corpo · fere maldição</small>') : '');
+    return b ? '<div class="tp-lista">' + b + '</div>' : '';
+  };
   APP.flashNota = function (c) {
     return '<p class="nota flash-n"><span class="k">黒閃</span> <b>Flash Negro</b>: sai sozinho quando o golpe fortificado (soco ou arma) tira crítico no acerto (10+10, 9+9 ou 8+8). ' +
       (c.fort ? 'Agora daria (3 × ' + c.lib + ' + ' + c.fort + ') × 2 = <b>' + c.flash + '</b>, no lugar do dano do golpe.' : 'Sem fortificar não tem Flash Negro.') + '</p>';
@@ -389,19 +397,66 @@
     if ((al || mi.area || ps === 'carregar' || ps === 'espera') && APP.atacar) { APP.atacar(id, al ? al.id : null, { tipo: 'marcial', id: gid }); return; }
     APP.rolarExpr(id, gm.nome || 'Golpe marcial', mi.dado, opcoes(id, 'dano', { extra: 'Arte Marcial (ação completa).', de: null }));
   };
+  /* Energia Reversa (e a regeneração de Mestiço e Maldição). 20: 1d20+Jujutsu PV, custa o que curar (Curandeiro soma um dado de graça).
+     6: 1d6+Jujutsu PE, custa o dobro. pea: PEA vira PV sem teste, até o limite. rec:CHAVE: tira a recarga da técnica (Jujutsu DT 18;
+     falhou, Intelecto DT 19; falhou de novo, 12 turnos sem técnica e 18 sem domínio) */
   A.cura = function (tipo, x, el) {
-    var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id);
-    var r = R.rolar((tipo === '6' ? '1d6+' : '1d20+') + c.attr.jujutsu);
-    var custo = tipo === '6' ? r.total * 2 : r.total;
+    var id = APP.fichaDe(el), c = APP.c(id), f = APP.ficha(id); if (!f || !c) return;
+    var d = f.d, o = {}, nm = APP.nome(f, id), min = c.livreDoMinimo ? 0 : 1, pv0 = n(d.dano && d.dano.pv);
+    if (tipo === 'pea') {
+      var lim = R.regenLimite(d, c); if (!lim) return;
+      var q = Math.min(lim, c.pv - c.atual.pv, c.atual.pea - 1);
+      if (c.atual.pv >= c.pv) { APP.toast(nm + ' já está com o PV cheio.'); return; }
+      if (q <= 0) { APP.toast('Sem PEA pra regenerar' + (d.especie === 'maldicao' ? ' (PEA zerado mata a maldição).' : '.')); return; }
+      o['d.dano.pea'] = c.pea - (c.atual.pea - q); o['d.dano.pv'] = pv0 - q;
+      if (c.atual.pv + q > 0) o['d.cond.premorte'] = null;
+      APP.mexer(id, o);
+      return APP.rolagem(id, 'Regeneração', { total: q, texto: q + ' PEA viraram ' + q + ' PV, sem teste' + (lim < Infinity ? ' (até ' + lim + ' por vez)' : '') }, { fx: 'cura' });
+    }
+    if (!c.ear) return;
+    if (String(tipo).indexOf('rec:') === 0) {
+      var k = String(tipo).slice(4), rc = d.recarga && d.recarga[k], tn = k[0] === 't' ? ((d.tecnicas || {})[k.slice(1)] || {}).nome || 'a técnica' : 'o golpe';
+      if (!rc) return;
+      var t1 = R.teste(c.attr.jujutsu, R.penal(d, 'jujutsu')), ok1 = !t1.falha && (t1.critico || t1.total >= 18), t2 = null, ok2 = false;
+      if (ok1) o['d.recarga.' + k] = null;
+      else {
+        t2 = R.teste(c.attr.intelecto, R.penal(d, 'intelecto')); ok2 = !t2.falha && (t2.critico || t2.total >= 19);
+        if (!ok2) o['d.combate.revQueima'] = 18;
+      }
+      APP.mexer(id, o);
+      var txt = 'Jujutsu ' + t1.texto + ' contra DT 18. ' + (ok1 ? 'Anulou a recarga de ' + tn + '.' : 'Falhou: Intelecto ' + t2.texto + ' contra DT 19. ' +
+        (ok2 ? 'Resistiu, a recarga continua.' : 'Cérebro danificado: 12 turnos sem técnica e 18 sem expandir o domínio.'));
+      APP.toast(nm + ': ' + txt);
+      return APP.rolagem(id, 'Energia Reversa: recarga', { total: (t2 || t1).total, texto: txt, critico: (t2 || t1).critico, falha: (t2 || t1).falha }, { acao: 'teste' });
+    }
+    var pe = tipo === '6', r = R.rolar((pe ? '1d6+' : '1d20+') + c.attr.jujutsu), custo = pe ? r.total * 2 : r.total;
     var sobra = c.atual.pea - custo;
-    if (sobra < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pra essa cura (' + custo + ').'); return; }
-    var o = {};
+    if (sobra < min) { APP.toast('PEA insuficiente pra essa cura (' + custo + ').'); return; }
+    var cu = !pe && R.curandeiro(d), bon = cu ? R.rolar(cu) : null, q2 = r.total + (bon ? bon.total : 0);
     o['d.dano.pea'] = c.pea - sobra;
-    o['d.dano.pv'] = Math.max(0, n(f.d.dano && f.d.dano.pv) - r.total);
-    if (c.atual.pv + r.total > 0) o['d.cond.premorte'] = null;
+    if (pe) o['d.dano.pe'] = Math.max(0, n(d.dano && d.dano.pe) - r.total);
+    else { o['d.dano.pv'] = Math.max(0, pv0 - q2); if (c.atual.pv + q2 > 0) o['d.cond.premorte'] = null; }
     APP.mexer(id, o);
-    APP.rolagem(id, 'Cura reversa', { total: r.total, texto: r.texto + ' · custou ' + custo + ' PEA' });
+    APP.rolagem(id, pe ? 'Energia Reversa: PE' : 'Cura reversa', { total: q2, texto: r.texto + (bon ? ' + Curandeiro ' + bon.texto : '') + (pe ? ' PE' : ' PV') + ' · custou ' + custo + ' PEA' }, { fx: 'cura' });
   };
+  /* Liberação 5 com Energia Reversa: curar o alvo pelo toque ou ferir com energia positiva (os dois passam pelo ataque) */
+  A.rev = function (v, x, el) {
+    var id = APP.fichaDe(el), al = APP.alvoDe && APP.alvoDe(id);
+    if (!al) { APP.toast('Escolha o alvo (no mapa ou no cartão Alvo).'); return; }
+    APP.atacar(id, al.id, { tipo: v === 'outro' ? 'cura' : 'rev' });
+  };
+  /* botões da Energia Reversa e da regeneração por espécie, no cartão Golpe */
+  function revHtml(id, c, d) {
+    var b = [], J = c.attr.jujutsu, cu = R.curandeiro(d), lim = R.regenLimite(d, c), tc = tg(id, { tipo: 'cura' });
+    if (c.ear) {
+      b.push('<button class="bt rev" data-a="cura" data-v="20">Cura reversa 1d20+' + J + (cu ? ' <small>+' + cu + ' de graça (Curandeiro)</small>' : '') + tc + '</button>');
+      b.push('<button class="bt rev" data-a="cura" data-v="6">PE 1d6+' + J + ' <small>custa o dobro</small>' + tc + '</button>');
+      if (c.lib >= 5 || cu === '1d20') b.push('<button class="bt rev" data-a="rev" data-v="outro">Curar o alvo <small>toque, 1d20+' + J + '</small>' + tc + '</button>');
+      if (c.lib >= 5) b.push('<button class="bt rev" data-a="rev" data-v="atk">Energia positiva no alvo <small>2d10+' + J + ', custa o dano em PEA</small>' + tg(id, { tipo: 'rev' }) + '</button>');
+    }
+    if (lim) b.push('<button class="bt rev" data-a="cura" data-v="pea">Regenerar <small>PEA vira PV' + (lim < Infinity ? ', até ' + lim : '') + '</small>' + tc + '</button>');
+    return b.length ? '<div class="linha bts">' + b.join('') + '</div>' : '';
+  }
   /* técnica: confere PEA e PE, paga e devolve o objeto pro APP.mexer (ou o erro). */
   function pagar(c, tc, o) {
     var minimo = c.livreDoMinimo ? 0 : 1;

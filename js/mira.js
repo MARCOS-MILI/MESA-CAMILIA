@@ -73,6 +73,7 @@
     if (p[0] === 'usar') return { tipo: 'tec', id: p[1], forma: p[2] || '' };
     if (p[0] === 'fisica') return { tipo: 'fisica', id: arg };
     if (p[0] === 'marcial') return { tipo: 'marcial', id: arg };
+    if (p[0] === 'rev' || p[0] === 'cura') return { tipo: p[0] };
     return null;
   }
   function nomeAcao(fid, s) {
@@ -81,6 +82,8 @@
     if (s.tipo === 'tec') { var t = (f.d.tecnicas || {})[s.id] || {}; return APP.nomeForma ? APP.nomeForma(t, s.forma && t.formas && t.formas[s.forma]) : t.nome || 'Técnica'; }
     if (s.tipo === 'fisica') return (D.FISICAS.filter(function (a) { return a.id === s.id; })[0] || {}).nome || 'Ação';
     if (s.tipo === 'marcial') return ((f.d.marcial || {})[s.id] || {}).nome || 'Golpe marcial';
+    if (s.tipo === 'rev') return 'Energia Reversa';
+    if (s.tipo === 'cura') return 'Cura reversa';
     if (s.flash) return 'Flash Negro';
     return s.qual === 'punho' ? 'Soco' : (((f.d.equip || {})[s.qual] || {}).nome || 'Arma');
   }
@@ -147,7 +150,7 @@
           if (rc || ps === 'espera') return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(rc || 'preparando, sai quando a vez passar') + '</small></button>';
           if (!mi.area) o.splice(1, 0, 'corpo a corpo');
           return bt('marcial:' + gm.id, 'bt' + (ps === 'pronta' ? ' pri' : ''), (ps === 'carregar' ? 'Preparar ' : ps === 'pronta' ? 'Soltar ' : '') + h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>' + tg({ tipo: 'marcial', id: gm.id })); }).join('') +
-        '</div>' + (APP.flashNota ? APP.flashNota(c) : '');
+        '</div>' + (APP.revAgir ? APP.revAgir(fid, function (v, cls, corpo) { return bt(v, cls, corpo + tg({ tipo: v })); }) : '') + (APP.flashNota ? APP.flashNota(c) : '');
     } else if (aba === 'tec' && tv.tec) {
       html += '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu.</p>';
     } else if (aba === 'tec') {

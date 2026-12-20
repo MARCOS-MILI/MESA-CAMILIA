@@ -12,7 +12,7 @@
 
   function eu() { return APP.estado.user ? APP.estado.user.uid : ''; }
   function local() { return !!APP.banco && APP.banco.tipo === 'local'; }
-  function nomeCond(id) { if (id === 'domsimples') return 'em Domínio Simples'; if (id === 'domrec') return 'com a inata em recarga (depois do domínio)'; var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
+  function nomeCond(id) { if (id === 'domsimples') return 'em Domínio Simples'; if (id === 'domrec') return 'com a inata em recarga (depois do domínio)'; if (id === 'revq') return 'com o cérebro danificado (Energia Reversa)'; var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
   APP.nomeCond = nomeCond;
   function condDe(id) { return D.CONDICOES.filter(function (x) { return x.id === id; })[0]; }
   function rodada() { var c = APP.estado.combate; return c && c.ordem && c.ordem.length ? n(c.rodada, 1) : 0; }
@@ -230,6 +230,8 @@
     var E = APP.estado, f = APP.ficha(ator), c = APP.c(ator); if (!f || !APP.pode(f) || !s) return null;
     var tv = R.travas(f.d);
     if (tv.agir) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não pode agir agora.'); return null; }
+    if ((s.tipo === 'rev' || s.tipo === 'cura') && tv.por.indexOf('anulado') >= 0) { APP.toast(APP.nome(f, ator) + ' está Anulado: não usa Energia Reversa.'); return null; }
+    if (s.tipo === 'cura') return curarToque(ator, aid, f, c);
     var bq = s.tipo === 'tec' && APP.domBloqueia(ator);
     if (bq) { APP.toast('Dentro da Expansão de Domínio de ' + bq + ', só o dono usa técnica inata. Soco, arma e Físico ainda dá.'); return null; }
     var domG = domGarantido(ator);
@@ -328,6 +330,11 @@
           return APP.rolagem(ator, G.titulo, { total: 0, texto: 'Imprecisão: saiu ' + im.total + ' no 1d6 (falha até ' + mi0.imprecisao + '). O golpe não sai.' }, { acao: 'uso', fx: 'impacto' });
         }
       }
+    } else if (s.tipo === 'rev') {
+      /* Liberação 5 com Energia Reversa: energia positiva fere quem é feito de energia amaldiçoada (custa o dano em PEA, pago depois de rolar) */
+      if (!(c.ear && c.lib >= 5)) return null;
+      G.titulo = 'Energia Reversa'; G.attr = 'jujutsu'; G.expr = '2d10'; G.bonus = c.attr.jujutsu; G.fx = 'cura'; G.rev = true;
+      G.extra = 'Energia positiva: Maldição leva o dobro, Mestiço 1,5x, quem é vivo não sente.';
     } else if (s.tipo === 'fisica') {
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
@@ -366,6 +373,11 @@
       return { v: Math.max(0, rd.total), txt: txt };
     }
     var dano = G.expr ? rolarDano() : null;
+    if (G.rev && dano) {
+      var sobraR = c.atual.pea - dano.v;
+      if (sobraR < (c.livreDoMinimo ? 0 : 1)) { APP.toast('Energia Reversa custa o dano em PEA (' + dano.v + ') e ' + APP.nome(f, ator) + ' tem ' + c.atual.pea + '.'); return null; }
+      APP.mexer(ator, { 'd.dano.pea': c.pea - sobraR }); G.extra += ' Custou ' + dano.v + ' PEA.';
+    }
     /* Múltiplos Golpes: um dano por golpe; o golpe i acerta com o total - 4*i */
     var golpes = [];
     if (n(G.golpes) > 1) for (var gi = 0; gi < n(G.golpes); gi++) golpes.push(gi === 0 ? dano : (G.expr ? rolarDano() : null));
@@ -578,10 +590,15 @@
       gravar(aid, o); APP.toast(nome + ' se livrou do golpe.'); return;
     }
     /* o que entrou fica anotado na marca, pra desfazer se a reação der */
-    var lv = o['levou.' + k], d = f.d;
-    if (r.danoTxt && n(r.dano) > 0 && !c.semPV) {
-      var m = R.mudar(f.d, c, 'pv', -n(r.dano), false);
-      o['d.dano.pv'] = m.dano; lv.dp = m.dano - n(d.dano && d.dano.pv); msg.push('−' + n(r.dano) + ' PV (' + m.atual + '/' + c.pv + ')');
+    var lv = o['levou.' + k], d = f.d, dn = n(r.dano);
+    /* energia positiva: Maldição leva o dobro, Mestiço 1,5x, quem é vivo (Humano, Shimuriano, Corpo Amaldiçoado) nada */
+    if (/^Energia Reversa/.test(String(r.titulo || '')) && dn > 0) {
+      dn = Math.floor(dn * (d.especie === 'maldicao' ? 2 : d.especie === 'mestico' ? 1.5 : 0)); lv.v = dn;
+      if (!dn) msg.push('energia positiva não fere quem é vivo');
+    }
+    if (r.danoTxt && dn > 0 && !c.semPV) {
+      var m = R.mudar(f.d, c, 'pv', -dn, false);
+      o['d.dano.pv'] = m.dano; lv.dp = m.dano - n(d.dano && d.dano.pv); msg.push('−' + dn + ' PV (' + m.atual + '/' + c.pv + ')');
       if (m.eventos.indexOf('premorte') >= 0 && !(d.cond && d.cond.premorte)) { o['d.cond.premorte'] = true; lv.pm = true; msg.push('Pré-Morte'); }
       if (m.eventos.indexOf('morte') >= 0) msg.push('golpe de 60 ou mais: morte');
       /* Inconsciente acorda ao levar dano (Desmaiado e Pré-Morte não) */
@@ -803,11 +820,27 @@
     if (k) { o['levou.' + k] = { em: n(em), v: 0, cura: q }; podar(g, o); }
     gravar(fid, o);
   }
+  /* Energia Reversa no outro (Liberação 5, ou Curandeiro avançado): 1d20 + Jujutsu pelo toque, o PEA sai de quem cura.
+     Vai como a cura do Vampirismo: quem pode gravar no alvo cura na hora; senão, o dono dele ao receber */
+  function curarToque(ator, aid, f, c) {
+    var cu = R.curandeiro(f.d), g = aid && APP.ficha(aid);
+    if (!c.ear || !(c.lib >= 5 || cu === '1d20')) { APP.toast('Curar outra pessoa precisa de Energia Reversa com Liberação 5 (ou Curandeiro avançado).'); return null; }
+    if (!g) { APP.toast('Só dá pra curar quem tem ficha.'); return null; }
+    var lg = APP.longe ? APP.longe(ator, aid, { tipo: 'cura' }) : '';
+    if (lg) { APP.toast(nomeF(aid) + ' está ' + lg.replace(/^longe: /, 'a ') + ': a cura é pelo toque.'); return null; }
+    var r = R.rolar('1d20+' + c.attr.jujutsu), bon = cu ? R.rolar(cu) : null, q = r.total + (bon ? bon.total : 0), sobra = c.atual.pea - r.total;
+    if (sobra < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pra essa cura (' + r.total + ').'); return null; }
+    APP.mexer(ator, { 'd.dano.pea': c.pea - sobra });
+    var ja = escreve(aid); if (ja) curarPV(aid, q);
+    APP.toast(APP.nome(g, aid) + ' recupera ' + q + ' PV (Cura reversa de ' + APP.nome(f, ator) + ').');
+    return APP.rolagem(aid, 'Cura reversa', { total: q, texto: 'De ' + APP.nome(f, ator) + ': ' + r.texto + (bon ? ' + Curandeiro ' + bon.texto : '') + ' · custou ' + r.total + ' PEA' },
+      { acao: 'vamp', de: null, fx: 'cura', ap: ja, dano: q, danoTxt: String(q), quem: APP.nome(f, ator), alvo: { id: aid, nome: pub(aid) } });
+  }
   /* rolagem 'vamp' de outro aparelho: quem manda na ficha de quem usou cura (o mestre, de reserva) */
   function curarDe(r) {
     var k = marca(r), g = r.ficha && APP.ficha(r.ficha); if (!g || feito[k] || !(n(r.dano) > 0)) return;
     feito[k] = true;
-    var nome = APP.nome(g, r.ficha), msg = nome + ' recupera ' + n(r.dano) + ' PV (Vampirismo).';
+    var nome = APP.nome(g, r.ficha), msg = nome + ' recupera ' + n(r.dano) + ' PV (' + (r.titulo || 'Vampirismo') + ').';
     if (r.ap) { if (autoridade(r.ficha)) APP.toast(msg); return; }
     if (Date.now() - n(r.em) > 120000) return;
     var vai = function () { var x = APP.ficha(r.ficha); if (!x || (x.levou || {})[k]) return; curarPV(r.ficha, n(r.dano), k, r.em); APP.toast(msg); };
@@ -882,6 +915,7 @@
     if (cb.domSimples) { APP.toast('Desligue o Domínio Simples antes de expandir.'); return null; }
     if (cb.dominio) { APP.toast('O domínio de ' + nm + ' já está aberto.'); return null; }
     if (n(cb.domRec) > 0) { APP.toast('A inata está em recarga: faltam ' + n(cb.domRec) + ' turnos pra expandir de novo.'); return null; }
+    if (n(cb.revQueima) > 0) { APP.toast('Cérebro danificado pela Energia Reversa: faltam ' + n(cb.revQueima) + ' turnos pra expandir.'); return null; }
     if (!info.pode) { APP.toast('Essa expansão pede Barreiras ' + info.precisa + ' na Maestria (3 faz a incompleta, 4 a completa).'); return null; }
     var minimo = c.livreDoMinimo ? 0 : 1;
     if (c.atual.pea - info.pea < minimo || c.atual.pe < info.pe) { APP.toast('Expandir custa ' + info.pea + ' PEA e ' + info.pe + ' PE (sobrando 1 PEA).'); return null; }
@@ -996,6 +1030,8 @@
       }
     } else if (n(cb.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(cb.domSimplesRec) <= 1 ? null : n(cb.domSimplesRec) - 1;
     domTique(id, f, c0, o, fim);
+    if (n(cb.revQueima) > 0) { o['d.combate.revQueima'] = n(cb.revQueima) <= 1 ? null : n(cb.revQueima) - 1; if (n(cb.revQueima) === 7) fim.push('o dano da Energia Reversa nas técnicas'); }
+    var rg = c0 ? R.restRegen(d, c0) : 0;
     /* condição que dá dano sozinha (Queimando 2d6, Envenenado 2d6, Sangrando 2d6, Eletrificado 2d8): no começo da vez, a partir da rodada depois do golpe */
     D.CONDICOES.forEach(function (cd) {
       if (!cd.dano || !(d.cond && d.cond[cd.id])) return;
@@ -1022,7 +1058,7 @@
       if (n(sh.recarga) <= 1) { o[q + 'recarga'] = null; o[q + 'destruido'] = false; fim.push('a recarga de ' + (sh.nome || 'Shikigami')); }
       else o[q + 'recarga'] = n(sh.recarga) - 1;
     });
-    if (!Object.keys(o).length && !total) return;
+    if (!Object.keys(o).length && !total && !rg) return;
     var c = APP.c(id);
     var vp = null;
     if (total > 0 && !c.semPV) {
@@ -1032,11 +1068,15 @@
       vp = vampiro(id, m.dano - n(d.dano && d.dano.pv), o);
       if (vp) textos.push(vp.nome + ' recupera ' + vp.q + ' PV (Vampirismo)');
     }
+    /* Restrição Amaldiçoada: regenera no começo da vez, se ainda estiver de pé */
+    var pvJ = o['d.dano.pv'] !== undefined ? o['d.dano.pv'] : n(d.dano && d.dano.pv);
+    var rgT = rg && c.pv - pvJ > 0 ? 'regenerou ' + rg + ' PV (Restrição)' : '';
+    if (rgT) { o['d.dano.pv'] = Math.max(0, pvJ - rg); textos.push(rgT); }
     gravar(id, o);
     if (total > 0) {
       var tema = /venen/i.test(temas[0]) ? 'veneno' : /sangr/i.test(temas[0]) ? 'sangue' : /fogo|queim/i.test(temas[0]) ? 'fogo' : /espinh/i.test(temas[0]) ? 'espinho' : /eletr/i.test(temas[0]) ? 'raio' : '';
       APP.rolagem(id, 'Sofreu ' + temas.join(' e '), { total: total, texto: (textos.join(' · ') + (fim.length ? ' · acabou: ' + fim.join(', ') : '')).slice(0, 300) }, { acao: 'dano', fx: tema, quieto: true });
-    } else if (fim.length) APP.toast(APP.nome(f, id) + ': acabou ' + fim.join(', ') + '.');
+    } else if (fim.length || rgT) APP.toast(APP.nome(f, id) + ': ' + [fim.length ? 'acabou ' + fim.join(', ') : '', rgT].filter(Boolean).join(' · ') + '.');
   }
   APP.tique = function (p, antes) {
     if (!p || !p.ordem || !p.ordem.length) return;

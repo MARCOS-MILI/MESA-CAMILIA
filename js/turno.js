@@ -60,6 +60,7 @@
       else q = { t: 'k', nome: gm.nome || 'Golpe marcial', chk: km, rec: ps ? '' : km, recN: mi.recarga, uso1: u1 };
     } else if (s.tipo === 'fisica') q = { t: 'p', nome: (D.FISICAS.filter(function (x) { return x.id === s.id; })[0] || {}).nome || 'Ação física' };
     else if (s.tipo === 'cura') q = { t: 'p', nome: 'Cura reversa' };
+    else if (s.tipo === 'rev') q = { t: 'p', nome: 'Energia Reversa' };
     else if (s.tipo === 'domsimples') q = { t: 'p', nome: 'Domínio Simples' };
     else if (s.tipo === 'expandir') q = { t: 'k', nome: 'Expansão de Domínio' };
     else if (s.tipo === 'invocar') q = { t: 'c', nome: 'Invocar shikigami' };
