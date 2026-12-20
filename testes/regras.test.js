@@ -543,5 +543,21 @@ t('Energia Reversa: regeneração por espécie, Restrição, Curandeiro e céreb
   q.combate.revQueima = 6; assert.ok(!R.travas(q).tec, 'depois de 12 turnos volta a técnica (o domínio espera os 18)');
 });
 
+t('Anti-Domínio: o que cada nível abre, Saque Rápido pelo grau e travas', function () {
+  var d = R.nova(); d.maestria.antidominio = 2;
+  assert.ok(R.anti(d, 'domSimples') && R.anti(d, 'saque') && !R.anti(d, 'lua') && !R.anti(d, 'amplif'));
+  d.maestria.antidominio = 3; d.antidom = { a3: 'amplif', a6: 'cesta' };
+  assert.ok(R.anti(d, 'amplif') && !R.anti(d, 'cesta'), 'a do nível 6 só no 6');
+  d.maestria.antidominio = 6; assert.ok(R.anti(d, 'cesta') && R.anti(d, 'luar'));
+  d.antidom.a3 = 'petala'; assert.ok(!R.anti(d, 'petala'), 'Pétala só com clã Zenin, Gojo ou Kamo'); d.cla = 'Kamo'; assert.ok(R.anti(d, 'petala'));
+  var c = R.calc(d); assert.deepStrictEqual(R.saque(d, c), { m: 2, cortes: '1', crit: false }, 'Grau 4: 2 m, 1 corte');
+  d.grau = 1; c = R.calc(d); assert.deepStrictEqual(R.saque(d, c), { m: 3, cortes: '1', crit: true });
+  d.grau = 5; c = R.calc(d); assert.deepStrictEqual(R.saque(d, c), { m: 5, cortes: '1d8', crit: false }, 'Grau 1');
+  d.maestria.antidominio = 7; assert.deepStrictEqual(R.saque(d, c), { m: 15, cortes: '1d6', crit: true }, 'potencial máximo');
+  var q = R.nova(); q.combate = { amplif: true }; assert.ok(R.travas(q).tec && !R.travas(q).agir);
+  q.combate = { cesta: true }; assert.ok(R.travas(q).agir && !R.travas(q).mover);
+  q.combate = { petala: true }; assert.ok(R.travas(q).mover && !R.travas(q).tec);
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

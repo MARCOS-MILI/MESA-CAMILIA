@@ -1327,6 +1327,42 @@ async function rodar(largura) {
   ok(/recarga de 1 turno/.test(await txt('.ficha .chip.dom')), 'a recarga do Domínio Simples conta na vez');
   await p.evaluate((i) => { APP.set(i, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(i, { 'd.maestria.antidominio': 0, 'd.combate.domSimplesRec': null }); }, ids.pj); await p.waitForTimeout(450);
 
+  // Anti-Domínio: Saque Rápido (reflexo 18, cortes pelo grau, o Domínio Simples cai com 4 de recarga), Lua Nebulosa (+10 PEA, arma +10),
+  // Luar da Noite (técnica de perto desviada), Amplificação (anula técnica e trava a própria), manutenção somada na vez
+  await pertoDoPj();
+  const ad0 = await p.evaluate((a) => ({ lib: (APP.ficha(a.npc).d.maestria || {}).liberacao }), ids);
+  const adPrep = (pjx) => p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, Object.assign({ 'd.maestria.antidominio': 5, 'd.antidom': { a3: 'amplif' }, 'd.equip.tka': { nome: 'Katana de teste', dado: '1d8', branca: true }, 'd.combate.domSimples': true, 'd.combate.domSimplesRec': null, 'd.combate.luar': null, 'd.combate.amplif': null }, a.x));
+    APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.dano.pea': 0, 'd.cond': {}, 'd.condT': {}, 'd.efeitos': {}, 'd.ajuste.vel': -10, 'd.tecnicas.tz': { id: 'tz', nome: 'Raio de teste', dado: '2d6', nEfeitos: 1, uso: 'ataque', o: 99 } }); }, Object.assign({ x: pjx || {} }, ids));
+  const ultimoLv = (fid) => p.evaluate((i) => (Object.values(APP.ficha(i).levou || {}).sort((x, y) => y.em - x.em)[0] || {}).v, fid);
+  await adPrep(); await p.waitForTimeout(450);
+  const aq1 = await p.evaluate((a) => { Math.random = () => 0.5; const pe0 = APP.c(a.pj).atual.pe; const r = APP.atacar(a.pj, null, { tipo: 'saque' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r;
+    const cb = APP.ficha(a.pj).d.combate || {}; return { r: r && r.titulo, total: r && r.total, pe: pe0 - APP.c(a.pj).atual.pe, ds: !!cb.domSimples, rec: cb.domSimplesRec, fis: APP.c(a.pj).attr.fisico }; }, ids);
+  await p.waitForTimeout(300);
+  ok(aq1.r === 'Saque Rápido' && aq1.total === 18 && aq1.pe === 3 && !aq1.ds && aq1.rec === 4 && await ultimoLv(ids.npc) === 5 + aq1.fis, 'Saque Rápido: reflexo 18, 1 corte da arma (Grau 4), +3 PE, e o Domínio Simples cai com 4 turnos de recarga');
+  await adPrep(); await p.waitForTimeout(450);
+  const aq2 = await p.evaluate((a) => { Math.random = () => 0.5; const pea0 = APP.c(a.pj).atual.pea; const r = APP.atacar(a.pj, a.npc, { tipo: 'lua' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r;
+    return { r: r && r.titulo, ok: r && r.ok, pea: pea0 - APP.c(a.pj).atual.pea, ds: !!(APP.ficha(a.pj).d.combate || {}).domSimples }; }, ids);
+  await p.waitForTimeout(300);
+  ok(aq2.r === 'Lua Nebulosa' && aq2.ok && aq2.pea === 10 && !aq2.ds && await ultimoLv(ids.npc) === 5 + aq1.fis + 10, 'Lua Nebulosa: +10 PEA, arma +10 no alvo, e o Domínio Simples cai');
+  const tecNoPj = () => p.evaluate((a) => { Math.random = () => 0.99; const r = APP.atacar(a.npc, a.pj, { tipo: 'tec', id: 'tz' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; return !!r; }, ids);
+  await adPrep({ 'd.combate.luar': true }); await p.waitForTimeout(450);
+  const lu = await tecNoPj(); await p.waitForTimeout(300);
+  ok(lu && await ultimoLv(ids.pj) === -2 && await p.evaluate((i) => APP.c(i).atual.pv === APP.c(i).pv, ids.pj), 'Luar da Noite: técnica de perto é desviada');
+  await adPrep({ 'd.combate.domSimples': null }); await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha .chip.dom[data-v="amplif"]');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); }); await quadro(p);
+  const am0 = await p.evaluate((i) => APP.c(i).atual, ids.pj);
+  await clicar(p, '.ficha .chip.dom[data-v="amplif"]');
+  const am1 = await p.evaluate((i) => ({ a: APP.c(i).atual, tec: REGRAS.travas(APP.ficha(i).d).tec }), ids.pj);
+  const amT = await tecNoPj(); await p.waitForTimeout(300);
+  ok(am1.a.pea === am0.pea - 10 && am1.a.pe === am0.pe - 2 && am1.tec && amT && await ultimoLv(ids.pj) === -2, 'Amplificação de Domínio: −10 PEA, −2 PE, anula a técnica que encosta e trava a própria');
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.combate.domSimples': true }); }, ids); await p.waitForTimeout(450);
+  const mt0 = await p.evaluate((i) => APP.c(i).atual, ids.pj);
+  await p.evaluate((pj) => APP.tique({ rodada: 85, turno: 0, ordem: [{ id: pj }] }, { rodada: 84 }), ids.pj); await p.waitForTimeout(300);
+  const mt1 = await p.evaluate((i) => APP.c(i).atual, ids.pj);
+  ok(mt0.pea - mt1.pea === 18 && mt0.pe - mt1.pe === 4, 'na vez: Domínio Simples e Amplificação pagam juntos (18 PEA, 4 PE)');
+  await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, { 'd.maestria.antidominio': 0, 'd.antidom': null, 'd.equip.tka': null, 'd.combate.domSimples': null, 'd.combate.domSimplesRec': null, 'd.combate.luar': null, 'd.combate.amplif': null });
+    APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.dano.pea': 0, 'd.ajuste.vel': 0, 'd.tecnicas.tz': null }); }, ids); await p.waitForTimeout(450);
+
   // Expansão de Domínio: cartão na aba Técnicas, textura própria, Expandir (Jujutsu DT 18), mapa de todo mundo no tema, efeito pra todos, acerto garantido, fecha e recarga
   // travado pela Maestria: sem Barreiras 3 nada (nem o mestre expande); com 3 só a incompleta; modelos do livro preenchem o cartão
   await p.evaluate((i) => APP.mexer(i, { 'd.maestria.barreiras': 0, 'd.dominio': { nome: 'Jardim de Teste', tipo: 'imediato' } }), ids.pj); await p.waitForTimeout(450);

@@ -155,6 +155,7 @@
       lm += n(cb.domSimplesRec) > 0 && !cb.domSimples ? '<button class="chip dom" disabled>Domínio Simples: recarga de ' + n(cb.domSimplesRec) + ' turno' + (n(cb.domSimplesRec) > 1 ? 's' : '') + '</button>' :
         '<button class="chip dom' + (cb.domSimples ? ' on' : '') + '" data-a="dom-simples" aria-pressed="' + !!cb.domSimples + '">' + (cb.domSimples ? 'Domínio Simples ligado: acerto garantido não vale em você. Desligar' : 'Domínio Simples <small>8 PEA · 2 PE por rodada</small>' + tg(id, { tipo: 'domsimples' })) + '</button>';
     }
+    lm += antiHtml(id, c, d, cb);
     var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + (APP.acoesHtml ? APP.acoesHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
     if (APP.dominiosHtml) html += APP.dominiosHtml(id);
 
@@ -240,9 +241,46 @@
     APP.set(id, 'combate.potencial', on);
     APP.toast(on ? '120% de potencial: +1 em todos os atributos até o fim do combate.' : '120% de potencial desligado.');
   };
+  /* Anti-Domínio além do Domínio Simples: Saque Rápido (2), Lua Nebulosa (4), Luar da Noite (5) e a escolhida nos níveis 3 e 6 */
+  function antiHtml(id, c, d, cb) {
+    var b = '', sq = R.saque(d, c);
+    if (cb.domSimples) {
+      if (R.anti(d, 'saque')) b += '<button class="chip dom" data-a="anti" data-v="saque">Saque Rápido <small>+3 PE · ' + sq.m + ' m · ' + sq.cortes + ' corte' + (sq.cortes === '1' ? '' : 's') + (sq.crit ? ' crítico' + (sq.cortes === '1' ? '' : 's') : '') + '</small></button>';
+      if (R.anti(d, 'lua')) b += '<button class="chip dom" data-a="anti" data-v="lua">Lua Nebulosa <small>+10 PEA · arma +10 no alvo a ' + sq.m + ' m</small>' + tg(id, { tipo: 'lua' }) + '</button>';
+      if (R.anti(d, 'luar')) b += '<button class="chip dom' + (cb.luar ? ' on' : '') + '" data-a="anti" data-v="luar" aria-pressed="' + !!cb.luar + '">' + (cb.luar ? 'Luar da Noite ligado: técnica a ' + sq.m + ' m é desviada, mais longe só metade. Desligar' : 'Luar da Noite <small>+2 PE por rodada</small>' + tg(id, { tipo: 'anti', id: 'luar' })) + '</button>';
+    }
+    ['amplif', 'cesta', 'petala'].forEach(function (k) {
+      if (!R.anti(d, k)) return;
+      var M = R.ANTI[k];
+      b += '<button class="chip dom' + (cb[k] ? ' on' : '') + '" data-a="anti" data-v="' + k + '" aria-pressed="' + !!cb[k] + '">' + M.nome + (cb[k] ? ' ligada: ' + M.txt + '. Desligar' : ' <small>' + M.pea + ' PEA · ' + M.pe + ' PE por rodada</small>' + tg(id, { tipo: 'anti', id: k })) + '</button>';
+    });
+    return b;
+  }
+  A.anti = function (v, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cb = f.d.combate || {}, M = R.ANTI[v];
+    if (v === 'saque' || v === 'lua') {
+      var al = v === 'lua' && APP.alvoDe && APP.alvoDe(id);
+      if (v === 'lua' && !al) { APP.toast('Escolha o alvo (no mapa ou no cartão Alvo) pra Lua Nebulosa.'); return; }
+      APP.atacar(id, al ? al.id : null, { tipo: v }); return;
+    }
+    if (v === 'luar') {
+      if (cb.luar) { APP.mexer(id, { 'd.combate.luar': null, 'd.combate.domSimples': null, 'd.combate.domSimplesRec': 6 }); APP.toast('Luar da Noite desligado: o Domínio Simples cai e fica 6 turnos em recarga.'); return; }
+      if (!cb.domSimples || !R.anti(f.d, 'luar')) return;
+      if (c.atual.pe < 2) { APP.toast('PE insuficiente pro Luar da Noite (2).'); return; }
+      APP.mexer(id, { 'd.dano.pe': c.pe - (c.atual.pe - 2), 'd.combate.luar': true });
+      APP.toast('Luar da Noite: −2 PE. Técnica de energia contra você, dentro da área, é desviada; de fora, só metade do dano. +2 PE por rodada.'); return;
+    }
+    if (!M || !R.anti(f.d, v)) return;
+    if (cb[v]) { APP.set(id, 'combate.' + v, null); APP.toast(M.nome + ' desligada.'); return; }
+    if (c.atual.pea - M.pea < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pra ' + M.nome + ' (' + M.pea + ').'); return; }
+    if (c.atual.pe < M.pe) { APP.toast('PE insuficiente pra ' + M.nome + ' (' + M.pe + ').'); return; }
+    var o = { 'd.dano.pea': c.pea - (c.atual.pea - M.pea), 'd.dano.pe': c.pe - (c.atual.pe - M.pe) }; o['d.combate.' + v] = true;
+    APP.mexer(id, o); APP.efeito('gasto');
+    APP.toast(M.nome + ': −' + M.pea + ' PEA, −' + M.pe + ' PE. ' + M.txt.charAt(0).toUpperCase() + M.txt.slice(1) + '. Paga de novo a cada rodada, na sua vez.');
+  };
   A['dom-simples'] = function (x, y, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cb = f.d.combate || {};
-    if (cb.domSimples) { APP.mexer(id, { 'd.combate.domSimples': null, 'd.combate.domSimplesRec': 2 }); APP.toast('Domínio Simples desligado: 2 turnos de recarga.'); return; }
+    if (cb.domSimples) { var rc = cb.luar ? 6 : 2; APP.mexer(id, { 'd.combate.domSimples': null, 'd.combate.luar': null, 'd.combate.domSimplesRec': rc }); APP.toast('Domínio Simples desligado: ' + rc + ' turnos de recarga.'); return; }
     if (n(cb.domSimplesRec) > 0) return;
     if (c.atual.pea - 8 < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pro Domínio Simples (8).'); return; }
     if (c.atual.pe < 2) { APP.toast('PE insuficiente pro Domínio Simples (2).'); return; }
@@ -350,11 +388,14 @@
   };
   A['subiu-ok'] = function (x, y, el) { var id = APP.fichaDe(el); APP.mexer(id, { 'd.subiu': null }); };
   /* Flash Negro não é escolha: sai sozinho no 20 natural do golpe fortificado (livro, Fortificar) */
-  /* no Agir com do mapa (aba Atacar): Energia Reversa no alvo, com Liberação 5 */
-  APP.revAgir = function (fid, bt) {
-    var f = APP.ficha(fid), c = APP.c(fid); if (!f || !c || !c.ear) return '';
-    var J = c.attr.jujutsu, b = (c.lib >= 5 || R.curandeiro(f.d) === '1d20' ? bt('cura', 'bt rev', 'Curar com Energia Reversa <small>toque, 1d20+' + J + '</small>') : '') +
-      (c.lib >= 5 ? bt('rev', 'bt rev', 'Energia positiva <small>2d10+' + J + ' · corpo a corpo · fere maldição</small>') : '');
+  /* no Agir com do mapa (aba Atacar): Energia Reversa no alvo (Liberação 5) e, com o Domínio Simples ligado, Saque Rápido e Lua Nebulosa */
+  APP.maisAgir = function (fid, bt) {
+    var f = APP.ficha(fid), c = APP.c(fid); if (!f || !c) return '';
+    var J = c.attr.jujutsu, d = f.d, ds = d.combate && d.combate.domSimples, sq = R.saque(d, c), b = '';
+    if (c.ear && (c.lib >= 5 || R.curandeiro(d) === '1d20')) b += bt('cura', 'bt rev', 'Curar com Energia Reversa <small>toque, 1d20+' + J + '</small>');
+    if (c.ear && c.lib >= 5) b += bt('rev', 'bt rev', 'Energia positiva <small>2d10+' + J + ' · corpo a corpo · fere maldição</small>');
+    if (ds && R.anti(d, 'saque')) b += bt('saque', 'bt dom', 'Saque Rápido <small>' + sq.m + ' m em volta · +3 PE</small>');
+    if (ds && R.anti(d, 'lua')) b += bt('lua', 'bt dom', 'Lua Nebulosa <small>' + sq.m + ' m · arma +10 · +10 PEA</small>');
     return b ? '<div class="tp-lista">' + b + '</div>' : '';
   };
   APP.flashNota = function (c) {
@@ -834,6 +875,11 @@
         if (lv.jujutsu) req += (req ? ', ' : '') + 'Jujutsu ' + lv.jujutsu;
         return '<li class="' + (i < nv ? 'on' : '') + '" data-a="ajuda" data-v="m-' + tr.id + '-' + (i + 1) + '" role="button" tabindex="0"><span>' + h(lv.t) + '</span>' + (req ? '<small>' + h(req) + '</small>' : '') + '<i class="q-i" aria-hidden="true">?</i></li>';
       }).join('') + '</ol>';
+      if (tr.id === 'antidominio' && nv >= 3) {
+        var esc = [['', 'Escolher']].concat(['amplif', 'cesta', 'petala'].map(function (k) { return [k, R.ANTI[k].nome]; }));
+        nivs += '<div class="grade2">' + U.sel('Escolhida no nível 3', 'antidom.a3', (d.antidom || {}).a3 || '', esc) + (nv >= 6 ? U.sel('Escolhida no nível 6', 'antidom.a6', (d.antidom || {}).a6 || '', esc) : '') + '</div>' +
+          '<p class="nota mini">O botão de ligar aparece no Status. A Pétala Decadente é só de Zenin, Gojo ou Kamo (campo Clã).</p>';
+      }
       html += U.cartao(tr.kanji, tr.nome, nivs, 'arvore', U.passo('maestria.' + tr.id, nv, min, tr.niveis.length, tr.nome));
     });
     /* Propriedade de Aura (Liberação 3, 1 PM): característica da energia que vale nos golpes */

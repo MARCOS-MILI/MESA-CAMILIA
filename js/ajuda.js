@@ -16,11 +16,11 @@
 
     /* Anti-Domínio */
     'm-antidominio-1': { t: 'Domínio Simples', x: '8 PEA e 2 PE por rodada. Cancela o acerto garantido: quem expandiu tem que rolar pra te acertar. Enquanto está ligado você não usa técnica. Ao desligar, 2 turnos de recarga.' },
-    'm-antidominio-2': { t: 'Domínio Simples: Saque Rápido', x: 'Com o Domínio Simples ligado e uma arma cortante, ataca sozinho quem entra na área (+3 PE). Pra reagir a esse ataque, a DT é 18. Depois desliga e fica 4 turnos em recarga. O raio e os cortes crescem com o grau (Grau 4: 2 m e 1 corte).' },
-    'm-antidominio-3': { t: 'Nova técnica anti-domínio', x: 'Escolhe mais uma técnica anti-domínio, por exemplo a Cesta de Vime Vazia (8 PEA e 2 PE por rodada, segura o efeito extra da expansão, mas não ataca nem usa técnica).' },
-    'm-antidominio-4': { t: 'Domínio Simples: Lua Nebulosa', x: '+10 PEA além do custo. Reveste uma lâmina de energia e, se o inimigo está no raio, avança e corta com o dano da arma +10. Ao acertar, desliga e fica 4 turnos em recarga.' },
-    'm-antidominio-5': { t: 'Saque Rápido: Luar da Noite', x: 'Defesa: dentro da área, ataque de energia contra você é desviado (como o Instinto Automático). Fora dela, o dano de energia cai pela metade. Custa o do Domínio Simples +2 PE por rodada. Recarga de 6 turnos.' },
-    'm-antidominio-6': { t: 'Nova técnica anti-domínio', x: 'Escolhe mais uma técnica anti-domínio da lista do livro.', geral: true },
+    'm-antidominio-2': { t: 'Domínio Simples: Saque Rápido', x: 'Com o Domínio Simples ligado e uma arma cortante, ataca sozinho quem entra na área (+3 PE). Pra reagir a esse ataque, a DT é 18. Depois desliga e fica 4 turnos em recarga. O raio e os cortes crescem com o grau (Grau 4: 2 m e 1 corte). No site: botão Saque Rápido no Status (e no Agir com), com o Domínio Simples ligado e uma arma branca na Bolsa; corta todo mundo no raio.' },
+    'm-antidominio-3': { t: 'Nova técnica anti-domínio', x: 'Escolhe mais uma técnica anti-domínio, por exemplo a Cesta de Vime Vazia (8 PEA e 2 PE por rodada, segura o efeito extra da expansão, mas não ataca nem usa técnica). No site: escolha na Maestria (Amplificação, Cesta de Vime ou Pétala Decadente) e o botão aparece no Status.' },
+    'm-antidominio-4': { t: 'Domínio Simples: Lua Nebulosa', x: '+10 PEA além do custo. Reveste uma lâmina de energia e, se o inimigo está no raio, avança e corta com o dano da arma +10. Ao acertar, desliga e fica 4 turnos em recarga. No site: botão Lua Nebulosa, com alvo escolhido.' },
+    'm-antidominio-5': { t: 'Saque Rápido: Luar da Noite', x: 'Defesa: dentro da área, ataque de energia contra você é desviado (como o Instinto Automático). Fora dela, o dano de energia cai pela metade. Custa o do Domínio Simples +2 PE por rodada. Recarga de 6 turnos. No site: botão Luar da Noite no Status, com o Domínio Simples ligado; o desvio e a metade saem sozinhos.' },
+    'm-antidominio-6': { t: 'Nova técnica anti-domínio', x: 'Escolhe mais uma técnica anti-domínio da lista do livro (no site, na Maestria).', geral: true },
     'm-antidominio-7': { t: 'Saque Rápido no potencial máximo', x: 'O Saque Rápido no topo: 15 m de raio e 1d6 cortes críticos.' },
 
     /* Barreiras */

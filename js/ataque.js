@@ -12,7 +12,7 @@
 
   function eu() { return APP.estado.user ? APP.estado.user.uid : ''; }
   function local() { return !!APP.banco && APP.banco.tipo === 'local'; }
-  function nomeCond(id) { if (id === 'domsimples') return 'em Domínio Simples'; if (id === 'domrec') return 'com a inata em recarga (depois do domínio)'; if (id === 'revq') return 'com o cérebro danificado (Energia Reversa)'; var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
+  function nomeCond(id) { if (id === 'domsimples') return 'em Domínio Simples'; if (id === 'domrec') return 'com a inata em recarga (depois do domínio)'; if (id === 'revq') return 'com o cérebro danificado (Energia Reversa)'; if (R.ANTI[id]) return 'com ' + R.ANTI[id].nome + ' ligada'; var c = D.CONDICOES.filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id; }
   APP.nomeCond = nomeCond;
   function condDe(id) { return D.CONDICOES.filter(function (x) { return x.id === id; })[0]; }
   function rodada() { var c = APP.estado.combate; return c && c.ordem && c.ordem.length ? n(c.rodada, 1) : 0; }
@@ -78,7 +78,21 @@
   /* a proteção que vale contra este golpe: a de qualquer golpe (tudo) ou, se veio de técnica, qualquer uma */
   function protecaoPara(aid, r) {
     var f = APP.ficha(aid); if (!f) return null;
+    var ad = antiDef(aid, r, f.d); if (ad && !ad.metade) return ad;
     return R.lista(f.d.protecao).filter(function (p) { return p.tudo || r.tec; })[0] || null;
+  }
+  /* Anti-Domínio contra técnica: Amplificação anula (Grau Especial: metade); Luar da Noite desvia dentro da área e corta pela metade fora;
+     Pétala Decadente anula a técnica de quem está com o domínio aberto (Grau Especial: metade) */
+  function antiDef(aid, r, d) {
+    var cb = d.combate || {}; if (!r.tec) return null;
+    var ca = r.ficha && APP.ficha(r.ficha) && APP.c(r.ficha), esp = !!(ca && ca.grau && n(ca.grau.nivel) >= 6);
+    if (cb.amplif) return { nome: R.ANTI.amplif.nome, metade: esp };
+    if (cb.domSimples && cb.luar) {
+      var q = APP.distancia ? APP.distancia(r.ficha, aid) : null;
+      return { nome: 'Luar da Noite', metade: q === null || q > APP.quadrados(R.saque(d, APP.c(aid)).m) };
+    }
+    if (cb.petala && APP.dominiosAtivos().some(function (x) { return x.fdom === r.ficha; })) return { nome: R.ANTI.petala.nome, metade: esp };
+    return null;
   }
   APP.protecaoLigar = function (id, tid, o) {
     var f = APP.ficha(id), t = f && f.d.tecnicas && f.d.tecnicas[tid]; if (!t) return;
@@ -253,7 +267,14 @@
       if (ps === 'espera') { APP.toast((gm0.nome || 'O golpe') + ' está em preparação: sai quando passar a vez.'); return null; }
       prepSai = true;
     }
-    var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos)) || !!(mi0 && mi0.area);
+    var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos)) || !!(mi0 && mi0.area) || s.tipo === 'saque';
+    /* Saque Rápido e Lua Nebulosa: só com o Domínio Simples ligado e uma arma branca na Bolsa */
+    var sq = s.tipo === 'saque' || s.tipo === 'lua' ? R.saque(f.d, c) : null, armaS = sq && armaDe(f), itS = armaS && f.d.equip && f.d.equip[armaS];
+    if (sq) {
+      if (!(f.d.combate && f.d.combate.domSimples) || !R.anti(f.d, s.tipo)) { APP.toast('Precisa do Domínio Simples ligado.'); return null; }
+      if (!itS) { APP.toast('Precisa de uma ferramenta cortante (arma branca) na Bolsa.'); return null; }
+      if (s.tipo === 'saque' && APP.domBloqueia(ator)) { APP.toast('O Saque Rápido não sai dentro do domínio inimigo.'); return null; }
+    }
     if (!aid && !areaEu) return null;
     /* alcance: longe não dá (área em volta de quem usa não precisa de alvo) */
     var lg = aid && !areaEu && APP.longe ? APP.longe(ator, aid, s) : '';
@@ -267,6 +288,9 @@
     } else if (info0 && info0.area && info0.ataque) {
       area = APP.naArea ? APP.naArea(ator, areaEu ? null : aid, info0.area) : [];
       if (!area.length) { APP.toast('Ninguém na área de ' + (t0.nome || 'Técnica') + ' (' + info0.area + ' m).'); return null; }
+    } else if (s.tipo === 'saque') {
+      area = APP.naArea ? APP.naArea(ator, null, sq.m) : [];
+      if (!area.length) { APP.toast('Ninguém a ' + sq.m + ' m pro Saque Rápido.'); return null; }
     } else if (mi0 && mi0.area) {
       area = APP.naArea ? APP.naArea(ator, null, mi0.area) : [];
       if (!area.length) { APP.toast('Ninguém em volta pra ' + (gm0.nome || 'o golpe') + '.'); return null; }
@@ -330,6 +354,19 @@
           return APP.rolagem(ator, G.titulo, { total: 0, texto: 'Imprecisão: saiu ' + im.total + ' no 1d6 (falha até ' + mi0.imprecisao + '). O golpe não sai.' }, { acao: 'uso', fx: 'impacto' });
         }
       }
+    } else if (sq) {
+      /* reflexo do Saque Rápido: valor fixo 18 pra reagir, +3 PE, cortes pelo grau; Lua Nebulosa: +10 PEA, acerto normal, arma +10 */
+      var custo = s.tipo === 'saque' ? { pe: 3 } : { pea: 10 };
+      if (custo.pe && c.atual.pe < 3) { APP.toast('PE insuficiente pro Saque Rápido (3).'); return null; }
+      if (custo.pea && c.atual.pea - 10 < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pra Lua Nebulosa (10).'); return null; }
+      var nC = s.tipo === 'saque' ? R.rolar(sq.cortes).total : 1, dA = R.armaDado(itS), bA = R.armaBranca(itS) ? c.attr.fisico : 0;
+      G.titulo = s.tipo === 'saque' ? 'Saque Rápido' : 'Lua Nebulosa'; G.attr = 'fisico'; G.fx = 'corte';
+      G.expr = Array(nC + 1).join(dA + '+').slice(0, -1); G.bonus = bA * nC + (s.tipo === 'lua' ? 10 : 0);
+      if (s.tipo === 'saque') { G.fixo = 18; G.crit = sq.crit; }
+      G.extra = (s.tipo === 'saque' ? 'Reflexo (pra reagir: 18). ' + nC + ' corte' + (nC > 1 ? 's' : '') + (sq.crit ? ' crítico' + (nC > 1 ? 's' : '') : '') + ' com ' + (itS.nome || 'a arma') + '. Gastou 3 PE.' :
+        'Avança e corta com ' + (itS.nome || 'a arma') + ' (+10). Gastou 10 PEA.') + ' Depois o Domínio Simples cai e fica 4 turnos em recarga.';
+      var oS = {}; if (custo.pe) oS['d.dano.pe'] = c.pe - (c.atual.pe - 3); else oS['d.dano.pea'] = c.pea - (c.atual.pea - 10);
+      APP.mexer(ator, oS);
     } else if (s.tipo === 'rev') {
       /* Liberação 5 com Energia Reversa: energia positiva fere quem é feito de energia amaldiçoada (custa o dano em PEA, pago depois de rolar) */
       if (!(c.ear && c.lib >= 5)) return null;
@@ -347,7 +384,7 @@
     if (oport) { G.sr = true; G.oport = true; G.extra = (G.extra + ' Ataque de oportunidade (' + (temCond(ator, 'oculto') ? 'Oculto' : 'Invisível') + '): sem reação, crítico se acertar.').trim(); }
     else if (!area && aid && corpo && temCond(aid, 'inconsciente')) { G.oport = true; G.extra = (G.extra + ' Alvo inconsciente: corpo a corpo que acerta é crítico.').trim(); }
     if (G.oport && !G.dobrar && !G.flash) G.crit = true;
-    var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk), null, G.cm);
+    var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : G.fixo ? { total: G.fixo, critico: false, falha: false, texto: G.fixo + ' (fixo)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk), null, G.cm);
     /* crítico no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico) {
@@ -381,7 +418,7 @@
     /* Múltiplos Golpes: um dano por golpe; o golpe i acerta com o total - 4*i */
     var golpes = [];
     if (n(G.golpes) > 1) for (var gi = 0; gi < n(G.golpes); gi++) golpes.push(gi === 0 ? dano : (G.expr ? rolarDano() : null));
-    var acertou = false, alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados((info0 || mi0).area) : 0, nomes = [], ultimo = null;
+    var acertou = false, alvos = area || [{ id: aid, d: 0 }], raioQ = area && APP.quadrados ? APP.quadrados((info0 || mi0 || {}).area) : 0, nomes = [], ultimo = null;
     alvos.forEach(function (x, i) {
       /* Expansão de Domínio letal: o ataque do dono acerta sem rolar e sem reação (Domínio Simples do alvo cancela) */
       var gar = domG && !domSimplesEm(x.id), rx = gar && res.falha ? Object.assign({}, res, { falha: false, texto: res.texto + ' (acerto garantido)' }) : res;
@@ -417,6 +454,8 @@
       else if (area) opt.extra = ((info0 && info0.presos ? 'Em todos os presos: ' : 'Área: ') + nomes.join(', ') + '. ' + (G.extra || '')).trim();
       ultimo = APP.rolagem(ator, G.titulo, rx, opt);
     });
+    /* Saque Rápido sai sempre; Lua Nebulosa, quando acerta: o Domínio Simples cai e fica 4 turnos em recarga */
+    if (sq && (s.tipo === 'saque' || acertou)) APP.mexer(ator, { 'd.combate.domSimples': null, 'd.combate.luar': null, 'd.combate.domSimplesRec': 4 });
     /* Imobilizar do golpe marcial: quem segura fica preso junto */
     if (mi0 && mi0.emSi && acertou) { var oS = {}; emSi(oS, f, ator, { nome: gm0.nome || 'Golpe marcial' }, { emSi: mi0.emSi, emSiT: mi0.emSiT }); APP.mexer(ator, oS); }
     /* Flash Negro que acerta: quem acertou recupera 5 PE, ganha o 120% e a Visualização (o alvo perde 5 PE no aplicar) */
@@ -596,6 +635,8 @@
       dn = Math.floor(dn * (d.especie === 'maldicao' ? 2 : d.especie === 'mestico' ? 1.5 : 0)); lv.v = dn;
       if (!dn) msg.push('energia positiva não fere quem é vivo');
     }
+    var adM = antiDef(aid, r, d);
+    if (adM && adM.metade && dn > 0) { dn = Math.floor(dn / 2); lv.v = dn; msg.push(adM.nome + ': metade'); }
     if (r.danoTxt && dn > 0 && !c.semPV) {
       var m = R.mudar(f.d, c, 'pv', -dn, false);
       o['d.dano.pv'] = m.dano; lv.dp = m.dano - n(d.dano && d.dano.pv); msg.push('−' + dn + ' PV (' + m.atual + '/' + c.pv + ')');
@@ -958,6 +999,10 @@
     var f = APP.ficha(fid), c = APP.c(fid); if (!f || !c) return;
     var dm = f.d.dominio || {}, info = R.dominio(dm, f.d), nm = String(dm.nome || 'Domínio').slice(0, 60);
     var alvos = dentroDom(fid, info); if (!alvos.length) { APP.toast(nm + ': ninguém dentro pra pegar.'); return; }
+    /* Cesta de Vime Vazia: o ataque da expansão completa não pega quem está com ela */
+    var cesta = function (x) { var g = APP.ficha(x.id); return !info.incompleto && !!(g && g.d.combate && g.d.combate.cesta); }, seg = alvos.filter(cesta).map(function (x) { return pub(x.id); });
+    alvos = alvos.filter(function (x) { return !cesta(x); });
+    if (!alvos.length) { APP.toast(nm + ': ' + seg.join(', ') + ' segura com a Cesta de Vime Vazia.'); return; }
     var res = R.teste(c.attr.jujutsu, n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, 'jujutsu')), dano = info.dado ? R.rolar(info.dado) : null, nomes = [];
     alvos.forEach(function (x, i) {
       var simples = domSimplesEm(x.id), gar = info.garantido && !simples, dt = gar ? 0 : n(APP.dtDe(x.id));
@@ -972,7 +1017,7 @@
       }
       nomes.push(pub(x.id) + (ok ? '' : ' (escapou)') + (simples ? ' (Domínio Simples)' : ''));
       if (i < alvos.length - 1) { opt.quieto = true; opt.semPalco = true; }
-      else opt.extra = 'Dentro do domínio: ' + nomes.join(', ') + '.';
+      else opt.extra = 'Dentro do domínio: ' + nomes.join(', ') + '.' + (seg.length ? ' Cesta de Vime Vazia: ' + seg.join(', ') + '.' : '');
       APP.rolagem(fid, nm, rx, opt);
     });
   }
@@ -1019,16 +1064,24 @@
       if (n(x.t) <= 1) { o['d.protecao.' + k] = null; fim.push(x.nome || 'Proteção'); } else o['d.protecao.' + k + '.t'] = n(x.t) - 1;
     });
     if (dren) { o['d.dano.pea'] = R.mudar(d, c0, 'pea', -dren, true).dano; APP.toast(APP.nome(f, id) + ': ' + drenTxt.join(', ') + ' (drenagem).'); }
-    /* Domínio Simples: 8 PEA e 2 PE por rodada, na vez do dono; sem energia, cai e entra a recarga de 2 turnos */
+    /* Anti-Domínio ligado (Domínio Simples 8 PEA e 2 PE, Luar da Noite +2 PE, Amplificação, Cesta, Pétala): paga na vez do dono;
+       sem energia, cai (o Domínio Simples entra na recarga de 2 turnos, 6 com o Luar) */
     var cb = d.combate || {};
-    if (cb.domSimples && c0) {
-      var peaJa = c0.atual.pea - dren;
-      if (peaJa - 8 < (c0.livreDoMinimo ? 0 : 1) || c0.atual.pe < 2) { o['d.combate.domSimples'] = null; o['d.combate.domSimplesRec'] = 2; fim.push('o Domínio Simples (sem energia)'); }
-      else {
-        o['d.dano.pea'] = c0.pea - (peaJa - 8); o['d.dano.pe'] = c0.pe - (c0.atual.pe - 2);
-        APP.toast(APP.nome(f, id) + ': Domínio Simples −8 PEA, −2 PE.');
-      }
-    } else if (n(cb.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(cb.domSimplesRec) <= 1 ? null : n(cb.domSimplesRec) - 1;
+    if (c0) {
+      var peaJa = c0.atual.pea - dren, peJa = c0.atual.pe, pagos = [];
+      Object.keys(R.ANTI).forEach(function (k) {
+        if (!cb[k]) return;
+        var M = R.ANTI[k], pe = M.pe + (k === 'domSimples' && cb.luar ? 2 : 0);
+        if (peaJa - M.pea < (c0.livreDoMinimo ? 0 : 1) || peJa < pe) {
+          o['d.combate.' + k] = null; fim.push(M.nome + ' (sem energia)');
+          if (k === 'domSimples') { o['d.combate.domSimplesRec'] = cb.luar ? 6 : 2; o['d.combate.luar'] = null; }
+          return;
+        }
+        peaJa -= M.pea; peJa -= pe; pagos.push(M.nome + ' −' + M.pea + ' PEA, −' + pe + ' PE');
+      });
+      if (pagos.length) { o['d.dano.pea'] = c0.pea - peaJa; o['d.dano.pe'] = c0.pe - peJa; APP.toast(APP.nome(f, id) + ': ' + pagos.join(' · ') + '.'); }
+    }
+    if (!cb.domSimples && n(cb.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(cb.domSimplesRec) <= 1 ? null : n(cb.domSimplesRec) - 1;
     domTique(id, f, c0, o, fim);
     if (n(cb.revQueima) > 0) { o['d.combate.revQueima'] = n(cb.revQueima) <= 1 ? null : n(cb.revQueima) - 1; if (n(cb.revQueima) === 7) fim.push('o dano da Energia Reversa nas técnicas'); }
     var rg = c0 ? R.restRegen(d, c0) : 0;

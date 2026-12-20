@@ -33,6 +33,12 @@
     var f = APP.ficha(ator), r = { q: 1, txt: 'corpo a corpo', area: 0, eu: false };
     if (s && s.tipo === 'sh') { var sa = shAcao(s); if (sa && sa.alcance > 0) { r.q = APP.quadrados(sa.alcance); r.txt = sa.alcance + ' m'; } return r; }
     if (!f || !s) return r;
+    /* Lua Nebulosa avança até o alvo no raio do Saque Rápido; o Saque pega todo mundo em volta */
+    if (s.tipo === 'lua' || s.tipo === 'saque') {
+      var sq = R.saque(f.d, APP.c(ator)); r.q = APP.quadrados(sq.m); r.txt = sq.m + ' m';
+      if (s.tipo === 'saque') { r.area = r.q; r.eu = true; r.areaM = sq.m; }
+      return r;
+    }
     if (s.tipo === 'golpe' && s.qual && s.qual !== 'punho') {
       var it = f.d.equip && f.d.equip[s.qual], m = R.alcanceArma(it);
       if (m) { r.q = APP.quadrados(m); r.txt = m + ' m'; }
@@ -73,7 +79,7 @@
     if (p[0] === 'usar') return { tipo: 'tec', id: p[1], forma: p[2] || '' };
     if (p[0] === 'fisica') return { tipo: 'fisica', id: arg };
     if (p[0] === 'marcial') return { tipo: 'marcial', id: arg };
-    if (p[0] === 'rev' || p[0] === 'cura') return { tipo: p[0] };
+    if (p[0] === 'rev' || p[0] === 'cura' || p[0] === 'lua' || p[0] === 'saque') return { tipo: p[0] };
     return null;
   }
   function nomeAcao(fid, s) {
@@ -83,6 +89,8 @@
     if (s.tipo === 'fisica') return (D.FISICAS.filter(function (a) { return a.id === s.id; })[0] || {}).nome || 'Ação';
     if (s.tipo === 'marcial') return ((f.d.marcial || {})[s.id] || {}).nome || 'Golpe marcial';
     if (s.tipo === 'rev') return 'Energia Reversa';
+    if (s.tipo === 'lua') return 'Lua Nebulosa';
+    if (s.tipo === 'saque') return 'Saque Rápido';
     if (s.tipo === 'cura') return 'Cura reversa';
     if (s.flash) return 'Flash Negro';
     return s.qual === 'punho' ? 'Soco' : (((f.d.equip || {})[s.qual] || {}).nome || 'Arma');
@@ -150,7 +158,7 @@
           if (rc || ps === 'espera') return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(rc || 'preparando, sai quando a vez passar') + '</small></button>';
           if (!mi.area) o.splice(1, 0, 'corpo a corpo');
           return bt('marcial:' + gm.id, 'bt' + (ps === 'pronta' ? ' pri' : ''), (ps === 'carregar' ? 'Preparar ' : ps === 'pronta' ? 'Soltar ' : '') + h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>' + tg({ tipo: 'marcial', id: gm.id })); }).join('') +
-        '</div>' + (APP.revAgir ? APP.revAgir(fid, function (v, cls, corpo) { return bt(v, cls, corpo + tg({ tipo: v })); }) : '') + (APP.flashNota ? APP.flashNota(c) : '');
+        '</div>' + (APP.maisAgir ? APP.maisAgir(fid, function (v, cls, corpo) { return bt(v, cls, corpo + tg({ tipo: v })); }) : '') + (APP.flashNota ? APP.flashNota(c) : '');
     } else if (aba === 'tec' && tv.tec) {
       html += '<p class="trava"><b>' + h(nome) + '</b> está ' + h(tv.por.map(APP.nomeCond).join(' e ')) + ': não usa técnica nem Jujutsu.</p>';
     } else if (aba === 'tec') {

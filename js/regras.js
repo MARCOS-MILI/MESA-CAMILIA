@@ -442,6 +442,30 @@
   /* Curandeiro: a cura com energia positiva ganha esse dado de graça (avançada: 1d20) */
   function curandeiro(d) { return d.ear && /curandeir/i.test(d.espec || '') ? (d.especAv ? '1d20' : '1d12') : ''; }
 
+  /* Anti-Domínio: o que fica ligado (PEA e PE por rodada, na vez de quem usa). Nos níveis 3 e 6 a pessoa escolhe uma (d.antidom.a3, a6) */
+  var ANTI = {
+    domSimples: { nome: 'Domínio Simples', pea: 8, pe: 2 },
+    amplif: { nome: 'Amplificação de Domínio', pea: 10, pe: 2, txt: 'técnica que encosta em você é anulada (Grau Especial: só metade); você não usa técnica' },
+    cesta: { nome: 'Cesta de Vime Vazia', pea: 8, pe: 2, txt: 'o ataque da expansão completa não te pega (os golpes do dono ainda acertam); não ataca nem usa técnica' },
+    petala: { nome: 'Emoção da Pétala Decadente', pea: 10, pe: 3, txt: 'técnica com acerto garantido de domínio é anulada (Grau Especial: só metade); não sai do lugar', cla: /zen.?in|gojo|kamo/i }
+  };
+  function anti(d, id) {
+    var nv = n(d && d.maestria && d.maestria.antidominio), e = (d && d.antidom) || {};
+    if (id === 'domSimples') return nv >= 1;
+    if (id === 'saque') return nv >= 2;
+    if (id === 'lua') return nv >= 4;
+    if (id === 'luar') return nv >= 5;
+    if (ANTI[id] && ANTI[id].cla && !ANTI[id].cla.test(d.cla || '')) return false;
+    return (nv >= 3 && e.a3 === id) || (nv >= 6 && e.a6 === id);
+  }
+  /* Saque Rápido pelo grau (nível 0 a 6): raio em m, quantos cortes e se são críticos. Anti-Domínio 7: 15 m, 1d6 críticos */
+  var SAQUE = [[2, '1', false], [3, '1', true], [3, '1', true], [3, '1d4', false], [3, '1d4', false], [5, '1d8', false], [5, '1d8', false]];
+  function saque(d, c) {
+    if (n(d.maestria && d.maestria.antidominio) >= 7) return { m: 15, cortes: '1d6', crit: true };
+    var x = SAQUE[clamp(n(c.grau && c.grau.nivel), 0, 6)];
+    return { m: x[0], cortes: x[1], crit: x[2] };
+  }
+
   /* Propriedade de Aura de quem tem Liberação 3: texto e efeito no mapa pro golpe (soco, arma, golpe marcial) */
   function aura(d, c) {
     var a = d && d.aura, t = a && D.AURAS.filter(function (x) { return x.id === a.tipo; })[0];
@@ -756,6 +780,11 @@
     if (d && d.combate && n(d.combate.domRec) > 0 && !d.combate.dominio) { r.tec = true; r.por.push('domrec'); }
     /* Energia Reversa que falhou duas vezes ao tirar a recarga: 12 turnos sem técnica (e 18 sem domínio) */
     if (d && d.combate && n(d.combate.revQueima) > 6) { r.tec = true; r.por.push('revq'); }
+    /* Anti-Domínio ligado: Amplificação trava técnica, Cesta de Vime trava ataque e técnica, Pétala trava o movimento */
+    var cb = (d && d.combate) || {};
+    if (cb.amplif) { r.tec = true; r.por.push('amplif'); }
+    if (cb.cesta) { r.agir = true; r.tec = true; r.por.push('cesta'); }
+    if (cb.petala) { r.mover = true; r.por.push('petala'); }
     return r;
   }
   /* Velocidade agora, com as condições: Imobilizado, Congelado e Paralisado zeram; Derrubado -3, Atordoado -4... É a DT pra acertar. */
@@ -823,7 +852,7 @@
 
   g.REGRAS = {
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
-    mudar: mudar, rolar: rolar, teste: teste, aura: aura, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
+    mudar: mudar, rolar: rolar, teste: teste, aura: aura, ANTI: ANTI, anti: anti, saque: saque, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp, subirDano: subirDano,
     acUsado: acUsado, acCabe: acCabe, acFalta: acFalta, recargaFalta: recargaFalta,
     detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,
