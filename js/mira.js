@@ -150,7 +150,7 @@
       return '<button class="seg-b' + (aba === a[0] ? ' on' : '') + '" data-a="agir-aba" data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + '</button>';
     }).join('') + '</div>';
     /* Fortificar: quanto PEA vai no soco ou na arma (o mesmo da ficha) */
-    var fort = '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA · punho +' + Math.floor(c.fort / 6) + ', arma +' + Math.floor(c.fort / 9) + ' dado</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' + (APP.divHtml ? APP.divHtml(c, d) : '');
+    var fort = '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA · punho +' + Math.floor(c.fort / 6) + ', arma +' + Math.floor(c.fort / 9) + ' dado</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' + (APP.divHtml ? APP.divHtml(c, d) : '') + (APP.golpeMaisHtml ? APP.golpeMaisHtml(c, d) : '');
     if (aba === 'ataque') {
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
       html += (APP.atkChips ? APP.atkChips(fid) : '') + fort + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>' + tg({ tipo: 'golpe', qual: 'punho' })) +

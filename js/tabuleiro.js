@@ -313,6 +313,8 @@
       m0 = { r: rod, x: m0.x + cs.x - m0.fx, y: m0.y + cs.y - m0.fy, modo: m0.modo, fx: cs.x, fy: cs.y };
     var vel = g.REGRAS.velAtual(f.d, c.vel), desl = Math.ceil(vel / 2), agi = Math.max(0, c.attr.agilidade);
     var lim = m0.modo === 'correr' ? desl * 2 : m0.modo === 'comp' ? desl + 2 * agi : desl;
+    /* Dash (manobra): os metros que saíram no teste somam nesta rodada */
+    var dsh = f.d.combate && f.d.combate.dash; if (dsh && Number(dsh.r) === rod) lim += Number(dsh.m) || 0;
     var andou = Math.round(Math.sqrt(Math.pow(cs.x - m0.x, 2) + Math.pow(cs.y - m0.y, 2)) * m.quad * 2) / 2;
     return { r: rod, x: m0.x, y: m0.y, modo: m0.modo, fx: m0.fx, fy: m0.fy, desl: desl, lim: lim, agi: agi, andou: andou, vel: vel };
   }

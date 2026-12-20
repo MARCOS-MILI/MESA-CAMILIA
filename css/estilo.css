@@ -1175,6 +1175,9 @@ body[data-tela="mapa"] .vez-l { display: none; }
 .chip.bar { width: 100%; justify-content: center; margin-top: 8px; border-radius: 4px; }
 .chip.bar small { opacity: .75; margin-left: 6px; }
 .chip.bar.on { background: #241a4a; border-color: #a78bfa; color: #ece6ff; }
+.chip.mb { width: 100%; justify-content: center; margin-top: 8px; border-radius: 4px; }
+.chip.mb small { opacity: .75; margin-left: 6px; }
+.chip.mb.on { background: #3a1420; border-color: #f87171; color: #ffe4e6; }
 .tk-peca.tk-sh { --anel: #5ee0c8; }
 .tk.tk-sh .tk-f { inset: 14%; background: radial-gradient(circle at 40% 35%, #1d3a40, #08121a); }
 .sh-pre { border-left: 2px solid var(--violeta); padding-left: 10px; margin: 8px 0; }

@@ -33,6 +33,8 @@
     if (n(x.ate) >= 1e6) return -1;
     return R.recargaFalta(x, rod());
   }
+  /* recarga que começa agora (nT turnos; 1e9 = uma vez por combate) */
+  APP.recargaPor = function (nT) { return { r: rod(), ate: nT >= 1e6 ? 1e9 : rod() + nT + 1, c: ini() }; };
   APP.recargaTxt = function (fid, k) {
     var q = recDe(fid, k);
     return q === -1 ? 'uma vez por combate: já usou' : q ? 'recarga: falta' + (q > 1 ? 'm ' + q + ' turnos' : ' 1 turno') : '';
@@ -46,7 +48,9 @@
     if (s.contra) return { t: 'contra', nome: 'Contra-ataque' };
     if (s.tipo === 'golpe') {
       var it = s.qual && s.qual !== 'punho' && d.equip && d.equip[s.qual];
-      q = { t: c.fort > 0 && !guerreador(d) ? 'pc' : 'p', nome: it ? it.nome || 'Arma' : 'Soco' };
+      /* golpe com manobra: Ação Completa (livro) */
+      var mbG = d.combate && d.combate.manobra, MG = mbG && R.manobras(d, c, 'g').indexOf(mbG) >= 0 ? R.MANOBRAS[mbG] : null;
+      q = MG ? { t: 'k', nome: MG.nome } : { t: c.fort > 0 && !guerreador(d) ? 'pc' : 'p', nome: it ? it.nome || 'Arma' : 'Soco' };
     } else if (s.tipo === 'tec') {
       var t = d.tecnicas && d.tecnicas[s.id]; if (!t) return null;
       var fm = s.forma && t.formas && t.formas[s.forma] ? s.forma : '', nome = APP.nomeForma ? APP.nomeForma(t, fm ? t.formas[fm] : null) : t.nome || 'Técnica';
@@ -64,6 +68,11 @@
     else if (s.tipo === 'lua') q = { t: 'p', nome: 'Lua Nebulosa' };
     else if (s.tipo === 'barreira') q = { t: 'p', nome: (R.BARR[s.id] || {}).nome || 'Barreira' };
     else if (s.tipo === 'romper') q = { t: 'p', nome: 'Romper barreira' };
+    else if (s.tipo === 'manobra' && R.MANOBRAS[s.id]) {
+      /* manobra do Status (Ação Completa): Dash e Passos Fantasma entram na recarga ao usar; Hipervelocidade e Instinto, quando acabam */
+      var Mn = R.MANOBRAS[s.id], kx = 'x' + s.id;
+      q = { t: 'k', nome: Mn.nome, chk: kx, rec: s.id === 'dash' || s.id === 'fantasma' ? kx : '', recN: Mn.rec };
+    }
     else if (s.tipo === 'anti') q = { t: 'p', nome: s.id === 'luar' ? 'Luar da Noite' : (R.ANTI[s.id] || {}).nome || 'Anti-Domínio' };
     else if (s.tipo === 'domsimples') q = { t: 'p', nome: 'Domínio Simples' };
     else if (s.tipo === 'expandir') q = { t: 'k', nome: 'Expansão de Domínio' };
@@ -161,6 +170,7 @@
   embrulhar('levantar', function (fid) { return tipoDe(fid, { tipo: 'levantar' }); });
   embrulhar('barreira', function (fid, v) { var f = APP.ficha(fid); return v === 'moldar' || (f && f.d.combate && f.d.combate.barreira === v) ? null : tipoDe(fid, { tipo: 'barreira', id: v }); });
   embrulhar('anti', function (fid, v) { var f = APP.ficha(fid); return v === 'saque' || v === 'lua' || (f && f.d.combate && f.d.combate[v]) ? null : tipoDe(fid, { tipo: 'anti', id: v }); });
+  embrulhar('manobra', function (fid, v) { var f = APP.ficha(fid); return v !== 'dash' && f && f.d.combate && f.d.combate[v] ? null : tipoDe(fid, { tipo: 'manobra', id: v }); });
   embrulhar('dom-simples', function (fid) { var f = APP.ficha(fid); return f && f.d.combate && f.d.combate.domSimples ? null : tipoDe(fid, { tipo: 'domsimples' }); });
   embrulhar('soltar', function (fid, k) { var cd = D.CONDICOES.filter(function (x) { return x.id === k; })[0]; return cd ? tipoDe(fid, { tipo: cd.sair ? 'estabilizar' : 'soltar' }) : null; });
   embrulhar('troca-ok', function (fid) { var F = APP.estado.folha; return F && F.t ? tipoDe(fid, { tipo: 'tec', id: F.t }) : null; }, function () { var F = APP.estado.folha; return F && F.tipo === 'troca' ? F.id : ''; });

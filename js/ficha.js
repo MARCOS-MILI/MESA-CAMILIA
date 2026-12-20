@@ -155,7 +155,7 @@
       lm += n(cb.domSimplesRec) > 0 && !cb.domSimples ? '<button class="chip dom" disabled>Domínio Simples: recarga de ' + n(cb.domSimplesRec) + ' turno' + (n(cb.domSimplesRec) > 1 ? 's' : '') + '</button>' :
         '<button class="chip dom' + (cb.domSimples ? ' on' : '') + '" data-a="dom-simples" aria-pressed="' + !!cb.domSimples + '">' + (cb.domSimples ? 'Domínio Simples ligado: acerto garantido não vale em você. Desligar' : 'Domínio Simples <small>8 PEA · 2 PE por rodada</small>' + tg(id, { tipo: 'domsimples' })) + '</button>';
     }
-    lm += antiHtml(id, c, d, cb) + barHtml(id, d, cb);
+    lm += antiHtml(id, c, d, cb) + barHtml(id, d, cb) + mbHtml(id, c, d, cb);
     var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + (APP.acoesHtml ? APP.acoesHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
     if (APP.dominiosHtml) html += APP.dominiosHtml(id);
 
@@ -176,7 +176,7 @@
     var extraArma = Math.floor(c.fort / 9), extraPunho = Math.floor(c.fort / 6);
     var golpe = '<div class="golpe">' +
       '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' +
-      (APP.divHtml ? APP.divHtml(c, d) : '') +
+      (APP.divHtml ? APP.divHtml(c, d) : '') + APP.golpeMaisHtml(c, d) +
       '<p class="nota">Punho +' + extraPunho + ' dado' + (extraPunho === 1 ? '' : 's') + ' · arma +' + extraArma + ' dado' + (extraArma === 1 ? '' : 's') + '</p>' +
       '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small>' + tg(id, { tipo: 'golpe', qual: 'punho' }) + '</button>' +
       armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), extraArma)) + '</small>' + tg(id, { tipo: 'golpe', qual: it.id }) + '</button>'; }).join('') +
@@ -268,6 +268,33 @@
     if (nv >= 1) b += '<div class="grade2">' + U.campo('Barreira Simples (metros)', 'combate.barM', n(cb.barM) || 5, { num: true, min: 2, max: 15 }) + '<p class="nota mini">Cada metro a menos: +1 na DT pra romper e −1 PEA por turno. A mais: o contrário.</p></div>';
     return b;
   }
+  /* manobras do Status: Hipervelocidade, Instinto Automático e Passos Fantasma ligam; Dash é na hora */
+  function mbHtml(id, c, d, cb) {
+    return R.manobras(d, c).filter(function (k) { var M = R.MANOBRAS[k]; return M.k === 'l' || M.k === 'a'; }).map(function (k) {
+      var M = R.MANOBRAS[k], on = k !== 'dash' && !!cb[k], rc = !on && APP.recargaTxt ? APP.recargaTxt(id, 'x' + k) : '';
+      if (rc) return '<button class="chip mb" disabled>' + M.nome + ': ' + h(rc) + '</button>';
+      return '<button class="chip mb' + (on ? ' on' : '') + '" data-a="manobra" data-v="' + k + '" aria-pressed="' + on + '">' + M.nome +
+        (on ? ' ligado: ' + M.txt + (k === 'hiper' ? '. Desligar' : '') : ' <small>' + M.pe + ' PE · ' + M.txt + '</small>' + tg(id, { tipo: 'manobra', id: k })) + '</button>';
+    }).join('');
+  }
+  A.manobra = function (v, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cb = f.d.combate || {}, M = R.MANOBRAS[v];
+    if (!M || R.manobras(f.d, c).indexOf(v) < 0) return;
+    if (v === 'hiper' && cb.hiper) { APP.mexer(id, { 'd.combate.hiper': null, 'd.recarga.xhiper': APP.recargaPor ? APP.recargaPor(M.rec) : null }); APP.toast('Hipervelocidade desligada: recarga de ' + M.rec + ' turnos.'); return; }
+    if ((v !== 'dash' && cb[v]) || (APP.recargaTxt && APP.recargaTxt(id, 'x' + v))) return;
+    if (c.atual.pe < M.pe) { APP.toast(M.nome + ' gasta ' + M.pe + ' PE e só tem ' + c.atual.pe + '.'); return; }
+    var o = { 'd.dano.pe': c.pe - (c.atual.pe - M.pe) }, rod = Math.max(1, Math.round(n(APP.estado.combate && APP.estado.combate.rodada)));
+    if (c.atual.pe === M.pe) o['d.cond.desmaiado'] = true;
+    if (v === 'dash') {
+      var t = R.teste(c.attr.agilidade, n(cb.bonus) + R.penal(f.d, 'agilidade')), ok = !t.falha && (t.critico || t.total >= 15), txt = 'Agilidade ' + t.texto + ' contra DT 15. ';
+      if (ok) { var t2 = R.teste(c.attr.agilidade, 0); o['d.combate.dash'] = { r: rod, m: t2.total }; txt += 'Anda mais ' + t2.total + ' m nesta rodada (2d10 + Agilidade: ' + t2.texto + ').'; } else txt += 'Não saiu. Gastou 4 PE.';
+      APP.mexer(id, o);
+      return APP.rolagem(id, 'Dash', { total: t.total, texto: txt, critico: t.critico, falha: t.falha }, { acao: 'teste', fx: 'energia' });
+    }
+    o['d.combate.' + v] = v === 'instinto' ? rod : true;
+    APP.mexer(id, o); APP.efeito('gasto');
+    APP.toast(M.nome + ' (−' + M.pe + ' PE): ' + M.txt + '.');
+  };
   A.barreira = function (v, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cb = f.d.combate || {};
     if (v === 'moldar') {
@@ -340,9 +367,10 @@
     return s.length > 300 ? s.slice(0, 297) + '...' : s;
   }
   function opcoes(id, acao, o) { return APP.comAlvo ? APP.comAlvo(id, acao, o) : Object.assign(o, { acao: acao }); }
-  function pagarFort(id, c) {
-    if (!c.fort) return true;
-    return APP.status(id, 'pea', -c.fort, true);
+  /* Fortificar (e Imbuir, na arma amaldiçoada, quando não fortifica) pagam a cada golpe */
+  function pagarFort(id, c, imb) {
+    var q = c.fort + n(imb); if (!q) return true;
+    return APP.status(id, 'pea', -q, true);
   }
   /* o golpe sem rolar: dado, nome, bônus do Flash Negro e texto (o ataque.js usa no ataque completo) */
   function golpePrep(id, qual, flash) {
@@ -359,12 +387,14 @@
     }
     /* acerto: melhoria, arma pesada sem Físico, arma amaldiçoada acima do grau, Forjador */
     var mn = R.manuseio(it, c, f.d), gr = R.armaGrau(it);
+    /* Imbuir (arma amaldiçoada, sem Fortificar): +1 no acerto a cada 9 PEA, até 18 */
+    var imb = gr && !c.fort ? Math.min(18, n(f.d.combate && f.d.combate.imbuir)) : 0;
     var extra = (div && !flash ? 'Punho Divergente: ' + c.fort + ' de impacto no começo da próxima vez do alvo (não dá pra evitar se o soco acertou ou se ele bloqueou). ' : c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '. ' : '') +
-      (gr ? (gr.dado ? 'Amaldiçoada ' + gr.nome + ': +' + gr.dado + '. ' : gr.nome + ' (fere maldição). ') : '') + (mn.txt ? 'Acerto: ' + mn.txt + '. ' : '');
+      (gr ? (gr.dado ? 'Amaldiçoada ' + gr.nome + ': +' + gr.dado + '. ' : gr.nome + ' (fere maldição). ') : '') + (mn.txt ? 'Acerto: ' + mn.txt + '. ' : '') + (imb >= 9 ? 'Imbuída com ' + imb + ' PEA: +' + Math.floor(imb / 9) + ' no acerto. ' : '');
     var au = R.aura(f.d, c); if (au) extra += au.txt + ' ';
     /* Flash Negro: o dano é (3 × Liberação + PEA do fortificar) × 2, no lugar do dano do golpe */
     if (flash) { extra = 'Flash Negro (crítico fortificado): (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
-    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk, fx: au ? au.fx : '', div: div && !flash ? c.fort : 0 };
+    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk + Math.floor(imb / 9), imb: imb >= 9 ? imb : 0, fx: au ? au.fx : '', div: div && !flash ? c.fort : 0 };
   }
   APP.golpePrep = golpePrep;
   APP.divHtml = function (c, d) {
@@ -373,6 +403,20 @@
     return '<label class="chk div"><input type="checkbox" data-k="combate.div" data-t="bool"' + (on ? ' checked' : '') + '> <span>Punho Divergente no soco' + (on && c.fort ? ': ' + c.soco + ' agora e ' + c.fort + ' na vez seguinte do alvo' : '') + '</span></label>';
   };
   APP.pagarFort = pagarFort;
+  /* junto do Fortificar: a manobra do próximo golpe (as que a ficha cumpre) e o Imbuir, se tiver arma amaldiçoada */
+  APP.golpeMaisHtml = function (c, d) {
+    var cb = d.combate || {}, l = R.manobras(d, c, 'g'), b = '';
+    if (l.length) {
+      var M = R.MANOBRAS[cb.manobra];
+      b += U.sel('Manobra no próximo golpe', 'combate.manobra', l.indexOf(cb.manobra) >= 0 ? cb.manobra : '', [['', 'Nenhuma']].concat(l.map(function (k) { return [k, R.MANOBRAS[k].nome + ' (' + R.MANOBRAS[k].pe + ' PE)']; }))) +
+        (M && l.indexOf(cb.manobra) >= 0 ? '<p class="nota mini">' + M.txt.charAt(0).toUpperCase() + M.txt.slice(1) + '. Ação completa, sai uma vez.</p>' : '');
+    }
+    if (R.lista(d.equip).some(function (it) { return R.armaGrau(it); })) {
+      var im = Math.min(18, n(cb.imbuir));
+      b += '<label class="fort"><span>Imbuir <b>' + im + '</b> PEA · +' + Math.floor(im / 9) + ' no acerto da arma amaldiçoada' + (c.fort && im ? ' (não junta com o Fortificar)' : '') + '</span><input type="range" min="0" max="18" step="9" value="' + im + '" data-k="combate.imbuir" data-t="num" aria-label="PEA pra imbuir"></label>';
+    }
+    return b;
+  };
   APP.efeitoTec = efeitoTec;
   /* golpe sem alvo: rola o acerto e o dano juntos. 20 natural com golpe fortificado vira Flash Negro; sem fortificar, dano dobrado */
   function golpe(id, qual) {
@@ -384,7 +428,7 @@
     var res = R.teste(c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at) + n(gp.atk));
     var flash = res.critico && c.fort > 0;
     if (flash) gp = golpePrep(id, qual, true);
-    if (!pagarFort(id, c)) return;
+    if (!pagarFort(id, c, gp.imb)) return;
     var rd = R.rolar(gp.expr); if (!rd) return;
     var txt = rd.texto;
     if (gp.bonus) { rd.total += gp.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + gp.bonus + ' = ' + rd.total; }

@@ -58,7 +58,8 @@
       '**Concentração** e **Carregamento**: o botão vira **Concentrar** ou **Carregar**, paga e rola agora, e numa vez seguinte vira **Soltar** (ação livre, sem pagar de novo). No Carregamento, cada rodada esperando sobe o dano uma categoria, até o limite da técnica.',
       'Técnica com **Crítico a partir de** (ex.: 18) e **No crítico dá Flash Negro** (aba Técnicas, combinado com o mestre): o crítico sai mais fácil e vira Flash Negro. Técnica que sai no soco ou na arma paga o Fortificar junto no Carregar.',
       '**Recarga** conta sozinha: o botão fica travado mostrando os turnos que faltam. **Uso Limitado** é uma vez por combate. **Imprecisão** rola 1d6 antes: se cair na falha, a técnica não sai, mas já gastou.',
-      'Desviou ou bloqueou? Aparece **Contra-atacar**: o outro não reage, mas você perde a próxima vez, e dois seguidos não dá.'
+      'Desviou ou bloqueou? Aparece **Contra-atacar**: o outro não reage, mas você perde a próxima vez, e dois seguidos não dá.',
+      'Levou o golpe e não quer arriscar o Desviar? **Reforçar** (2d10 + Jujutsu) gasta PEA pra tirar o dano, e o PV volta na hora. Quem tem os atributos das **manobras** do livro vê também Super Salto, Saltos no Ar e Reforço Automático na reação, **Manobra no próximo golpe** no cartão Golpe (Decepar, Repulsão, Atordoamento e as outras) e Hipervelocidade, Instinto Automático, Passos Fantasma e Dash no Status. Caiu com o PV a 0? A **Reflexão Pré-Morte** rola sozinha no começo da sua vez.'
     ]],
     ['領', 'Expansão de Domínio', [
       'Na aba **Técnicas**, cartão **Expansão de Domínio**: nome, tipo (Terreno, Efeito Imediato ou Não letal), incompleta ou não, o dano e a condição em quem está dentro, o raio e o texto do que ele faz.',

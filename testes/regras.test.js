@@ -569,5 +569,24 @@ t('Barreiras: custo, raio e DT pra romper; Barreira Simples muda de tamanho', fu
   d.combate.barreira = 'pura'; assert.strictEqual(R.barreira(d).id, 'pura'); assert.strictEqual(R.barreira(R.nova()), null);
 });
 
+t('Manobras: requisito de atributo (Restrição usa todas), Reforçar pelo teste, Reflexão Pré-Morte e Hipervelocidade', function () {
+  var d = R.nova(); d.attr = { jujutsu: 1, fisico: 4, agilidade: 4, intelecto: 1, carisma: 1 };
+  var g = R.manobras(d, R.calc(d), 'g');
+  assert.ok(g.indexOf('decepar') >= 0 && g.indexOf('repulsao') >= 0 && g.indexOf('atordoamento') < 0, 'Físico 4: Decepar e Repulsão, não Atordoamento');
+  assert.deepStrictEqual(R.manobras(d, R.calc(d), 'l'), ['hiper', 'fantasma']);
+  d.pec = 'rac'; assert.strictEqual(R.manobras(d, R.calc(d)).length, Object.keys(R.MANOBRAS).length, 'Restrição Amaldiçoada usa qualquer manobra');
+  var v0 = R.calc(R.nova()).vel; d = R.nova(); d.combate = { hiper: true };
+  assert.deepStrictEqual([R.calc(d).attr.agilidade, R.calc(d).vel], [2, v0 + 6], 'Hipervelocidade: +1 Agilidade e Velocidade +5');
+  assert.deepStrictEqual(R.reforco({ total: 10 }, 15, 30, 40), { pea: 5, tira: 5, lim: 5, mult: 1 }, 'abaixo do ataque: até 5');
+  assert.strictEqual(R.reforco({ total: 15 }, 15, 30, 40).tira, 10, 'empatado: até 10');
+  assert.deepStrictEqual(R.reforco({ total: 18 }, 15, 12, 40), { pea: 12, tira: 12, lim: 20, mult: 1 }, 'acima: gasta só o que o dano pede');
+  assert.deepStrictEqual(R.reforco({ total: 20, critico: true }, 25, 30, 40), { pea: 15, tira: 30, lim: 25, mult: 2 }, 'crítico: cada PEA tira 2');
+  assert.strictEqual(R.reforco({ total: 18 }, 10, 30, 3).pea, 3, 'não passa do PEA livre');
+  assert.strictEqual(R.reforco({ total: 2, falha: true }, 10, 30, 40).tira, 0, 'falha crítica não reforça');
+  d = R.nova(); d.especie = 'humano'; assert.ok(R.reflexao(d));
+  d.reflexao = true; assert.ok(!R.reflexao(d), 'só uma vez');
+  d = R.nova(); d.especie = 'maldicao'; assert.ok(!R.reflexao(d), 'Maldição não tem');
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

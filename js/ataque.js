@@ -78,6 +78,8 @@
   /* a proteção que vale contra este golpe: a de qualquer golpe (tudo) ou, se veio de técnica, qualquer uma */
   function protecaoPara(aid, r) {
     var f = APP.ficha(aid); if (!f) return null;
+    /* Instinto Automático (manobra): nada acerta até a próxima vez de quem usou, a não ser acerto garantido */
+    if (f.d.combate && f.d.combate.instinto && !r.sr) return { nome: R.MANOBRAS.instinto.nome, tudo: true };
     var ad = antiDef(aid, r, f.d); if (ad && !ad.metade) return ad;
     return R.lista(f.d.protecao).filter(function (p) { return p.tudo || r.tec; })[0] || null;
   }
@@ -126,6 +128,7 @@
     if (a && a.id === aid) return a.dt;
     return APP.dtDe(aid);
   }
+  function grauAbaixo(a, b) { var ca = APP.c(a), cb2 = APP.ficha(b) && APP.c(b); return !!(ca && cb2 && ca.grau && cb2.grau && n(cb2.grau.nivel) < n(ca.grau.nivel)); }
   function pub(aid) { var a = (APP.alvos(null) || []).filter(function (x) { return x.id === aid; })[0]; return a ? a.pub : nomeF(aid); }
   /* ---------- formas de usar a técnica e carregar ----------
      Técnica com formas (t.formas) vira um botão por forma. Forma que carrega: o primeiro toque paga e marca d.carga.{técnica} = {f, r, em};
@@ -268,7 +271,20 @@
       if (ps === 'espera') { APP.toast((gm0.nome || 'O golpe') + ' está em preparação: sai quando passar a vez.'); return null; }
       prepSai = true;
     }
-    var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos)) || !!(mi0 && mi0.area) || s.tipo === 'saque';
+    /* manobra escolhida pro próximo golpe (soco, arma ou golpe marcial): só quem cumpre o requisito; gasta PE e sai uma vez */
+    var mbId = (s.tipo === 'golpe' || s.tipo === 'marcial') && !s.contra && f.d.combate && f.d.combate.manobra || '', MB = mbId && R.manobras(f.d, c, 'g').indexOf(mbId) >= 0 ? R.MANOBRAS[mbId] : null;
+    if (MB) {
+      if (c.atual.pe < MB.pe) { APP.toast(MB.nome + ' gasta ' + MB.pe + ' PE e ' + APP.nome(f, ator) + ' tem ' + c.atual.pe + '.'); return null; }
+      if (mbId === 'blitz' && APP.recargaTxt && APP.recargaTxt(ator, 'xblitz')) { APP.toast('SpeedBlitz é uma vez por combate e já foi.'); return null; }
+      if (mbId === 'decapitar') {
+        var itD = s.tipo === 'golpe' && s.qual !== 'punho' && f.d.equip && f.d.equip[s.qual];
+        if (!itD || !R.armaBranca(itD)) { APP.toast('Decapitar precisa de arma cortante (arma branca).'); return null; }
+        if (!['imobilizado', 'paralisado', 'congelado', 'agarrado', 'inconsciente'].some(function (k) { return temCond(aid, k); }) && !temCond(ator, 'oculto') && !temCond(ator, 'invisivel')) {
+          APP.toast('Decapitar: o alvo precisa estar preso ou caído (ou você oculto).'); return null;
+        }
+      }
+    }
+    var areaEu = !!(info0 && ((info0.area && info0.centro === 'eu') || info0.presos)) || !!(mi0 && mi0.area) || s.tipo === 'saque' || mbId === 'sismico' && !!MB;
     /* Saque Rápido e Lua Nebulosa: só com o Domínio Simples ligado e uma arma branca na Bolsa */
     var sq = s.tipo === 'saque' || s.tipo === 'lua' ? R.saque(f.d, c) : null, armaS = sq && armaDe(f), itS = armaS && f.d.equip && f.d.equip[armaS];
     if (sq) {
@@ -292,6 +308,9 @@
     } else if (s.tipo === 'saque') {
       area = APP.naArea ? APP.naArea(ator, null, sq.m) : [];
       if (!area.length) { APP.toast('Ninguém a ' + sq.m + ' m pro Saque Rápido.'); return null; }
+    } else if (MB && mbId === 'sismico') {
+      area = APP.naArea ? APP.naArea(ator, null, Math.max(1, c.attr.fisico)) : [];
+      if (!area.length) { APP.toast('Ninguém a ' + Math.max(1, c.attr.fisico) + ' m pro Impacto Sísmico.'); return null; }
     } else if (mi0 && mi0.area) {
       area = APP.naArea ? APP.naArea(ator, null, mi0.area) : [];
       if (!area.length) { APP.toast('Ninguém em volta pra ' + (gm0.nome || 'o golpe') + '.'); return null; }
@@ -300,7 +319,7 @@
     var G = { titulo: 'Ataque', attr: 'fisico', expr: '', bonus: 0, dobrar: false, flash: false, extra: '', cond: '', condT: 0, cont: '', emp: 0, fx: '', efeito: '', fisica: '' };
     if (s.tipo === 'golpe') {
       var gp = APP.golpePrep(ator, s.qual, false); if (!gp) return null;
-      if (!APP.pagarFort(ator, c)) return null;
+      if (!APP.pagarFort(ator, c, gp.imb)) return null;
       G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.atk = n(gp.atk); G.fx = gp.fx || '';
       G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
       if (gp.div) G.cont = 'Punho Divergente|' + gp.div + '|1|div';
@@ -377,6 +396,32 @@
       var a = D.FISICAS.filter(function (x) { return x.id === s.id; })[0]; if (!a) return null;
       G.titulo = a.nome; G.attr = 'fisico'; G.cond = a.cond || ''; G.condT = a.condT || 0; G.fx = 'impacto'; G.fisica = a.id;
     } else return null;
+    if (MB) {
+      var cM = APP.c(ator), oMb = { 'd.dano.pe': cM.pe - (cM.atual.pe - MB.pe), 'd.combate.manobra': null }, Fm = c.attr.fisico;
+      if (cM.atual.pe === MB.pe) oMb['d.cond.desmaiado'] = true;
+      if (mbId === 'blitz' && APP.recargaPor) oMb['d.recarga.xblitz'] = APP.recargaPor(1e9);
+      APP.mexer(ator, oMb);
+      G.titulo = MB.nome + ': ' + G.titulo; G.extra = (MB.nome + ' (' + MB.pe + ' PE): ' + MB.txt + '. ' + G.extra).trim();
+      if (mbId === 'decepar') { G.dtFixa = 18; G.cond = 'sangrando'; G.condT = 0; }
+      else if (mbId === 'repulsao') { var mR = R.rolar('1d6').total + Fm; G.emp = APP.quadrados ? Math.max(1, APP.quadrados(mR)) : 1; G.extra += ' Lança ' + mR + ' m.'; }
+      else if (mbId === 'incapacitador') { G.cond = 'lento'; G.condT = 4; }
+      else if (mbId === 'atordoamento') G.meio = true;
+      else if (mbId === 'arremesso') { G.expr = String(3 * Fm); G.bonus = 0; G.cont = ''; G.vamp = 0; G.emp = APP.quadrados ? Math.max(1, APP.quadrados(3 * Fm)) : 1; }
+      else if (mbId === 'blitz') {
+        var tb = R.teste(c.attr.agilidade, R.penal(f.d, 'agilidade'));
+        if (tb.falha || !(tb.critico || tb.total >= 18)) {
+          APP.toast('SpeedBlitz: Agilidade ' + tb.total + ' contra DT 18, não chegou. Gastou 12 PE.');
+          return APP.rolagem(ator, 'SpeedBlitz', { total: tb.total, texto: 'Agilidade ' + tb.texto + ' contra DT 18: não chegou. Gastou 12 PE.', critico: tb.critico, falha: tb.falha }, { acao: 'uso', fx: 'impacto' });
+        }
+        G.sr = true; G.oport = true; G.extra += ' Agilidade ' + tb.total + ' contra DT 18: chegou. Ataque de oportunidade: sem reação, crítico se acertar.';
+      } else if (mbId === 'decapitar') {
+        var t1 = R.teste(c.attr.intelecto, R.penal(f.d, 'intelecto')), t2 = R.teste(c.attr.fisico, R.penal(f.d, 'fisico'));
+        var k1 = !t1.falha && (t1.critico || t1.total >= 18), k2 = !t2.falha && (t2.critico || t2.total >= 20), tD = 'Intelecto ' + t1.texto + ' (DT 18) e Físico ' + t2.texto + ' (DT 20)';
+        if (!k1 && !k2) { APP.toast('Decapitar: errou os dois testes.'); return APP.rolagem(ator, 'Decapitar', { total: t2.total, texto: tD + ': errou os dois, o golpe não sai.', critico: false, falha: true }, { acao: 'uso', fx: 'corte' }); }
+        if (k1 && k2) { var cD = APP.ficha(aid) && APP.c(aid); G.decap = { total: t2.total, texto: tD + ': passou nos dois.' }; G.expr = String(cD ? Math.max(1, cD.atual.pv) : 999); G.bonus = 0; G.sr = true; G.dobrar = false; G.extra += ' Passou nos dois testes: o PV vai a 0.'; }
+        else G.extra += ' ' + tD + ': passou em um, vira golpe comum.';
+      }
+    }
     /* contra-ataque (reação ativa): o alvo não reage */
     if (s.contra) { G.sr = true; G.extra = ('Contra-ataque: o alvo não reage.' + (G.extra ? ' ' + G.extra : '')).trim(); }
     /* ataque de oportunidade: quem ataca está Oculto ou Invisível; sem reação e crítico se acertar.
@@ -385,7 +430,14 @@
     if (oport) { G.sr = true; G.oport = true; G.extra = (G.extra + ' Ataque de oportunidade (' + (temCond(ator, 'oculto') ? 'Oculto' : 'Invisível') + '): sem reação, crítico se acertar.').trim(); }
     else if (!area && aid && corpo && temCond(aid, 'inconsciente')) { G.oport = true; G.extra = (G.extra + ' Alvo inconsciente: corpo a corpo que acerta é crítico.').trim(); }
     if (G.oport && !G.dobrar && !G.flash) G.crit = true;
-    var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : G.fixo ? { total: G.fixo, critico: false, falha: false, texto: G.fixo + ' (fixo)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk), null, G.cm);
+    /* Passos Fantasma do alvo: o primeiro que ataca fica Confuso antes do teste */
+    var fFa = aid && !area && aid !== ator && APP.ficha(aid);
+    if (fFa && fFa.d.combate && fFa.d.combate.fantasma) {
+      APP.mexer(ator, { 'd.cond.confuso': true, 'd.condT.confuso': { t: 2, de: String(pub(aid)).slice(0, 40), por: R.MANOBRAS.fantasma.nome, desde: rodada() } });
+      if (escreve(aid)) gravar(aid, { 'd.combate.fantasma': null });
+      G.extra = (G.extra + ' Passos Fantasma de ' + pub(aid) + ': ficou Confuso.').trim();
+    }
+    var res = cgS ? { total: n(cgS.tot), critico: !!cgS.crit, falha: !!cgS.falha, texto: String(cgS.txt || cgS.tot) + ' (carregado)' } : G.decap ? { total: G.decap.total, critico: false, falha: false, texto: G.decap.texto } : G.fixo ? { total: G.fixo, critico: false, falha: false, texto: G.fixo + ' (fixo)' } : R.teste(c.attr[G.attr], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, G.attr) + n(G.atk), null, G.cm);
     /* crítico no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico) {
@@ -406,6 +458,7 @@
       var rd = R.rolar(G.expr); if (!rd) return null;
       var txt = rd.texto;
       if (G.bonus) { rd.total += G.bonus; txt = txt.replace(/ = -?\d+$/, '') + ' + ' + G.bonus + ' = ' + rd.total; }
+      if (G.meio) { var mm = Math.floor(rd.total / 2); rd.total += mm; txt += ' + metade ' + mm + ' = ' + rd.total; }
       if (G.dobrar) { rd.total *= 2; txt += ' × 2 = ' + rd.total; }
       else if (G.crit) { rd.total *= 2; txt += ' × 2 (crítico) = ' + rd.total; }
       return { v: Math.max(0, rd.total), txt: txt };
@@ -423,7 +476,7 @@
     alvos.forEach(function (x, i) {
       /* Expansão de Domínio letal: o ataque do dono acerta sem rolar e sem reação (Domínio Simples do alvo cancela) */
       var gar = domG && !domSimplesEm(x.id), rx = gar && res.falha ? Object.assign({}, res, { falha: false, texto: res.texto + ' (acerto garantido)' }) : res;
-      var dt = dtPara(ator, x.id), dtUsada = gar ? 0 : dt === null || dt === undefined ? 0 : dt;
+      var dt = dtPara(ator, x.id), dtUsada = gar || G.decap ? 0 : G.dtFixa || (dt === null || dt === undefined ? 0 : dt);
       var ok = rx.falha ? false : rx.critico ? true : rx.total >= dtUsada, dx = dano;
       var opt = { acao: 'ataque', alvo: { id: x.id, nome: pub(x.id), dt: dtUsada }, fx: G.fx, efeito: G.efeito, extra: G.extra, flash: G.flash };
       if (gar) opt.extra = (opt.extra + ' Acerto garantido (Expansão de Domínio).').trim();
@@ -442,6 +495,8 @@
         if (G.sr || gar) opt.sr = true;
         var emp = G.fisica === 'empurrar' ? Math.max(1, Math.min(4, 1 + Math.floor((res.total - dtUsada) / 5))) : area && G.borda ? Math.max(1, Math.min(10, raioQ - x.d)) : G.emp;
         if (G.cond) { opt.cond = G.cond; opt.condT = G.condT; }
+        /* Golpe de Atordoamento: Inconsciente 2 turnos em quem é de grau abaixo, ou no crítico */
+        if (G.meio && (rx.critico || grauAbaixo(ator, x.id))) { opt.cond = 'inconsciente'; opt.condT = 2; }
         if (G.cont) opt.cont = G.cont;
         if (G.tec) opt.tec = true;
         if (G.vamp) opt.vamp = G.vamp;
@@ -579,10 +634,55 @@
       (res ? (ja ? ' Se der, desfaz: ' : ' Se não der: ') + '<b>' + h(res) + '</b>.' : '') + '</p><div class="linha">' +
       '<button class="bt" data-a="reagir" data-v="desviar" data-n="' + h(k) + '">Desviar <small>2d10+' + c.attr.agilidade + '</small></button>' +
       '<button class="bt" data-a="reagir" data-v="bloquear" data-n="' + h(k) + '">Bloquear <small>2d10+' + c.attr.fisico + '</small></button></div>' +
+      (f ? maisReacao(r.alvoId, c, lv, k) : '') +
       '<button class="bt link" data-a="nao-reagir" data-n="' + h(k) + '">' + (ja ? 'Deixar assim' : 'Não reagir') + '</button>' +
       '<p class="nota mini">Dá pra reagir por 25 segundos.' + (sh ? ' Shikigami que reage perde a ação no próximo turno.' : '') + '</p></div>';
   };
+  /* mais jeitos de reagir: Reforçar (depois que o golpe tirou PV) e as manobras de reação que a ficha cumpre */
+  function maisReacao(aid, c, lv, k) {
+    var f = APP.ficha(aid), b = '', dn = lv ? n(lv.v) : 0;
+    function bt(v, t) { return '<button class="bt" data-a="reagir" data-v="' + v + '" data-n="' + h(k) + '">' + t + '</button>'; }
+    if (dn > 0 && c.pea > 0) b += bt('reforcar', 'Reforçar <small>2d10+' + c.attr.jujutsu + ' · PEA tira dano</small>');
+    R.manobras(f.d, c, 'r').forEach(function (id) {
+      var M = R.MANOBRAS[id];
+      if (id === 'reforco' && (dn <= 0 || (APP.recargaTxt && APP.recargaTxt(aid, 'xreforco')))) return;
+      b += bt(id, M.nome + ' <small>' + M.pe + ' PE · ' + (id === 'saltos' ? '+' + c.attr.fisico + ' no Desviar' : M.txt) + '</small>');
+    });
+    return b ? '<div class="linha">' + b + '</div>' : '';
+  }
+  /* Reforçar (reação passiva): 2d10 + Jujutsu contra a execução do ataque dá o limite de PEA; cada PEA tira 1 de dano (2 no crítico).
+     Reforço Automático (manobra): 4 PE, sem teste, tira metade do dano e custa essa metade em PEA. O golpe já entrou: devolve o PV */
+  function reforcar(r, k, auto) {
+    var aid = r.alvoId, f = APP.ficha(aid), c = APP.c(aid), lv = levou(aid, k); if (!f || !APP.pode(f)) return;
+    var dn = lv && n(lv.v) > 0 ? n(lv.v) : 0, livre = Math.max(0, c.atual.pea - (c.livreDoMinimo ? 0 : 1)), o = {}, F, x = null, txt;
+    if (auto) {
+      F = { tira: Math.floor(dn / 2) }; F.pea = F.tira;
+      o['d.dano.pe'] = c.pe - (c.atual.pe - R.MANOBRAS.reforco.pe);
+      if (APP.recargaPor) o['d.recarga.xreforco'] = APP.recargaPor(R.MANOBRAS.reforco.rec);
+      txt = 'Reforço Automático (4 PE, sem teste): tirou ' + F.tira + ' de ' + dn + ' de dano por ' + F.pea + ' PEA.';
+    } else {
+      x = R.teste(c.attr.jujutsu, n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, 'jujutsu'));
+      F = R.reforco(x, n(r.total), dn, livre);
+      txt = 'Jujutsu ' + x.texto + ' contra ' + n(r.total) + ' do ataque. ' + (x.falha ? 'Falha crítica: não reforçou.' :
+        'Até ' + F.lim + ' PEA' + (F.mult > 1 ? ' (crítico: cada um tira 2)' : '') + ': gastou ' + F.pea + ' e tirou ' + F.tira + ' de ' + dn + ' de dano.');
+    }
+    if (F.pea) o['d.dano.pea'] = c.pea - (c.atual.pea - F.pea);
+    var dp = lv && lv.dp !== undefined ? n(lv.dp) : dn, volta = Math.min(F.tira, dp);
+    if (volta > 0 && !c.semPV) { o['d.dano.pv'] = Math.max(0, n(f.d.dano && f.d.dano.pv) - volta); if (lv.pm) o['d.cond.premorte'] = null; }
+    if (F.tira) { o['levou.' + k + '.v'] = dn - F.tira; o['levou.' + k + '.dp'] = Math.max(0, dp - volta); }
+    gravar(aid, o);
+    APP.toast(APP.nome(f, aid) + ': ' + txt);
+    if (APP.estado.folha && APP.estado.folha.tipo === 'rolagem') APP.estado.folha.de = null;
+    return APP.rolagem(aid, auto ? 'Reforço Automático' : 'Reforçar', x ? { total: x.total, texto: txt, critico: x.critico, falha: x.falha } : { total: F.tira, texto: txt }, { acao: 'teste', fx: 'energia' });
+  }
   A.reagir = function (qual, k) {
+    /* manobra junto da reação: confere PE (e o PEA do Reforço Automático) antes de gastar a reação */
+    var M = R.MANOBRAS[qual], r0 = pend[k] && pend[k].r, c0 = r0 && APP.ficha(r0.alvoId) && APP.c(r0.alvoId);
+    if (M && c0 && c0.atual.pe < M.pe) { APP.toast(M.nome + ' gasta ' + M.pe + ' PE e só tem ' + c0.atual.pe + '.'); return; }
+    if (qual === 'reforco' && c0) {
+      var lv0 = levou(r0.alvoId, k), q0 = Math.floor(Math.max(0, n(lv0 && lv0.v)) / 2);
+      if (c0.atual.pea - q0 < (c0.livreDoMinimo ? 0 : 1)) { APP.toast('Reforço Automático custa ' + q0 + ' PEA e só tem ' + c0.atual.pea + '.'); return; }
+    }
     var r = fim(k); if (!r) return;
     var f = APP.ficha(r.alvoId), c = f && APP.c(r.alvoId), at = qual === 'bloquear' ? 'fisico' : 'agilidade';
     APP.fecharPop && APP.fecharPop(k);
@@ -594,9 +694,13 @@
       if (APP.estado.folha && APP.estado.folha.tipo === 'rolagem') APP.estado.folha.de = null;
       return;
     }
+    if (qual === 'reforcar' || qual === 'reforco') return reforcar(r, k, qual === 'reforco');
+    /* Super Salto (+2) e Saltos no Ar (+Físico): pagam o PE e desviam com o bônus */
+    var mb = 0;
+    if (M) { mb = qual === 'salto' ? 2 : c.attr.fisico; APP.mexer(r.alvoId, { 'd.dano.pe': c.pe - (c.atual.pe - M.pe) }); }
     /* Atordoado: teste de Agilidade contra DT 20 fixa */
     var a20 = at === 'agilidade' && D.CONDICOES.some(function (x) { return x.agi20 && f.d.cond && f.d.cond[x.id]; });
-    var rr = APP.rolarTeste(r.alvoId, qual === 'bloquear' ? 'Bloquear' : 'Desviar' + (a20 ? ' (Atordoado, DT 20)' : ''), c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at),
+    var rr = APP.rolarTeste(r.alvoId, qual === 'bloquear' ? 'Bloquear' : (M ? M.nome + ': ' : '') + 'Desviar' + (a20 ? ' (Atordoado, DT 20)' : ''), c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at) + mb,
       { acao: 'reacao', alvo: { id: r.ficha, nome: r.quem, dt: a20 ? 20 : n(r.total) } });
     if (rr && rr.ok) desfazer(r, qual === 'bloquear'); else if (levou(r.alvoId, k)) APP.toast('Não deu: fica como está.');
     if (APP.estado.folha && APP.estado.folha.tipo === 'rolagem') APP.estado.folha.de = null;
@@ -621,6 +725,7 @@
     var pr = como !== 'desviou' ? protecaoPara(aid, r) : null;
     o['levou.' + k] = pr ? { em: n(r.em), v: -2, p: pr.nome } : { em: n(r.em), v: como === 'desviou' ? -1 : n(r.dano) };
     podar(f, o);
+    if (f.d.combate && f.d.combate.fantasma) o['d.combate.fantasma'] = null;
     if (pr) {
       if (n(pr.usos) === 1) o['d.protecao.' + pr.id] = null; else if (n(pr.usos) > 1) o['d.protecao.' + pr.id + '.usos'] = n(pr.usos) - 1;
       gravar(aid, o); APP.toast(nome + ': ' + pr.nome + ' anulou ' + (r.titulo || 'o golpe') + '.'); APP.efeito('gasto');
@@ -644,7 +749,7 @@
     if (r.danoTxt && dn > 0 && !c.semPV) {
       var m = R.mudar(f.d, c, 'pv', -dn, false);
       o['d.dano.pv'] = m.dano; lv.dp = m.dano - n(d.dano && d.dano.pv); msg.push('−' + dn + ' PV (' + m.atual + '/' + c.pv + ')');
-      if (m.eventos.indexOf('premorte') >= 0 && !(d.cond && d.cond.premorte)) { o['d.cond.premorte'] = true; lv.pm = true; msg.push('Pré-Morte'); }
+      if (m.eventos.indexOf('premorte') >= 0 && !(d.cond && d.cond.premorte)) { o['d.cond.premorte'] = true; lv.pm = true; msg.push(d.reflexao ? 'já usou a Reflexão Pré-Morte: morte' : 'Pré-Morte'); }
       if (m.eventos.indexOf('morte') >= 0) msg.push('golpe de 60 ou mais: morte');
       /* Inconsciente acorda ao levar dano (Desmaiado e Pré-Morte não) */
       if (d.cond && d.cond.inconsciente) { o['d.cond.inconsciente'] = null; o['d.condT.inconsciente'] = null; msg.push('acordou'); }
@@ -1111,11 +1216,27 @@
       var bz = cb.barreira && R.barreira(d);
       if (bz && (peaJa - bz.pea < (c0.livreDoMinimo ? 0 : 1) || peJa < bz.pe)) { o['d.combate.barreira'] = null; fim.push(bz.nome + ' (sem energia)'); }
       else if (bz) { peaJa -= bz.pea; peJa -= bz.pe; pagos.push(bz.nome + ' −' + bz.pea + ' PEA' + (bz.pe ? ', −' + bz.pe + ' PE' : '')); }
+      /* Hipervelocidade: 2 PE por turno; sem PE, cai e entra na recarga */
+      if (cb.hiper) {
+        if (peJa < 2) { o['d.combate.hiper'] = null; if (APP.recargaPor) o['d.recarga.xhiper'] = APP.recargaPor(R.MANOBRAS.hiper.rec); fim.push('Hipervelocidade (sem PE)'); }
+        else { peJa -= 2; pagos.push('Hipervelocidade −2 PE'); }
+      }
       if (pagos.length) { o['d.dano.pea'] = c0.pea - peaJa; o['d.dano.pe'] = c0.pe - peJa; APP.toast(APP.nome(f, id) + ': ' + pagos.join(' · ') + '.'); }
     }
     if (!cb.domSimples && n(cb.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(cb.domSimplesRec) <= 1 ? null : n(cb.domSimplesRec) - 1;
     domTique(id, f, c0, o, fim);
     if (n(cb.revQueima) > 0) { o['d.combate.revQueima'] = n(cb.revQueima) <= 1 ? null : n(cb.revQueima) - 1; if (n(cb.revQueima) === 7) fim.push('o dano da Energia Reversa nas técnicas'); }
+    /* Instinto Automático: dura até a vez seguinte de quem usou; depois, recarga */
+    if (cb.instinto && n(cb.instinto) < rod) { o['d.combate.instinto'] = null; if (APP.recargaPor) o['d.recarga.xinstinto'] = APP.recargaPor(R.MANOBRAS.instinto.rec); fim.push('Instinto Automático'); }
+    /* Reflexão Pré-Morte (Humano e Shimuriano, uma vez na vida): no começo de cada vez caído, até 3 vezes, Intelecto DT 18 pra voltar com o PV cheio */
+    var pmR = null, pmOk = false;
+    if (d.cond && d.cond.premorte && c0 && R.reflexao(d)) {
+      var tp = R.teste(c0.attr.intelecto, R.penal(d, 'intelecto')), pmN = n(cb.pmT) + 1;
+      pmOk = !tp.falha && (tp.critico || tp.total >= 18);
+      if (pmOk || pmN >= 3) { o['d.reflexao'] = true; o['d.combate.pmT'] = null; } else o['d.combate.pmT'] = pmN;
+      pmR = { total: tp.total, critico: tp.critico, falha: tp.falha, texto: 'Intelecto ' + tp.texto + ' contra DT 18 (' + pmN + 'ª de 3). ' +
+        (pmOk ? 'Fabricou energia positiva: volta com o PV cheio.' : pmN >= 3 ? 'Não voltou. Agora é com o mestre.' : 'Ainda não.') };
+    }
     var rg = c0 ? R.restRegen(d, c0) : 0;
     /* condição que dá dano sozinha (Queimando 2d6, Envenenado 2d6, Sangrando 2d6, Eletrificado 2d8): no começo da vez, a partir da rodada depois do golpe */
     D.CONDICOES.forEach(function (cd) {
@@ -1157,7 +1278,9 @@
     var pvJ = o['d.dano.pv'] !== undefined ? o['d.dano.pv'] : n(d.dano && d.dano.pv);
     var rgT = rg && c.pv - pvJ > 0 ? 'regenerou ' + rg + ' PV (Restrição)' : '';
     if (rgT) { o['d.dano.pv'] = Math.max(0, pvJ - rg); textos.push(rgT); }
+    if (pmOk) { o['d.dano.pv'] = 0; o['d.cond.premorte'] = null; }
     gravar(id, o);
+    if (pmR) APP.rolagem(id, 'Reflexão Pré-Morte', pmR, { acao: 'teste', fx: 'cura' });
     if (total > 0) {
       var tema = /venen/i.test(temas[0]) ? 'veneno' : /sangr/i.test(temas[0]) ? 'sangue' : /fogo|queim/i.test(temas[0]) ? 'fogo' : /espinh/i.test(temas[0]) ? 'espinho' : /eletr/i.test(temas[0]) ? 'raio' : '';
       APP.rolagem(id, 'Sofreu ' + temas.join(' e '), { total: total, texto: (textos.join(' · ') + (fim.length ? ' · acabou: ' + fim.join(', ') : '')).slice(0, 300) }, { acao: 'dano', fx: tema, quieto: true });

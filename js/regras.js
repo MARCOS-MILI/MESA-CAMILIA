@@ -238,6 +238,9 @@
        PV, PEA e PE totais não mudam (ver docs). Atributo zerado fixo (Restrição) continua zero. */
     var potencial = !!(d.combate && d.combate.potencial);
     if (potencial) D.ATRIBUTOS.forEach(function (at) { if (zera.indexOf(at.id) < 0) a[at.id] += 1; });
+    /* Estado de Hipervelocidade (manobra): +1 de Agilidade pra tudo e Velocidade +5 */
+    var hiper = !!(d.combate && d.combate.hiper);
+    if (hiper) a.agilidade += 1;
 
     /* equipamento */
     /* cada item ocupa o espaço dele vezes a quantidade (sem espaço = 1); mochila soma espaços na bagagem */
@@ -252,7 +255,7 @@
     var bagagem = 3 + a.fisico + mochila;
     if (carga > bagagem) avisos.push('Carregando ' + carga + ' de ' + bagagem + ' na bagagem.');
     var lento = pesada && a.fisico < 5;
-    var vel = 10 + a.agilidade + n(aj.vel) - (lento ? 2 : 0);
+    var vel = 10 + a.agilidade + n(aj.vel) - (lento ? 2 : 0) + (hiper ? 5 : 0);
 
     /* maestria e PM */
     var ma = d.maestria || {};
@@ -472,6 +475,41 @@
     if (k === 'simples') { var m = clamp(n(d.combate && d.combate.barM) || 5, 2, 15); x.m = m; x.dt = 20 - m; x.pea = m - 1; }
     return x;
   }
+  /* Manobras do livro: atributo mínimo e PE. Restrição Amaldiçoada usa qualquer uma.
+     k: g = muda o próximo golpe físico; r = junto da reação; l = liga no Status; a = ação no Status. rec: turnos de recarga */
+  var MANOBRAS = {
+    decepar: { nome: 'Decepar', req: { fisico: 3 }, pe: 5, k: 'g', txt: 'DT 18 pra acertar; acertando, Sangrando até estancar' },
+    repulsao: { nome: 'Golpe de Repulsão', req: { fisico: 4 }, pe: 3, k: 'g', txt: 'lança o alvo 1d6 + Físico metros' },
+    incapacitador: { nome: 'Golpe Incapacitador', req: { fisico: 4 }, pe: 3, k: 'g', txt: 'Lento (Velocidade -2) por 4 turnos' },
+    atordoamento: { nome: 'Golpe de Atordoamento', req: { fisico: 5 }, pe: 3, k: 'g', txt: '+metade do dano; Inconsciente 2 turnos em grau abaixo ou no crítico' },
+    sismico: { nome: 'Impacto Sísmico', req: { fisico: 5 }, pe: 4, k: 'g', txt: 'o dano do golpe em todos a Físico metros' },
+    arremesso: { nome: 'Arremesso Brutal', req: { fisico: 5 }, pe: 4, k: 'g', txt: 'lança a Físico × 3 metros, dano igual aos metros' },
+    decapitar: { nome: 'Decapitar', req: { fisico: 5 }, pe: 8, k: 'g', txt: 'arma cortante e alvo preso (ou você oculto): Intelecto DT 18 e Físico DT 20 zeram o PV' },
+    blitz: { nome: 'SpeedBlitz', req: { fisico: 5, agilidade: 5 }, pe: 12, k: 'g', uso1: true, txt: 'Agilidade DT 18 e o golpe vira ataque de oportunidade; uma vez por combate' },
+    salto: { nome: 'Super Salto', req: { fisico: 4 }, pe: 2, k: 'r', txt: '+2 no Desviar' },
+    saltos: { nome: 'Saltos no Ar', req: { fisico: 5 }, pe: 5, k: 'r', txt: '+Físico no Desviar' },
+    reforco: { nome: 'Reforço Automático', req: { intelecto: 4, agilidade: 3 }, pe: 4, k: 'r', rec: 6, txt: 'sem teste, metade do dano; paga essa metade em PEA' },
+    hiper: { nome: 'Hipervelocidade', req: { fisico: 4, agilidade: 4 }, pe: 2, k: 'l', rec: 7, txt: '+1 Agilidade e Velocidade +5; 2 PE por turno' },
+    instinto: { nome: 'Instinto Automático', req: { intelecto: 4, agilidade: 4 }, pe: 2, k: 'l', rec: 14, txt: 'até a sua próxima vez nada te acerta, a não ser acerto garantido' },
+    fantasma: { nome: 'Passos Fantasma', req: { agilidade: 4 }, pe: 4, k: 'l', rec: 6, txt: 'o primeiro que te atacar fica Confuso' },
+    dash: { nome: 'Dash', req: { agilidade: 4 }, pe: 4, k: 'a', rec: 6, txt: 'Agilidade DT 15: anda mais 2d10 + Agilidade metros nesta rodada' }
+  };
+  function manobras(d, c, k) {
+    return Object.keys(MANOBRAS).filter(function (id) {
+      var M = MANOBRAS[id]; if (k && M.k !== k) return false;
+      return d.pec === 'rac' || Object.keys(M.req).every(function (at) { return n(c.attr[at]) >= M.req[at]; });
+    });
+  }
+  /* Reforçar (reação passiva): x = teste do reforço, y = execução do ataque. Limite de PEA: 5 abaixo, 10 empatado, 20 acima,
+     25 no crítico (cada PEA tira 2). Gasta o que precisa pra tirar o dano, até o limite e o PEA livre. Falha crítica não reforça. */
+  function reforco(x, y, dano, livre) {
+    if (x.falha) return { pea: 0, tira: 0, lim: 0, mult: 1 };
+    var mult = x.critico ? 2 : 1, lim = x.critico ? 25 : x.total > y ? 20 : x.total === y ? 10 : 5;
+    var pea = Math.max(0, Math.min(lim, Math.ceil(n(dano) / mult), n(livre)));
+    return { pea: pea, tira: Math.min(n(dano), pea * mult), lim: lim, mult: mult };
+  }
+  /* Reflexão Pré-Morte: só Humano e Shimuriano que usam energia (Restrição não), uma vez na vida */
+  function reflexao(d) { return (d.especie === 'humano' || d.especie === 'shimuriano') && d.pec !== 'rac' && !d.reflexao; }
   /* Saque Rápido pelo grau (nível 0 a 6): raio em m, quantos cortes e se são críticos. Anti-Domínio 7: 15 m, 1d6 críticos */
   var SAQUE = [[2, '1', false], [3, '1', true], [3, '1', true], [3, '1d4', false], [3, '1d4', false], [5, '1d8', false], [5, '1d8', false]];
   function saque(d, c) {
@@ -866,7 +904,7 @@
 
   g.REGRAS = {
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
-    mudar: mudar, rolar: rolar, teste: teste, aura: aura, ANTI: ANTI, anti: anti, saque: saque, BARR: BARR, barreira: barreira, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
+    mudar: mudar, rolar: rolar, teste: teste, aura: aura, ANTI: ANTI, anti: anti, saque: saque, BARR: BARR, barreira: barreira, MANOBRAS: MANOBRAS, manobras: manobras, reforco: reforco, reflexao: reflexao, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp, subirDano: subirDano,
     acUsado: acUsado, acCabe: acCabe, acFalta: acFalta, recargaFalta: recargaFalta,
     detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,

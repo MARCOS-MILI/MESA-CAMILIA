@@ -61,7 +61,7 @@
     'c-invisivel': { t: 'Invisível', x: 'Não dá pra ver sem habilidade especial. Ataque contra ele tem -4 (no site, +4 na DT). Ataque dele é de oportunidade.' },
     'c-inconsciente': { t: 'Inconsciente', x: 'Não age nem reage. Ataque contra ele tem +4 (no site, -4 na DT) e corpo a corpo que acerta é crítico. Acorda se levar dano.' },
     'c-desmaiado': { t: 'Desmaiado', x: 'PE chegou a 0. Desmaia por 2 rodadas e volta com metade do PE. Fica inconsciente: não age nem reage.' },
-    'c-premorte': { t: 'Pré-Morte', x: 'PV chegou a 0: Reflexão Pré-Morte, inconsciente por 3 turnos. No começo de cada turno, Intelecto DT 18 pra voltar com o PV cheio (uma vez só). Só Humano e Shimuriano têm. Um golpe só de 60 ou mais mata direto.' },
+    'c-premorte': { t: 'Pré-Morte', x: 'PV chegou a 0: Reflexão Pré-Morte, inconsciente por 3 turnos. No começo de cada turno, Intelecto DT 18 pra voltar com o PV cheio (uma vez só). Só Humano e Shimuriano têm. Um golpe só de 60 ou mais mata direto. No site: o teste rola sozinho no começo da vez.' },
 
     /* golpe */
     'g-soco': { t: 'Soco', x: 'Ataque desarmado: (Físico)d4. Acerta se o ataque (2d10 + atributo) for igual ou maior que a Velocidade do alvo; aí ele pode reagir.' },
@@ -70,6 +70,9 @@
     'g-limax': { t: 'Liberação Máxima', x: 'Pede Liberação 4. Uma vez por combate. O botão já rola o teste (2d10 + Jujutsu contra DT 15): passou, liga; não passou, não liga e dá pra tentar de novo. Ligada, a técnica gasta o dobro de PEA e PE, e todos os valores dobram.' },
     'g-cura': { t: 'Cura reversa', x: 'Pra quem tem Energia Reversa. 1d20 + Jujutsu de PV, gastando o mesmo tanto em PEA. Ou 1d6 + Jujutsu de PE, gastando o dobro. Técnica em recarga ganha o botão Energia Reversa: Jujutsu DT 18 tira a recarga; falhou, Intelecto DT 19; falhou de novo, 12 turnos sem técnica e 18 sem domínio. Curandeiro soma 1d12 de graça (avançada 1d20, e cura os outros). Maldição e Mestiço com Liberação 5 têm o Regenerar: PEA vira PV, sem teste. Restrição Amaldiçoada regenera sozinha no começo da vez.' },
     'g-reacao': { t: 'Reações', x: 'Desviar: 2d10 + Agilidade. Bloquear: 2d10 + Físico. A DT é o resultado do ataque, e no empate a reação ganha. Contra-atacar e Intervir custam o próximo turno.' },
+    'g-reforcar': { t: 'Reforçar', x: 'Reação passiva: reforça o corpo onde o golpe vai bater. 2d10 + Jujutsu contra o resultado do ataque: abaixo, até 5 PEA; empatado, até 10; acima, até 20; no crítico, até 25 e cada PEA tira 2 de dano. O PEA gasto é o dano que sai. Só falha na falha crítica. No site: aparece na reação depois que o golpe tirou PV, e o PV volta sozinho.' },
+    'g-manobras': { t: 'Manobras', x: 'Ações do livro que pedem atributo mínimo e custam PE (Restrição Amaldiçoada usa todas). No site: as de golpe ficam em Manobra no próximo golpe (cartão Golpe e Agir com), as de reação aparecem junto do Desviar, e Hipervelocidade, Instinto Automático, Passos Fantasma e Dash ficam no Status. Usar uma manobra é ação completa.' },
+    'g-imbuir': { t: 'Imbuir', x: 'Na arma amaldiçoada: até 18 PEA, +1 no acerto a cada 9. Não junta com o Fortificar. No site: o controle Imbuir aparece quando tem arma amaldiçoada na Bolsa e paga a cada golpe com ela.' },
 
     /* técnicas e limitações */
     't-base': { t: 'Técnica', x: 'Criar custa 1 PT. Base: 10 PEA, 1 PE, 2 m, 2 turnos e 2 efeitos grátis. Cada efeito a mais pede uma limitação. Os PT vêm da Liberação (1 PT por nível).' },
@@ -85,7 +88,7 @@
   };
   var GRUPOS = {
     cond: { t: 'Condições', k: ['c-imobilizado', 'c-congelado', 'c-paralisado', 'c-agarrado', 'c-anulado', 'c-atordoado', 'c-caido', 'c-confuso', 'c-lento', 'c-amedrontado', 'c-cego', 'c-envenenado', 'c-sangrando', 'c-queimando', 'c-eletrificado', 'c-molhado', 'c-surdo', 'c-oculto', 'c-invisivel', 'c-inconsciente', 'c-desmaiado', 'c-premorte'] },
-    golpe: { t: 'Golpe', k: ['g-soco', 'g-fortificar', 'g-flash', 'g-limax', 'g-cura', 'g-reacao'] },
+    golpe: { t: 'Golpe', k: ['g-soco', 'g-fortificar', 'g-imbuir', 'g-flash', 'g-limax', 'g-cura', 'g-reacao', 'g-reforcar', 'g-manobras'] },
     tec: { t: 'Técnicas', k: ['t-base', 't-alcance', 't-melhoria', 't-max', 't-reversao'] },
     lim: { t: 'Limitações', k: ['l-custo', 'l-exaustao', 'l-drenagem', 'l-recarga', 'l-outras'] }
   };
