@@ -1363,6 +1363,28 @@ async function rodar(largura) {
   await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, { 'd.maestria.antidominio': 0, 'd.antidom': null, 'd.equip.tka': null, 'd.combate.domSimples': null, 'd.combate.domSimplesRec': null, 'd.combate.luar': null, 'd.combate.amplif': null });
     APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.dano.pea': 0, 'd.ajuste.vel': 0, 'd.tecnicas.tz': null }); }, ids); await p.waitForTimeout(450);
 
+  // Barreiras: a Simples liga (−4 PEA), a peça leva o anel e a DT, paga na vez; romper desfaz; a Pura corta pela metade o dano de maldição dentro dela
+  await pertoDoPj();
+  const brEsp = await p.evaluate((n) => APP.ficha(n).d.especie, ids.npc);
+  await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, { 'd.maestria.barreiras': 6, 'd.combate.barreira': null, 'd.combate.barM': null }); }, ids);
+  await p.goto(srv.url + '#/f/' + ids.pj + '/combate'); await p.waitForSelector('.ficha .chip.bar[data-v="simples"]');
+  await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); }); await quadro(p);
+  const br0 = await p.evaluate((i) => APP.c(i).atual.pea, ids.pj);
+  await clicar(p, '.ficha .chip.bar[data-v="simples"]'); await p.waitForTimeout(900);
+  const br1 = await p.evaluate((a) => ({ pea: APP.c(a.pj).atual.pea, bar: APP.estado.tokens[a.tk].bar, on: (APP.ficha(a.pj).d.combate || {}).barreira }), { pj: ids.pj, tk });
+  ok(br1.on === 'simples' && br0 - br1.pea === 4 && /^simples\|\d+\|15$/.test(br1.bar || '') && await p.isVisible('.ficha .chip.bar.on'), 'Barreira Simples: −4 PEA, ligada, e a peça leva o raio e a DT 15 (' + br1.bar + ')');
+  await p.evaluate((pj) => APP.tique({ rodada: 86, turno: 0, ordem: [{ id: pj }] }, { rodada: 85 }), ids.pj); await p.waitForTimeout(300);
+  ok(await p.evaluate((i) => APP.c(i).atual.pea, ids.pj) === br1.pea - 4, 'a Barreira Simples paga 4 PEA de novo na vez');
+  await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
+  ok(await p.$('.tk .tk-bar.bar-simples') !== null, 'o anel da barreira aparece em volta da peça no mapa');
+  const brR = await p.evaluate((a) => { Math.random = () => 0.99; const r = APP.atacar(a.npc, a.pj, { tipo: 'romper' }); Math.random = window.__r; return { ok: r && r.ok, on: (APP.ficha(a.pj).d.combate || {}).barreira }; }, ids);
+  ok(brR.ok && !brR.on, 'romper a barreira (Físico ou Jujutsu contra a DT) desfaz ela');
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.combate.barreira': 'pura' }); APP.mexer(a.npc, { 'd.especie': 'maldicao', 'd.combate.fort': 0 }); }, ids); await p.waitForTimeout(900);
+  const brP = await p.evaluate((a) => { Math.random = () => 0.5; const r = APP.atacar(a.npc, a.pj, { tipo: 'golpe', qual: 'punho' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r;
+    const lv = Object.values(APP.ficha(a.pj).levou || {}).sort((x, y) => y.em - x.em)[0] || {}; return { dano: r && r.dano, v: lv.v, bar: APP.estado.tokens[a.tk].bar }; }, Object.assign({ tk }, ids));
+  ok(/^pura\|/.test(brP.bar || '') && brP.dano > 1 && brP.v === Math.floor(brP.dano / 2), 'Barreira Pura: o golpe da maldição dentro dela sai pela metade (' + brP.dano + ' vira ' + brP.v + ')');
+  await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, { 'd.maestria.barreiras': 0, 'd.combate.barreira': null }); APP.mexer(a.npc, { 'd.especie': a.esp, 'd.dano.pv': 0 }); }, Object.assign({ esp: brEsp }, ids)); await p.waitForTimeout(900);
+
   // Expansão de Domínio: cartão na aba Técnicas, textura própria, Expandir (Jujutsu DT 18), mapa de todo mundo no tema, efeito pra todos, acerto garantido, fecha e recarga
   // travado pela Maestria: sem Barreiras 3 nada (nem o mestre expande); com 3 só a incompleta; modelos do livro preenchem o cartão
   await p.evaluate((i) => APP.mexer(i, { 'd.maestria.barreiras': 0, 'd.dominio': { nome: 'Jardim de Teste', tipo: 'imediato' } }), ids.pj); await p.waitForTimeout(450);
@@ -1509,7 +1531,9 @@ async function rodar(largura) {
   ok(!acS.p && /Soltar Lança Teste/.test(acS.txt) && !((await p.evaluate((pj) => APP.ficha(pj).d.carga, ids.pj)) || {}).tc && await p.evaluate((pj) => APP.c(pj).atual.pea, ids.pj) === peaC1, 'Soltar é livre: não gasta ação nem PEA');
   await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
   // Carregamento: carrega (Principal) e, esperando, o dano sobe uma categoria por rodada (até o limite)
+  await p.evaluate(() => { Math.random = () => 0.99; });
   await clicar(p, '.ficha [data-a="usar"][data-v="tg"]'); await p.waitForTimeout(150);
+  await p.evaluate(() => { Math.random = window.__r; });
   ok(((await p.evaluate((pj) => APP.ficha(pj).d.carga, ids.pj)) || {}).tg && (await acPj()).p === 1, 'Carregar paga agora e gasta a Principal');
   await p.evaluate(() => { APP.estado.palco = null; APP.estado.folha = null; APP.render(); });
   await vezPj(true); await vezPj(true); await comoJog(false);

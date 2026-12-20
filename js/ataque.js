@@ -246,6 +246,7 @@
     if (tv.agir) { APP.toast(APP.nome(f, ator) + ' está ' + nomeCond(tv.por[0]) + ': não pode agir agora.'); return null; }
     if ((s.tipo === 'rev' || s.tipo === 'cura') && tv.por.indexOf('anulado') >= 0) { APP.toast(APP.nome(f, ator) + ' está Anulado: não usa Energia Reversa.'); return null; }
     if (s.tipo === 'cura') return curarToque(ator, aid, f, c);
+    if (s.tipo === 'romper') return APP.romper(ator, aid);
     var bq = s.tipo === 'tec' && APP.domBloqueia(ator);
     if (bq) { APP.toast('Dentro da Expansão de Domínio de ' + bq + ', só o dono usa técnica inata. Soco, arma e Físico ainda dá.'); return null; }
     var domG = domGarantido(ator);
@@ -542,6 +543,7 @@
   }
   APP.resolver = function (r, proprio) {
     if (r && r.acao === 'vamp') return curarDe(r);
+    if (r && r.acao === 'teste' && r.ok && r.alvoId && /^Romper /.test(r.titulo || '')) return romperDe(r);
     if (!r || r.acao !== 'ataque' || !r.ok || !r.alvoId) return;
     var k = marca(r), f = APP.ficha(r.alvoId);
     if (pend[k] || feito[k] || (!f && !tokDe(r.alvoId))) return;
@@ -635,6 +637,8 @@
       dn = Math.floor(dn * (d.especie === 'maldicao' ? 2 : d.especie === 'mestico' ? 1.5 : 0)); lv.v = dn;
       if (!dn) msg.push('energia positiva não fere quem é vivo');
     }
+    var fa = r.ficha && APP.ficha(r.ficha);
+    if (dn > 0 && fa && fa.d.especie === 'maldicao' && puraSobre(r.ficha)) { dn = Math.floor(dn / 2); lv.v = dn; msg.push('Barreira Pura: metade'); }
     var adM = antiDef(aid, r, d);
     if (adM && adM.metade && dn > 0) { dn = Math.floor(dn / 2); lv.v = dn; msg.push(adM.nome + ': metade'); }
     if (r.danoTxt && dn > 0 && !c.semPV) {
@@ -877,6 +881,30 @@
     return APP.rolagem(aid, 'Cura reversa', { total: q, texto: 'De ' + APP.nome(f, ator) + ': ' + r.texto + (bon ? ' + Curandeiro ' + bon.texto : '') + ' · custou ' + r.total + ' PEA' },
       { acao: 'vamp', de: null, fx: 'cura', ap: ja, dano: q, danoTxt: String(q), quem: APP.nome(f, ator), alvo: { id: aid, nome: pub(aid) } });
   }
+  /* ---------- romper barreira: Físico ou Jujutsu (o maior) contra a DT dela; a DT vem na peça de quem ergueu (bar = 'tipo|quadrados|DT') ---------- */
+  APP.romper = function (ator, aid) {
+    var f = APP.ficha(ator), c = APP.c(ator), pc = APP.pecaDe && APP.pecaDe(aid), b = pc && String(pc.t.bar || '').split('|');
+    if (!f || !c || !b || !n(b[2])) return null;
+    var at = c.attr.fisico >= c.attr.jujutsu ? 'fisico' : 'jujutsu', dt = n(b[2]), nm = (R.BARR[b[0]] || {}).nome || 'Barreira';
+    var t = R.teste(c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at));
+    var r = APP.rolagem(ator, 'Romper ' + nm, { total: t.total, texto: (at === 'fisico' ? 'Físico ' : 'Jujutsu ') + t.texto + ' contra DT ' + dt, critico: t.critico, falha: t.falha }, { acao: 'teste', fx: 'impacto', alvo: { id: aid, nome: pub(aid), dt: dt } });
+    APP.toast(r.ok ? nm + ' de ' + nomeF(aid) + ' rompida.' : 'A ' + nm + ' aguentou (' + t.total + ' contra DT ' + dt + ').');
+    if (r.ok && escreve(aid)) romperJa(aid);
+    return r;
+  };
+  function romperJa(aid) { var f = APP.ficha(aid); if (f && f.d.combate && f.d.combate.barreira) gravar(aid, { 'd.combate.barreira': null }); }
+  function romperDe(r) {
+    var k = marca(r); if (feito[k] || Date.now() - n(r.em) > 120000) return; feito[k] = true;
+    if (autoridade(r.alvoId) || ((APP.gm || APP.visaoJog) && escreve(r.alvoId))) romperJa(r.alvoId);
+  }
+  /* Barreira Pura: quem está no raio dela (pela peça de quem ergueu) */
+  function puraSobre(fid) {
+    var T = APP.estado.tokens || {};
+    return Object.keys(T).some(function (k) {
+      var t = T[k], b = String(t.bar || '').split('|'); if (b[0] !== 'pura' || !t.ficha) return false;
+      var q = APP.distancia ? APP.distancia(t.ficha, fid) : null; return q !== null && q <= n(b[1]);
+    });
+  }
   /* rolagem 'vamp' de outro aparelho: quem manda na ficha de quem usou cura (o mestre, de reserva) */
   function curarDe(r) {
     var k = marca(r), g = r.ficha && APP.ficha(r.ficha); if (!g || feito[k] || !(n(r.dano) > 0)) return;
@@ -1079,6 +1107,10 @@
         }
         peaJa -= M.pea; peJa -= pe; pagos.push(M.nome + ' −' + M.pea + ' PEA, −' + pe + ' PE');
       });
+      /* barreira ligada (Simples, Cortina, Vazia, Pura): paga junto; sem energia, se desfaz */
+      var bz = cb.barreira && R.barreira(d);
+      if (bz && (peaJa - bz.pea < (c0.livreDoMinimo ? 0 : 1) || peJa < bz.pe)) { o['d.combate.barreira'] = null; fim.push(bz.nome + ' (sem energia)'); }
+      else if (bz) { peaJa -= bz.pea; peJa -= bz.pe; pagos.push(bz.nome + ' −' + bz.pea + ' PEA' + (bz.pe ? ', −' + bz.pe + ' PE' : '')); }
       if (pagos.length) { o['d.dano.pea'] = c0.pea - peaJa; o['d.dano.pe'] = c0.pe - peJa; APP.toast(APP.nome(f, id) + ': ' + pagos.join(' · ') + '.'); }
     }
     if (!cb.domSimples && n(cb.domSimplesRec) > 0) o['d.combate.domSimplesRec'] = n(cb.domSimplesRec) <= 1 ? null : n(cb.domSimplesRec) - 1;

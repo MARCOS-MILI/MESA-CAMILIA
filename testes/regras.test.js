@@ -559,5 +559,15 @@ t('Anti-Domínio: o que cada nível abre, Saque Rápido pelo grau e travas', fun
   q.combate = { petala: true }; assert.ok(R.travas(q).mover && !R.travas(q).tec);
 });
 
+t('Barreiras: custo, raio e DT pra romper; Barreira Simples muda de tamanho', function () {
+  var d = R.nova();
+  assert.deepStrictEqual([R.barreira(d, 'simples').pea, R.barreira(d, 'simples').m, R.barreira(d, 'simples').dt], [4, 5, 15]);
+  d.combate = { barM: 2 }; assert.deepStrictEqual([R.barreira(d, 'simples').pea, R.barreira(d, 'simples').dt], [1, 18], '3 m a menos: +3 DT, −3 PEA');
+  d.combate = { barM: 1 }; assert.strictEqual(R.barreira(d, 'simples').dt, 18, 'no máximo +3');
+  d.combate = { barM: 8 }; assert.deepStrictEqual([R.barreira(d, 'simples').pea, R.barreira(d, 'simples').dt], [7, 12]);
+  assert.deepStrictEqual([R.barreira(d, 'cortina').pea, R.barreira(d, 'cortina').dt, R.barreira(d, 'pura').pe, R.barreira(d, 'vazia').m], [6, 18, 4, 0]);
+  d.combate.barreira = 'pura'; assert.strictEqual(R.barreira(d).id, 'pura'); assert.strictEqual(R.barreira(R.nova()), null);
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

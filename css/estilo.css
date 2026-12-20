@@ -1169,6 +1169,12 @@ body[data-tela="mapa"] .vez-l { display: none; }
 .tk-preso small { position: absolute; right: -7px; bottom: -5px; font: 700 10px/1 var(--f-tit); background: #000; color: #fff; border-radius: 6px; padding: 1px 3px; }
 .tk-preso { position: absolute; top: -6px; left: -6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #7d0b20; color: #fff; font: 700 13px/1 var(--f-k); font-style: normal; box-shadow: 0 0 0 2px #000; pointer-events: none; }
 .tk-shk { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #2a1450; color: #d9c8ff; font: 700 12px/1 var(--f-k); font-style: normal; box-shadow: 0 0 0 2px #000; pointer-events: none; }
+.tk-bar { position: absolute; z-index: -1; border-radius: 50%; border: 2px dashed rgba(167, 139, 250, .75); background: radial-gradient(circle, rgba(124, 92, 255, .04) 60%, rgba(124, 92, 255, .14)); pointer-events: none; }
+.tk-bar.bar-cortina { border: 3px solid rgba(20, 16, 40, .85); background: rgba(6, 4, 18, .38); }
+.tk-bar.bar-pura { border: 1px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .03); }
+.chip.bar { width: 100%; justify-content: center; margin-top: 8px; border-radius: 4px; }
+.chip.bar small { opacity: .75; margin-left: 6px; }
+.chip.bar.on { background: #241a4a; border-color: #a78bfa; color: #ece6ff; }
 .tk-peca.tk-sh { --anel: #5ee0c8; }
 .tk.tk-sh .tk-f { inset: 14%; background: radial-gradient(circle at 40% 35%, #1d3a40, #08121a); }
 .sh-pre { border-left: 2px solid var(--violeta); padding-left: 10px; margin: 8px 0; }

@@ -155,7 +155,7 @@
       lm += n(cb.domSimplesRec) > 0 && !cb.domSimples ? '<button class="chip dom" disabled>Domínio Simples: recarga de ' + n(cb.domSimplesRec) + ' turno' + (n(cb.domSimplesRec) > 1 ? 's' : '') + '</button>' :
         '<button class="chip dom' + (cb.domSimples ? ' on' : '') + '" data-a="dom-simples" aria-pressed="' + !!cb.domSimples + '">' + (cb.domSimples ? 'Domínio Simples ligado: acerto garantido não vale em você. Desligar' : 'Domínio Simples <small>8 PEA · 2 PE por rodada</small>' + tg(id, { tipo: 'domsimples' })) + '</button>';
     }
-    lm += antiHtml(id, c, d, cb);
+    lm += antiHtml(id, c, d, cb) + barHtml(id, d, cb);
     var html = APP.subiuHtml(id) + (APP.atualizarHtml ? APP.atualizarHtml(id) : '') + (APP.acoesHtml ? APP.acoesHtml(id) : '') + U.cartao('命', 'Status', (APP.travaHtml ? APP.travaHtml(id) : '') + '<div class="sts">' + st + '</div>' + lm, 'status');
     if (APP.dominiosHtml) html += APP.dominiosHtml(id);
 
@@ -256,6 +256,33 @@
     });
     return b;
   }
+  /* Técnicas de Barreira: um botão por barreira que a Maestria abre (1 Simples, 2 Cortina, 5 Vazia, 6 Pura); uma ligada por vez */
+  function barHtml(id, d, cb) {
+    var nv = n(d.maestria && d.maestria.barreiras), b = '';
+    Object.keys(R.BARR).forEach(function (k) {
+      var B = R.barreira(d, k), on = cb.barreira === k; if (nv < B.nv) return;
+      b += '<button class="chip bar' + (on ? ' on' : '') + '" data-a="barreira" data-v="' + k + '" aria-pressed="' + on + '">' + B.nome + (on ? ' ligada' + (B.m ? ', ' + B.m + ' m' : '') + (B.dt ? ', DT ' + B.dt + ' pra romper' : '') + ': ' + B.txt + '. Desfazer' :
+        ' <small>' + B.pea + ' PEA' + (B.pe ? ' · ' + B.pe + ' PE' : '') + ' por turno' + (B.m ? ' · ' + B.m + ' m' : '') + '</small>' + tg(id, { tipo: 'barreira', id: k })) + '</button>';
+    });
+    if (cb.barreira === 'vazia') b += '<button class="chip bar" data-a="barreira" data-v="moldar">Moldar a Barreira Vazia <small>Jujutsu DT 18</small></button>';
+    if (nv >= 1) b += '<div class="grade2">' + U.campo('Barreira Simples (metros)', 'combate.barM', n(cb.barM) || 5, { num: true, min: 2, max: 15 }) + '<p class="nota mini">Cada metro a menos: +1 na DT pra romper e −1 PEA por turno. A mais: o contrário.</p></div>';
+    return b;
+  }
+  A.barreira = function (v, x, el) {
+    var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cb = f.d.combate || {};
+    if (v === 'moldar') {
+      var t = R.teste(c.attr.jujutsu, n(cb.bonus) + R.penal(f.d, 'jujutsu')), ok = !t.falha && (t.critico || t.total >= 18);
+      return APP.rolagem(id, 'Barreira Vazia: moldar', { total: t.total, texto: 'Jujutsu ' + t.texto + ' contra DT 18. ' + (ok ? 'Moldou a dimensão.' : 'Não conseguiu mudar a dimensão.'), critico: t.critico, falha: t.falha }, { acao: 'teste' });
+    }
+    var B = R.barreira(f.d, v); if (!B) return;
+    if (cb.barreira === v) { APP.set(id, 'combate.barreira', null); APP.toast(B.nome + ' desfeita.'); return; }
+    if (n(f.d.maestria && f.d.maestria.barreiras) < B.nv) return;
+    if (c.atual.pea - B.pea < (c.livreDoMinimo ? 0 : 1)) { APP.toast('PEA insuficiente pra ' + B.nome + ' (' + B.pea + ').'); return; }
+    if (c.atual.pe < B.pe) { APP.toast('PE insuficiente pra ' + B.nome + ' (' + B.pe + ').'); return; }
+    APP.mexer(id, { 'd.dano.pea': c.pea - (c.atual.pea - B.pea), 'd.dano.pe': c.pe - (c.atual.pe - B.pe), 'd.combate.barreira': v });
+    APP.efeito('gasto');
+    APP.toast(B.nome + ': −' + B.pea + ' PEA' + (B.pe ? ', −' + B.pe + ' PE' : '') + '. ' + B.txt.charAt(0).toUpperCase() + B.txt.slice(1) + (B.m ? ' (' + B.m + ' m em volta, aparece no mapa)' : '') + '. Paga de novo a cada vez sua.');
+  };
   A.anti = function (v, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), c = APP.c(id), cb = f.d.combate || {}, M = R.ANTI[v];
     if (v === 'saque' || v === 'lua') {

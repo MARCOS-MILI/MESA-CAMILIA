@@ -328,7 +328,7 @@
     var E = APP.estado, ator = atorPadrao(l), f = APP.ficha(ator), c = APP.c(ator), d = f.d, dt = APP.dtDe(alvoId);
     var aba = E.agirAba || 'ataque', av = h(alvoId), tv = R.travas(d);
     /* longe demais pra essa ação: fica apagada, com a distância */
-    var sDe = function (v) { var p = String(v).split(':'), a = p.slice(1).join(':'); return p[0] === 'golpe' ? { tipo: 'golpe', qual: a } : p[0] === 'flash' ? { tipo: 'golpe', qual: 'punho' } : p[0] === 'usar' ? { tipo: 'tec', id: p[1], forma: p[2] || '' } : p[0] === 'fisica' ? { tipo: 'fisica', id: a } : p[0] === 'marcial' ? { tipo: 'marcial', id: a } : p[0] === 'rev' || p[0] === 'cura' || p[0] === 'lua' || p[0] === 'saque' ? { tipo: p[0] } : null; };
+    var sDe = function (v) { var p = String(v).split(':'), a = p.slice(1).join(':'); return p[0] === 'golpe' ? { tipo: 'golpe', qual: a } : p[0] === 'flash' ? { tipo: 'golpe', qual: 'punho' } : p[0] === 'usar' ? { tipo: 'tec', id: p[1], forma: p[2] || '' } : p[0] === 'fisica' ? { tipo: 'fisica', id: a } : p[0] === 'marcial' ? { tipo: 'marcial', id: a } : p[0] === 'rev' || p[0] === 'cura' || p[0] === 'lua' || p[0] === 'saque' || p[0] === 'romper' ? { tipo: p[0] } : null; };
     var bt = function (v, cls, corpo, off) {
       var s = sDe(v), lg = s && APP.longe ? APP.longe(ator, alvoId, s) : '';
       if (lg) { off = true; corpo = corpo.replace(/<\/small>$/, ' · ' + h(lg) + '</small>'); if (corpo.indexOf('<small>') < 0) corpo += ' <small>' + h(lg) + '</small>'; }
@@ -378,12 +378,14 @@
         }).join('');
       }).join('') + '</div><p class="nota mini">Técnica de ataque rola o acerto (Jujutsu) e, se acertar, aplica tudo no alvo. A que protege fica ligada em quem usou e anula técnica de Jujutsu que acertar. As outras só gastam e avisam a mesa.</p>' : '<p class="nota">Nenhuma técnica nesta ficha.</p>';
     } else {
-      html += '<div class="tp-lista">' + D.FISICAS.map(function (a) { return bt('fisica:' + a.id, 'bt', h(a.nome) + ' <small>' + h(a.txt) + '</small>'); }).join('') + '</div>' +
+      var bb = String(t.bar || '').split('|'), bn = Number(bb[2]) && (R.BARR[bb[0]] || {}).nome;
+      html += '<div class="tp-lista">' + D.FISICAS.map(function (a) { return bt('fisica:' + a.id, 'bt', h(a.nome) + ' <small>' + h(a.txt) + '</small>'); }).join('') +
+        (bn ? bt('romper', 'bt', 'Romper a ' + h(bn) + ' <small>DT ' + Number(bb[2]) + ' · Físico ou Jujutsu, o maior</small>') : '') + '</div>' +
         '<p class="nota mini">Acerto com Físico (2d10 + ' + c.attr.fisico + ') contra a DT. Ele ainda pode desviar ou bloquear.</p>';
     }
     return html + '</div>';
   };
-  var PODE = { teste: true, golpe: true, flash: true, usar: true, fisica: true, marcial: true, rev: true, cura: true, lua: true, saque: true };
+  var PODE = { teste: true, golpe: true, flash: true, usar: true, fisica: true, marcial: true, rev: true, cura: true, lua: true, saque: true, romper: true };
   A.agir = function (v, alvoId, el) {
     var E = APP.estado, ator = APP.fichaDe(el), p = String(v).split(':'), tipo = p[0], arg = p.slice(1).join(':');
     if (!PODE[tipo] || !controla(ator) || !alvoId) return;
@@ -391,6 +393,7 @@
     E.dtOutra = Object.assign({}, E.dtOutra); delete E.dtOutra[ator];
     if (tipo === 'fisica' || tipo === 'marcial') APP.atacar(ator, alvoId, { tipo: tipo, id: arg });
     else if (tipo === 'rev' || tipo === 'cura' || tipo === 'lua' || tipo === 'saque') APP.atacar(ator, alvoId, { tipo: tipo });
+    else if (tipo === 'romper') APP.atacar(ator, alvoId, { tipo: 'romper' });
     else if (A[tipo]) A[tipo](arg, undefined, el);
     APP.render();
   };

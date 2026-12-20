@@ -24,12 +24,12 @@
     'm-antidominio-7': { t: 'Saque Rápido no potencial máximo', x: 'O Saque Rápido no topo: 15 m de raio e 1d6 cortes críticos.' },
 
     /* Barreiras */
-    'm-barreiras-1': { t: 'Barreira Simples', x: '4 PEA por turno, 5 m, DT 15 pra romper. Protege quem está dentro. Cada metro a menos: +1 na DT e -1 PEA (até +3); cada metro a mais, o contrário.' },
-    'm-barreiras-2': { t: 'Cortina', x: '6 PEA por turno, 30 m. Esconde a área de quem não é feiticeiro e faz noite, o que obriga maldição a aparecer. DT 18 do lado forte e 12 do fraco. Dá pra pôr condições por voto (quem é barrado por voto rompe com DT 20).' },
+    'm-barreiras-1': { t: 'Barreira Simples', x: '4 PEA por turno, 5 m, DT 15 pra romper. Protege quem está dentro. Cada metro a menos: +1 na DT e -1 PEA (até +3); cada metro a mais, o contrário. No site: botão Barreira Simples no Status, com o campo dos metros; a peça ganha o anel no mapa e paga sozinha na sua vez.' },
+    'm-barreiras-2': { t: 'Cortina', x: '6 PEA por turno, 30 m. Esconde a área de quem não é feiticeiro e faz noite, o que obriga maldição a aparecer. DT 18 do lado forte e 12 do fraco. Dá pra pôr condições por voto (quem é barrado por voto rompe com DT 20). No site: botão Cortina no Status (DT 18; o lado fraco e os votos ficam com o mestre).' },
     'm-barreiras-3': { t: 'Expansão de Domínio incompleta', x: 'Pede Semi-Grau 1. Ação completa, DT 18. A de efeito imediato vira só o domo preto (120% e acerto garantido, sem o efeito pronto). A de terreno tem o efeito, mas sem acerto garantido, com 20 m fixos. Custa mais PE que a completa.' },
     'm-barreiras-4': { t: 'Expansão de Domínio completa', x: 'Pede Grau Especial. Ação completa, DT 18. Acerto garantido (sem rolar, sem desvio) e 120% de potencial pro dono, e só ele usa técnica inata lá dentro. Efeito imediato: 16 PEA e 4 PE por turno. Terreno: 22 PEA e 6 PE por rodada. Raio de 40 m. Depois, 8 turnos sem técnica inata.' },
-    'm-barreiras-5': { t: 'Barreira Vazia', x: '16 PEA e 2 PE por rodada. Uma dimensão vazia que você molda por dentro (mudar: Jujutsu DT 18). Não dá os bônus da expansão.' },
-    'm-barreiras-6': { t: 'Barreira Pura', x: '25 PEA e 4 PE por rodada, 100 m, invisível. Não impede a passagem, mas o dano de espíritos lá dentro cai pela metade, e os testes de Jujutsu ficam 2 mais fáceis pra feiticeiros e 2 mais difíceis pra maldições.' },
+    'm-barreiras-5': { t: 'Barreira Vazia', x: '16 PEA e 2 PE por rodada. Uma dimensão vazia que você molda por dentro (mudar: Jujutsu DT 18). Não dá os bônus da expansão. No site: botão Barreira Vazia no Status, e Moldar rola o Jujutsu DT 18.' },
+    'm-barreiras-6': { t: 'Barreira Pura', x: '25 PEA e 4 PE por rodada, 100 m, invisível. Não impede a passagem, mas o dano de espíritos lá dentro cai pela metade, e os testes de Jujutsu ficam 2 mais fáceis pra feiticeiros e 2 mais difíceis pra maldições. No site: botão Barreira Pura no Status; golpe de maldição em quem está dentro já sai pela metade.' },
 
     /* Shikigamis */
     'm-shikigami-1': { t: 'Criar shikigami simples [1]', x: 'Cria o primeiro shikigami, no estágio Simples. Invocar custa 6 PEA e 2 PE, e ele tem 1 ação. Se for destruído, fica 6 turnos sem voltar.' },

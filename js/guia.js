@@ -46,6 +46,7 @@
       '**Anulado** não usa técnica nem Jujutsu, mas anda, soca e usa arma.',
       'Flash Negro dá **120% de potencial** (+1 em todos os atributos até o fim do combate) e tira 1 turno das suas recargas.',
       'Quem tem **Anti-Domínio 1** na Maestria ganha o botão **Domínio Simples** no Status: ligar gasta 8 PEA e 2 PE, e paga de novo a cada vez sua. Ligado, acerto garantido não vale em você, mas você não usa técnica. Desligar dá 2 turnos de recarga. Com mais Anti-Domínio aparecem ali o **Saque Rápido**, a **Lua Nebulosa**, o **Luar da Noite** e a técnica escolhida na Maestria (Amplificação, Cesta de Vime ou Pétala Decadente), cada uma cobrando sozinha na sua vez.',
+      'Com **Barreiras** na Maestria aparecem no Status a **Barreira Simples**, a **Cortina**, a **Barreira Vazia** e a **Barreira Pura**. Ligar paga na hora e de novo a cada vez sua; a sua peça ganha um anel no mapa. Quem está fora toca na sua peça e usa **Romper** na aba Físico (Físico ou Jujutsu contra a DT da barreira).',
       'Técnica que protege (armadura, orbe) fica ligada embaixo das condições depois do **Usar**: técnica de Jujutsu que te acertar é anulada sozinha. Soco e arma passam. **Desligar** tira. Se ela tem Drenagem, gasta PEA no começo da sua vez e desliga quando o PEA acaba.',
       'Técnica com mais de um jeito de usar (**Formas de usar**, na aba Técnicas) mostra um botão por forma. A forma que carrega tem **Carregar**: rola e paga na hora, e na sua vez seguinte vira **Soltar**, que acerta com o resultado guardado, sem pagar de novo.'
     ]],

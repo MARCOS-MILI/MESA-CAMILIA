@@ -233,7 +233,12 @@
     return '<div class="' + cls + '" data-tk="' + h(id) + '" data-key="tk' + h(id) + '" style="width:' + lado + 'px;height:' + lado + 'px;' + onde(id, p) + '">' +
       '<div class="tk-f">' + (foto ? '<img src="' + foto + '" alt="" draggable="false">' : '<span>' + h(nome.trim().charAt(0).toUpperCase() || '?') + '</span>') + '</div>' +
       barra + (travada(t) ? '<i class="tk-preso" aria-label="Preso">縛' + (presoN(t) > 1 ? '<small>' + presoN(t) + '</small>' : '') + '</i>' : '') +
-      (t.fsh ? '<i class="tk-shk" aria-label="Shikigami">式</i>' : '') + '<b class="tk-n">' + h(nome) + '</b></div>';
+      (t.fsh ? '<i class="tk-shk" aria-label="Shikigami">式</i>' : '') + barAnel(t, lado) + '<b class="tk-n">' + h(nome) + '</b></div>';
+  }
+  /* anel da barreira em volta da peça de quem ergueu */
+  function barAnel(t, lado) {
+    var b = String(t.bar || '').split('|'), q = Number(b[1]) || 0; if (!q) return '';
+    return '<i class="tk-bar bar-' + h(b[0]) + '" aria-hidden="true" style="width:' + (lado + 2 * q * C) + 'px;height:' + (lado + 2 * q * C) + 'px;left:' + (-q * C) + 'px;top:' + (-q * C) + 'px"></i>';
   }
   /* mira (mira.js): quem dá pra atingir acende, o resto apaga; em volta de quem age, o alcance */
   var MIRA = null;
@@ -941,6 +946,9 @@
       var dt = dtDe(f, t.ficha);
       if (t.dt !== dt.dt) o.dt = dt.dt;
       if ((t.preso === true) !== dt.preso) o.preso = dt.preso;
+      /* barreira ligada: a peça leva o tipo, o raio em quadrados e a DT pra romper (todo mundo vê o anel e pode tentar romper) */
+      var bz = f.d.combate && f.d.combate.barreira ? g.REGRAS.barreira(f.d) : null, bs = bz && bz.m ? bz.id + '|' + APP.quadrados(bz.m) + '|' + (bz.dt || 0) : '';
+      if ((t.bar || '') !== bs) o.bar = bs;
       if ((t.fotoDe || '') !== sig && !fazendo[id]) {
         if (!APP.img(f.d.foto)) { o.foto = ''; o.fotoDe = sig; }
         else {

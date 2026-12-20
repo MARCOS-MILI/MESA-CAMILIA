@@ -62,6 +62,8 @@
     else if (s.tipo === 'cura') q = { t: 'p', nome: 'Cura reversa' };
     else if (s.tipo === 'rev') q = { t: 'p', nome: 'Energia Reversa' };
     else if (s.tipo === 'lua') q = { t: 'p', nome: 'Lua Nebulosa' };
+    else if (s.tipo === 'barreira') q = { t: 'p', nome: (R.BARR[s.id] || {}).nome || 'Barreira' };
+    else if (s.tipo === 'romper') q = { t: 'p', nome: 'Romper barreira' };
     else if (s.tipo === 'anti') q = { t: 'p', nome: s.id === 'luar' ? 'Luar da Noite' : (R.ANTI[s.id] || {}).nome || 'Anti-Domínio' };
     else if (s.tipo === 'domsimples') q = { t: 'p', nome: 'Domínio Simples' };
     else if (s.tipo === 'expandir') q = { t: 'k', nome: 'Expansão de Domínio' };
@@ -157,6 +159,7 @@
   embrulhar('cura', function (fid) { return tipoDe(fid, { tipo: 'cura' }); });
   embrulhar('invocar', function (fid) { return tipoDe(fid, { tipo: 'invocar' }); });
   embrulhar('levantar', function (fid) { return tipoDe(fid, { tipo: 'levantar' }); });
+  embrulhar('barreira', function (fid, v) { var f = APP.ficha(fid); return v === 'moldar' || (f && f.d.combate && f.d.combate.barreira === v) ? null : tipoDe(fid, { tipo: 'barreira', id: v }); });
   embrulhar('anti', function (fid, v) { var f = APP.ficha(fid); return v === 'saque' || v === 'lua' || (f && f.d.combate && f.d.combate[v]) ? null : tipoDe(fid, { tipo: 'anti', id: v }); });
   embrulhar('dom-simples', function (fid) { var f = APP.ficha(fid); return f && f.d.combate && f.d.combate.domSimples ? null : tipoDe(fid, { tipo: 'domsimples' }); });
   embrulhar('soltar', function (fid, k) { var cd = D.CONDICOES.filter(function (x) { return x.id === k; })[0]; return cd ? tipoDe(fid, { tipo: cd.sair ? 'estabilizar' : 'soltar' }) : null; });

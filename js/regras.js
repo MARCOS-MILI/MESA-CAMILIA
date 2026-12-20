@@ -458,6 +458,20 @@
     if (ANTI[id] && ANTI[id].cla && !ANTI[id].cla.test(d.cla || '')) return false;
     return (nv >= 3 && e.a3 === id) || (nv >= 6 && e.a6 === id);
   }
+  /* Técnicas de Barreira (fora o domínio): custo por turno, raio e DT pra romper. Uma ligada por vez (d.combate.barreira).
+     Barreira Simples muda de tamanho (d.combate.barM): cada metro a menos +1 DT e −1 PEA (até 2 m), a mais −1 DT e +1 PEA (até 15 m) */
+  var BARR = {
+    simples: { nome: 'Barreira Simples', nv: 1, pea: 4, pe: 0, m: 5, dt: 15, txt: 'protege quem está dentro' },
+    cortina: { nome: 'Cortina', nv: 2, pea: 6, pe: 0, m: 30, dt: 18, txt: 'esconde a área e faz noite (lado fraco: DT 12)' },
+    vazia: { nome: 'Barreira Vazia', nv: 5, pea: 16, pe: 2, m: 0, dt: 0, txt: 'dimensão paralela que você molda (Jujutsu DT 18)' },
+    pura: { nome: 'Barreira Pura', nv: 6, pea: 25, pe: 4, m: 100, dt: 0, txt: 'dano de maldição dentro cai pela metade' }
+  };
+  function barreira(d, tipo) {
+    var k = tipo || (d.combate && d.combate.barreira), B = BARR[k]; if (!B) return null;
+    var x = Object.assign({ id: k }, B);
+    if (k === 'simples') { var m = clamp(n(d.combate && d.combate.barM) || 5, 2, 15); x.m = m; x.dt = 20 - m; x.pea = m - 1; }
+    return x;
+  }
   /* Saque Rápido pelo grau (nível 0 a 6): raio em m, quantos cortes e se são críticos. Anti-Domínio 7: 15 m, 1d6 críticos */
   var SAQUE = [[2, '1', false], [3, '1', true], [3, '1', true], [3, '1d4', false], [3, '1d4', false], [5, '1d8', false], [5, '1d8', false]];
   function saque(d, c) {
@@ -852,7 +866,7 @@
 
   g.REGRAS = {
     nova: nova, normalizar: normalizar, calc: calc, tecnica: tecnica, shikigami: shikigami, shAcao: shAcao, mecha: mecha,
-    mudar: mudar, rolar: rolar, teste: teste, aura: aura, ANTI: ANTI, anti: anti, saque: saque, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
+    mudar: mudar, rolar: rolar, teste: teste, aura: aura, ANTI: ANTI, anti: anti, saque: saque, BARR: BARR, barreira: barreira, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp, subirDano: subirDano,
     acUsado: acUsado, acCabe: acCabe, acFalta: acFalta, recargaFalta: recargaFalta,
     detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,

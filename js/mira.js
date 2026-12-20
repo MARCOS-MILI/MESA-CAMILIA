@@ -33,6 +33,7 @@
     var f = APP.ficha(ator), r = { q: 1, txt: 'corpo a corpo', area: 0, eu: false };
     if (s && s.tipo === 'sh') { var sa = shAcao(s); if (sa && sa.alcance > 0) { r.q = APP.quadrados(sa.alcance); r.txt = sa.alcance + ' m'; } return r; }
     if (!f || !s) return r;
+    if (s.tipo === 'romper') { r.q = 999; r.txt = 'na borda da barreira'; return r; }
     /* Lua Nebulosa avança até o alvo no raio do Saque Rápido; o Saque pega todo mundo em volta */
     if (s.tipo === 'lua' || s.tipo === 'saque') {
       var sq = R.saque(f.d, APP.c(ator)); r.q = APP.quadrados(sq.m); r.txt = sq.m + ' m';
