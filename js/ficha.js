@@ -174,6 +174,7 @@
     var extraArma = Math.floor(c.fort / 9), extraPunho = Math.floor(c.fort / 6);
     var golpe = '<div class="golpe">' +
       '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' +
+      (APP.divHtml ? APP.divHtml(c, d) : '') +
       '<p class="nota">Punho +' + extraPunho + ' dado' + (extraPunho === 1 ? '' : 's') + ' · arma +' + extraArma + ' dado' + (extraArma === 1 ? '' : 's') + '</p>' +
       '<div class="golpe-bts"><button class="bt pri" data-a="golpe" data-v="punho">Soco <small>' + c.desarmado + '</small>' + tg(id, { tipo: 'golpe', qual: 'punho' }) + '</button>' +
       armas.map(function (it) { return '<button class="bt" data-a="golpe" data-v="' + h(it.id) + '">' + h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), extraArma)) + '</small>' + tg(id, { tipo: 'golpe', qual: it.id }) + '</button>'; }).join('') +
@@ -182,7 +183,7 @@
         if (rc) return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(rc) + '</small></button>';
         if (ps === 'espera') return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>preparando, sai quando a vez passar</small></button>';
         return '<button class="bt' + (ps === 'pronta' ? ' pri' : '') + '" data-a="marcial" data-v="' + h(gm.id) + '">' + (ps === 'carregar' ? 'Preparar ' : ps === 'pronta' ? 'Soltar ' : '') + h(gm.nome || 'Golpe marcial') +
-          ' <small>' + h(R.marcial(gm, d, c.desarmado).dado) + ' · Arte Marcial</small>' + tg(id, { tipo: 'marcial', id: gm.id }) + '</button>';
+          ' <small>' + h(R.marcial(gm, d, c.soco).dado) + ' · Arte Marcial</small>' + tg(id, { tipo: 'marcial', id: gm.id }) + '</button>';
       }).join('') +
       '</div>' +
       APP.flashNota(c) + '</div>';
@@ -280,7 +281,9 @@
   /* o golpe sem rolar: dado, nome, bônus do Flash Negro e texto (o ataque.js usa no ataque completo) */
   function golpePrep(id, qual, flash) {
     var f = APP.ficha(id), c = APP.c(id);
-    var expr = c.desarmado, nome = 'Soco', bonus = 0, it = null;
+    /* Punho Divergente (Liberação 2): o soco fica só no Físico d4 e o PEA do Fortificar vira impacto na vez seguinte do alvo */
+    var div = (!qual || qual === 'punho') && c.fort > 0 && c.lib >= 2 && !!(f.d.combate && f.d.combate.div);
+    var expr = div ? c.soco : c.desarmado, nome = div ? 'Punho Divergente' : 'Soco', bonus = 0, it = null;
     if (qual && qual !== 'punho') {
       it = f.d.equip && f.d.equip[qual]; if (!it) return null;
       /* dano da arma com melhorias e bônus amaldiçoado; fortificar soma dado */
@@ -290,14 +293,19 @@
     }
     /* acerto: melhoria, arma pesada sem Físico, arma amaldiçoada acima do grau, Forjador */
     var mn = R.manuseio(it, c, f.d), gr = R.armaGrau(it);
-    var extra = (c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '. ' : '') +
+    var extra = (div && !flash ? 'Punho Divergente: ' + c.fort + ' de impacto no começo da próxima vez do alvo (não dá pra evitar se o soco acertou ou se ele bloqueou). ' : c.fort ? 'Fortificado com ' + c.fort + ' PEA. ' : '') + (bonus ? 'Arma branca: + Físico ' + bonus + '. ' : '') +
       (gr ? (gr.dado ? 'Amaldiçoada ' + gr.nome + ': +' + gr.dado + '. ' : gr.nome + ' (fere maldição). ') : '') + (mn.txt ? 'Acerto: ' + mn.txt + '. ' : '');
     var au = R.aura(f.d, c); if (au) extra += au.txt + ' ';
     /* Flash Negro: o dano é (3 × Liberação + PEA do fortificar) × 2, no lugar do dano do golpe */
     if (flash) { extra = 'Flash Negro (crítico fortificado): (3 × Liberação ' + c.lib + ' + ' + c.fort + ' PEA) × 2 = ' + c.flash + ', no lugar do dano do golpe. O alvo perde 5 PE e quem acertou recupera 5. ' + extra; expr = String(c.flash); }
-    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk, fx: au ? au.fx : '' };
+    return { expr: expr, nome: (flash ? 'Flash Negro: ' : '') + nome, bonus: flash ? 0 : bonus, extra: extra.trim(), atk: mn.atk, fx: au ? au.fx : '', div: div && !flash ? c.fort : 0 };
   }
   APP.golpePrep = golpePrep;
+  APP.divHtml = function (c, d) {
+    if (c.lib < 2) return '';
+    var on = !!(d.combate && d.combate.div);
+    return '<label class="chk div"><input type="checkbox" data-k="combate.div" data-t="bool"' + (on ? ' checked' : '') + '> <span>Punho Divergente no soco' + (on && c.fort ? ': ' + c.soco + ' agora e ' + c.fort + ' na vez seguinte do alvo' : '') + '</span></label>';
+  };
   APP.pagarFort = pagarFort;
   APP.efeitoTec = efeitoTec;
   /* golpe sem alvo: rola o acerto e o dano juntos. 20 natural com golpe fortificado vira Flash Negro; sem fortificar, dano dobrado */
@@ -376,7 +384,7 @@
   /* golpe de Arte Marcial: com alvo, ataque completo (Físico contra a DT); sem alvo, só rola o dano */
   A.marcial = function (gid, x, el) {
     var id = APP.fichaDe(el), f = APP.ficha(id), gm = f && f.d.marcial && f.d.marcial[gid]; if (!gm) return;
-    var al = APP.alvoDe && APP.alvoDe(id), mi = R.marcial(gm, f.d, APP.c(id).desarmado), ps = APP.marcialPrep ? APP.marcialPrep(id, gid) : '';
+    var al = APP.alvoDe && APP.alvoDe(id), mi = R.marcial(gm, f.d, APP.c(id).soco), ps = APP.marcialPrep ? APP.marcialPrep(id, gid) : '';
     if (ps === 'pronta' && !al && !mi.area) { APP.toast('Escolha o alvo (no mapa ou no cartão Alvo) pra soltar ' + (gm.nome || 'o golpe') + '.'); return; }
     if ((al || mi.area || ps === 'carregar' || ps === 'espera') && APP.atacar) { APP.atacar(id, al ? al.id : null, { tipo: 'marcial', id: gid }); return; }
     APP.rolarExpr(id, gm.nome || 'Golpe marcial', mi.dado, opcoes(id, 'dano', { extra: 'Arte Marcial (ação completa).', de: null }));
@@ -784,7 +792,7 @@
       '<p class="nota mini">0 = não rouba. Com 50, o soco ou a arma branca (corrente e chicote inclusos) fortificados devolvem metade do dano em PV, até o PV total. No alvo preso por uma técnica que já rouba vida, vale o maior dos dois, sem somar. Em maldição e Corpo Amaldiçoado não drena sozinho: o mestre decide.</p>', 'aura');
     html += U.cartao('専', 'Especialização', U.campo('Especialização técnica', 'espec', d.espec) + U.chk('Especialização avançada (2 PM, a partir do Semi-Grau 1)', 'especAv', d.especAv));
     var gm = R.lista(d.marcial).map(function (gl) {
-      var p = 'marcial.' + gl.id + '.', mi = R.marcial(gl, d, c.desarmado), ef = gl.ef || {}, lm = gl.lim || {};
+      var p = 'marcial.' + gl.id + '.', mi = R.marcial(gl, d, c.soco), ef = gl.ef || {}, lm = gl.lim || {};
       var passos = function (lista, q, v) {
         return '<div class="grade2 passos mc-ef">' + lista.map(function (e) {
           return '<div class="lim"><span>' + h(e.nome) + '<small>' + h(e.txt) + '</small></span>' + U.passo(p + q + '.' + e.id, n(v[e.id]), 0, e.max, e.nome) + '</div>';

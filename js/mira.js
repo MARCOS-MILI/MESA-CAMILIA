@@ -46,7 +46,7 @@
       var fx = s.forma && APP.tecFormas ? APP.tecFormas(ator, t, s.id).filter(function (y) { return y.forma === s.forma; })[0] : null;
       if (fx && fx.carga && fx.carga !== 'pronta') { r.eu = true; r.txt = 'carregar'; }
     } else if (s.tipo === 'marcial') {
-      var gm = f.d.marcial && f.d.marcial[s.id], mi = gm && R.marcial(gm, f.d, (APP.c(ator) || {}).desarmado);
+      var gm = f.d.marcial && f.d.marcial[s.id], mi = gm && R.marcial(gm, f.d, (APP.c(ator) || {}).soco);
       if (mi && mi.area) { r.area = APP.quadrados(mi.area); r.eu = true; r.areaM = mi.area; r.txt = 'todos em volta'; }
     } else if (s.tipo === 'teste') r.q = 999;
     return r;
@@ -138,12 +138,12 @@
       return '<button class="seg-b' + (aba === a[0] ? ' on' : '') + '" data-a="agir-aba" data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + '</button>';
     }).join('') + '</div>';
     /* Fortificar: quanto PEA vai no soco ou na arma (o mesmo da ficha) */
-    var fort = '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA · punho +' + Math.floor(c.fort / 6) + ', arma +' + Math.floor(c.fort / 9) + ' dado</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>';
+    var fort = '<label class="fort"><span>Fortificar <b>' + c.fort + '</b> PEA · punho +' + Math.floor(c.fort / 6) + ', arma +' + Math.floor(c.fort / 9) + ' dado</span><input type="range" min="0" max="18" step="1" value="' + c.fort + '" data-k="combate.fort" data-t="num" aria-label="PEA pra fortificar"></label>' + (APP.divHtml ? APP.divHtml(c, d) : '');
     if (aba === 'ataque') {
       var armas = R.lista(d.equip).filter(function (it) { return it.dado && R.rolar(it.dado); });
       html += (APP.atkChips ? APP.atkChips(fid) : '') + fort + '<div class="tp-lista">' + bt('golpe:punho', 'bt pri', 'Soco <small>' + h(c.desarmado) + ' · corpo a corpo</small>' + tg({ tipo: 'golpe', qual: 'punho' })) +
         armas.map(function (it) { var m = R.alcanceArma(it); return bt('golpe:' + it.id, 'bt', h(it.nome || 'Arma') + ' <small>' + h(R.maisDados(R.armaDado(it), Math.floor(c.fort / 9))) + ' · ' + (m ? m + ' m' : 'corpo a corpo') + '</small>' + tg({ tipo: 'golpe', qual: it.id })); }).join('') +
-        R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.desarmado), o = R.marcialTxt(mi).slice(0, 4), ps = APP.marcialPrep ? APP.marcialPrep(fid, gm.id) : '', rc = APP.recargaTxt ? APP.recargaTxt(fid, 'm' + gm.id) : '';
+        R.lista(d.marcial).map(function (gm) { var mi = R.marcial(gm, d, c.soco), o = R.marcialTxt(mi).slice(0, 4), ps = APP.marcialPrep ? APP.marcialPrep(fid, gm.id) : '', rc = APP.recargaTxt ? APP.recargaTxt(fid, 'm' + gm.id) : '';
           if (rc || ps === 'espera') return '<button class="bt" disabled>' + h(gm.nome || 'Golpe marcial') + ' <small>' + h(rc || 'preparando, sai quando a vez passar') + '</small></button>';
           if (!mi.area) o.splice(1, 0, 'corpo a corpo');
           return bt('marcial:' + gm.id, 'bt' + (ps === 'pronta' ? ' pri' : ''), (ps === 'carregar' ? 'Preparar ' : ps === 'pronta' ? 'Soltar ' : '') + h(gm.nome || 'Golpe marcial') + ' <small>' + h(o.join(' · ')) + ' · Arte Marcial</small>' + tg({ tipo: 'marcial', id: gm.id })); }).join('') +

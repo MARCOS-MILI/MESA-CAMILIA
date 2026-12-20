@@ -900,6 +900,27 @@ async function rodar(largura) {
   const vAu5 = await golpeV({ npx: { 'd.cond': { imobilizado: true }, 'd.condT': { imobilizado: { t: 3, de: 'teste' } } } }, 'tarc');
   ok(vAu5.perdeu > 0 && vAu5.cura === 0, 'arco (tiro) não rouba vida');
   await p.evaluate((a) => { APP.mexer(a.pj, { 'd.aura': null, 'd.equip.tcor': null, 'd.equip.tarc': null, 'd.maestria.liberacao': a.lib, 'd.combate.fort': 0, 'd.dano.pv': 0 }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond': {}, 'd.condT': {}, 'd.especie': a.esp || 'humano' }); }, { pj: ids.pj, npc: ids.npc, lib: au0.lib0 === undefined ? 1 : au0.lib0, esp: esp0 }); await semFolha();
+  // Punho Divergente (Liberação 2): o soco fica no Físico d4 e o PEA vira impacto no começo da próxima vez do alvo; Bloquear não tira o impacto, Desviar tira
+  const lib0d = await p.evaluate((pj) => (APP.ficha(pj).d.maestria || {}).liberacao, ids.pj);
+  const dv = async (re) => {
+    await p.evaluate((a) => { APP.mexer(a.pj, { 'd.maestria.liberacao': 2, 'd.combate.fort': 6, 'd.combate.div': true, 'd.dano.pea': 0 }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond': {}, 'd.condT': {}, 'd.efeitos': {}, 'd.ajuste.vel': -10 }); }, ids);
+    await p.waitForTimeout(450);
+    const x = await p.evaluate((a) => { Math.random = () => 0.5; const r = APP.atacar(a.pj, a.npc, { tipo: 'golpe', qual: 'punho' }); const k = APP.marca(r);
+      if (a.re) { Math.random = () => 0.99; APP.acoes.reagir(a.re, k); } else APP.acoes['nao-reagir'](null, k);
+      Math.random = window.__r; return { titulo: r.titulo, ok: r.ok }; }, Object.assign({ re: re }, ids));
+    await p.waitForTimeout(450);
+    return Object.assign(x, await p.evaluate((a) => ({ ef: Object.values(APP.ficha(a.npc).d.efeitos || {}), pv: APP.c(a.npc).atual.pv, pvT: APP.c(a.npc).pv }), ids));
+  };
+  const dv1 = await dv('');
+  await p.evaluate((npc) => APP.tique({ rodada: 99, turno: 0, ordem: [{ id: npc }] }, { rodada: 98 }), ids.npc); await p.waitForTimeout(300);
+  const dv1b = await p.evaluate((a) => ({ ef: Object.keys(APP.ficha(a.npc).d.efeitos || {}).length, pv: APP.c(a.npc).atual.pv }), ids);
+  ok(dv1.titulo === 'Punho Divergente' && dv1.ok && dv1.ef.length === 1 && dv1.ef[0].dado === '6' && dv1.ef[0].inev && dv1b.ef === 0 && dv1b.pv === dv1.pv - 6,
+    'Punho Divergente: soco no Físico d4 e 6 de impacto no começo da vez seguinte do alvo (' + dv1.pv + ' para ' + dv1b.pv + ')');
+  const dv2 = await dv('bloquear');
+  ok(dv2.pv === dv2.pvT && dv2.ef.length === 1 && dv2.ef[0].nome === 'Punho Divergente', 'bloqueou o Punho Divergente: o soco sai, mas o impacto ainda vem');
+  const dv3 = await dv('desviar');
+  ok(dv3.pv === dv3.pvT && dv3.ef.length === 0, 'desviou do Punho Divergente: nada entra');
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.maestria.liberacao': a.lib, 'd.combate.fort': 0, 'd.combate.div': null, 'd.dano.pea': 0 }); APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.efeitos': {}, 'd.ajuste.vel': 0 }); }, Object.assign({ lib: lib0d === undefined ? 1 : lib0d }, ids)); await semFolha();
   // deslocamento do livro: no combate a peça anda até metade da Velocidade por rodada; quem não é mestre para no limite, o mestre só é avisado
   await p.goto(srv.url + '#/mapa'); await p.waitForSelector('.tab'); await quadro(p);
   await pos(tk, 26, 2); await quadro(p);

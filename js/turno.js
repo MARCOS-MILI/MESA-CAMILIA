@@ -55,7 +55,7 @@
       else q = { t: t.max ? 'k' : info.ataque ? 'p' : 'c', nome: nome, chk: k, rec: ce ? '' : k, recN: info.recarga };
     } else if (s.tipo === 'marcial') {
       var gm = d.marcial && d.marcial[s.id]; if (!gm) return null;
-      var ps = APP.marcialPrep ? APP.marcialPrep(fid, s.id) : '', mi = R.marcial(gm, d, c.desarmado), u1 = n(gm.lim && gm.lim.uso) > 0, km = 'm' + s.id;
+      var ps = APP.marcialPrep ? APP.marcialPrep(fid, s.id) : '', mi = R.marcial(gm, d, c.soco), u1 = n(gm.lim && gm.lim.uso) > 0, km = 'm' + s.id;
       if (ps && ps !== 'carregar') q = { t: 'l', nome: 'Soltar ' + (gm.nome || 'golpe'), solta: true, rec: km, recN: mi.recarga, uso1: u1 };
       else q = { t: 'k', nome: gm.nome || 'Golpe marcial', chk: km, rec: ps ? '' : km, recN: mi.recarga, uso1: u1 };
     } else if (s.tipo === 'fisica') q = { t: 'p', nome: (D.FISICAS.filter(function (x) { return x.id === s.id; })[0] || {}).nome || 'Ação física' };

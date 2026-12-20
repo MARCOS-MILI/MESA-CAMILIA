@@ -324,7 +324,7 @@
       livreDoMinimo: restrito,
       bagagem: bagagem, carga: carga, lento: lento,
       fort: fort, potencial: potencial,
-      desarmado: Math.max(1, a.fisico) + Math.floor(fort / 6) + 'd4',
+      desarmado: Math.max(1, a.fisico) + Math.floor(fort / 6) + 'd4', soco: Math.max(1, a.fisico) + 'd4',
       flash: (3 * lib + fort) * 2,
       tecnicas: tecs, shikigamis: shCalc,
       avisos: avisos

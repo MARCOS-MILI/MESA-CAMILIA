@@ -61,7 +61,8 @@
   function contDe(s) {
     var p = String(s || '').split('|'); if (p.length < 3 || !R.rolar(p[1])) return null;
     var ate = p[3] && condDe(p[3]) ? p[3] : '';
-    return { nome: p[0] || 'Dano por turno', dado: p[1], t: ate ? 0 : Math.max(1, Math.min(20, n(p[2]))), ate: ate };
+    /* "|div": Punho Divergente, impacto único no começo da próxima vez do alvo, que o Bloquear não desfaz */
+    return { nome: p[0] || 'Dano por turno', dado: p[1], t: ate ? 0 : Math.max(1, Math.min(20, n(p[2]))), ate: ate, div: p[3] === 'div' };
   }
   function contTxt(c) {
     var fim = c.ate ? '|0|' + c.ate : '|' + c.t, meio = '|' + c.dado + fim;
@@ -241,7 +242,7 @@
       if (cs === 'espera') { APP.toast(nomeForma(t0, fm0) + ' ainda está ' + (mc0.tipo === 'conc' ? 'em concentração' : 'carregando') + ': solta quando a vez passar.'); return null; }
       solta = true; cgS = Object.assign({}, f.d.carga[s.id]); /* guarda antes: pagar apaga a carga da ficha */
     }
-    var gm0 = s.tipo === 'marcial' && f.d.marcial && f.d.marcial[s.id], mi0 = gm0 ? R.marcial(gm0, f.d, c.desarmado) : null;
+    var gm0 = s.tipo === 'marcial' && f.d.marcial && f.d.marcial[s.id], mi0 = gm0 ? R.marcial(gm0, f.d, c.soco) : null;
     /* Preparação do golpe marcial: o primeiro toque prepara (gasta a ação e o PE); sai na vez seguinte, sem gastar de novo */
     var prep0 = gm0 ? R.clamp(n(gm0.lim && gm0.lim.preparacao), 0, 3) : 0, prepSai = false;
     if (prep0) {
@@ -275,6 +276,7 @@
       if (!APP.pagarFort(ator, c)) return null;
       G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.atk = n(gp.atk); G.fx = gp.fx || '';
       G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
+      if (gp.div) G.cont = 'Punho Divergente|' + gp.div + '|1|div';
       /* aura que rouba vida: só no golpe fortificado de contato (soco ou arma branca, a corrente de 4 m inclusa; tiro e arremesso não) */
       var auV = R.aura(f.d, c), itV = s.qual !== 'punho' && f.d.equip && f.d.equip[s.qual];
       if (auV && auV.vamp && c.fort > 0 && (!itV || R.armaBranca(itV))) { G.vamp = auV.vamp; G.vampTxt = ' ' + auV.nome + ': rouba ' + (auV.vamp === 50 ? 'metade' : auV.vamp + '%') + ' do dano em PV.'; G.extra += G.vampTxt; }
@@ -342,7 +344,7 @@
     /* crítico no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico) {
-      if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.dobrar = false; G.extra = gf.extra + (G.vampTxt || ''); } }
+      if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.dobrar = false; G.extra = gf.extra + (G.vampTxt || ''); G.cont = ''; } }
       else if (!G.dobrar) G.crit = true;
     }
     if (s.tipo === 'marcial' && res.critico && !G.dobrar) G.crit = true;
@@ -543,7 +545,7 @@
     var a20 = at === 'agilidade' && D.CONDICOES.some(function (x) { return x.agi20 && f.d.cond && f.d.cond[x.id]; });
     var rr = APP.rolarTeste(r.alvoId, qual === 'bloquear' ? 'Bloquear' : 'Desviar' + (a20 ? ' (Atordoado, DT 20)' : ''), c.attr[at], n(f.d.combate && f.d.combate.bonus) + R.penal(f.d, at),
       { acao: 'reacao', alvo: { id: r.ficha, nome: r.quem, dt: a20 ? 20 : n(r.total) } });
-    if (rr && rr.ok) desfazer(r); else if (levou(r.alvoId, k)) APP.toast('Não deu: fica como está.');
+    if (rr && rr.ok) desfazer(r, qual === 'bloquear'); else if (levou(r.alvoId, k)) APP.toast('Não deu: fica como está.');
     if (APP.estado.folha && APP.estado.folha.tipo === 'rolagem') APP.estado.folha.de = null;
     /* deu: pode contra-atacar (reação ativa) */
     if (rr && rr.ok && APP.contraOferecer) APP.contraOferecer(r.alvoId, r);
@@ -611,9 +613,10 @@
     }
     if (ct) {
       lv.e = R.novoId();
-      o['d.efeitos.' + lv.e] = { nome: ct.nome, dado: ct.dado, t: ct.t, de: String(r.quem || '').slice(0, 40), desde: rodada(), o: Date.now() };
+      o['d.efeitos.' + lv.e] = { nome: ct.nome, dado: ct.dado, t: ct.t, de: String(r.quem || '').slice(0, 40), desde: ct.div ? rodada() - 1 : rodada(), o: Date.now() };
       if (ct.ate) o['d.efeitos.' + lv.e].ate = ct.ate;
-      msg.push(ct.nome + ' ' + ct.dado + ' por turno' + (ct.ate ? ' enquanto ' + nomeCond(ct.ate) : ''));
+      if (ct.div) o['d.efeitos.' + lv.e].inev = true;
+      msg.push(ct.div ? ct.nome + ': ' + ct.dado + ' no começo da próxima vez' : ct.nome + ' ' + ct.dado + ' por turno' + (ct.ate ? ' enquanto ' + nomeCond(ct.ate) : ''));
     }
     var pc = n(r.emp) && APP.empurrar && APP.pecaDe && APP.pecaDe(aid);
     if (pc) { lv.px = n(pc.t.x); lv.py = n(pc.t.y); }
@@ -739,7 +742,7 @@
     if (APP.pecasJa) APP.pecasJa();
   }
   /* a reação deu: tira o que o golpe pôs (PV volta, condição e dano por turno saem, a peça volta pro lugar) */
-  function desfazer(r) {
+  function desfazer(r, bloq) {
     var aid = r.alvoId, f = APP.ficha(aid), k = marca(r), lv = levou(aid, k); if (!f || !APP.pode(f)) return;
     var nome = APP.nome(f, aid), o = {};
     o['levou.' + k] = { em: n(r.em), v: -1 };
@@ -752,12 +755,14 @@
     if (n(lv.pe) > 0) o['d.dano.pe'] = Math.max(0, n(f.d.dano && f.d.dano.pe) - n(lv.pe));
     if (lv.c) { o['d.cond.' + lv.c] = null; o['d.condT.' + lv.c] = null; semLigados(f.d, lv.c, o); }
     if (lv.cc && lv.cx) o['d.condT.' + lv.cc] = lv.cx;
-    if (lv.e) o['d.efeitos.' + lv.e] = null;
+    /* o Punho Divergente bloqueado com o corpo ainda chega na vez seguinte */
+    var fica = bloq && lv.e && ((f.d.efeitos || {})[lv.e] || {}).inev;
+    if (lv.e && !fica) o['d.efeitos.' + lv.e] = null;
     gravar(aid, o);
     if (lv.vf && n(lv.vq) > 0 && escreve(lv.vf)) curarPV(lv.vf, -n(lv.vq));
     var pc = lv.px !== undefined && APP.pecaDe && APP.pecaDe(aid);
     if (pc) { pc.t.x = n(lv.px); pc.t.y = n(lv.py); APP.banco.token(pc.tk, { x: n(lv.px), y: n(lv.py) }).catch(function () { }); }
-    APP.toast(nome + ' se livrou: o golpe foi desfeito.');
+    APP.toast(nome + ' se livrou: o golpe foi desfeito.' + (fica ? ' O impacto do Punho Divergente ainda vem.' : ''));
     APP.render();
   }
 
