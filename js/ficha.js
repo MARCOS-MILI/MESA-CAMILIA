@@ -779,7 +779,9 @@
       '<p class="nota mini">Custa 1 PM. Vale no soco, na arma e no golpe marcial (aparece na rolagem e no mapa), e reforço simples não segura. O que ela faz, você combina com o mestre. O livro ainda deixa gastar +1 PT numa técnica simples ligada a ela (crie na aba Técnicas).</p>' +
       '<div class="grade2">' + U.sel('Característica', 'aura.tipo', au.tipo || '', [['', 'Nenhuma']].concat(D.AURAS.map(function (x) { return [x.id, x.nome]; }))) +
       U.campo('Nome', 'aura.nome', au.nome || '', { ph: 'ex.: Aura elétrica' }) + '</div>' +
-      U.campo('O que faz (combinado com o mestre)', 'aura.efeito', au.efeito || '', { ph: 'ex.: o golpe dá um choque leve' }), 'aura');
+      U.campo('O que faz (combinado com o mestre)', 'aura.efeito', au.efeito || '', { ph: 'ex.: o golpe dá um choque leve' }) +
+      U.campo('Rouba vida no golpe fortificado (% do dano)', 'aura.vamp', n(au.vamp), { num: true, min: 0, max: 100 }) +
+      '<p class="nota mini">0 = não rouba. Com 50, o soco ou a arma de corpo a corpo fortificados devolvem metade do dano em PV, até o PV total. No alvo preso por uma técnica que já rouba vida, vale o maior dos dois, sem somar. Em maldição e Corpo Amaldiçoado não drena sozinho: o mestre decide.</p>', 'aura');
     html += U.cartao('専', 'Especialização', U.campo('Especialização técnica', 'espec', d.espec) + U.chk('Especialização avançada (2 PM, a partir do Semi-Grau 1)', 'especAv', d.especAv));
     var gm = R.lista(d.marcial).map(function (gl) {
       var p = 'marcial.' + gl.id + '.', mi = R.marcial(gl, d, c.desarmado), ef = gl.ef || {}, lm = gl.lim || {};

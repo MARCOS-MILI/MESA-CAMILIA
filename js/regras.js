@@ -431,8 +431,9 @@
   function aura(d, c) {
     var a = d && d.aura, t = a && D.AURAS.filter(function (x) { return x.id === a.tipo; })[0];
     if (!t || !c || c.lib < 3) return null;
-    var nome = String(a.nome || 'Aura ' + t.nome.toLowerCase()).slice(0, 40);
-    return { nome: nome, fx: t.fx, txt: nome + (a.efeito ? ': ' + String(a.efeito).slice(0, 120) : '') + ' (reforço simples não segura).' };
+    var nome = String(a.nome || 'Aura ' + t.nome.toLowerCase()).slice(0, 40), vamp = clamp(Math.round(n(a.vamp)), 0, 100);
+    return { nome: nome, fx: vamp && t.id === 'outra' ? 'sangue' : t.fx, vamp: vamp,
+      txt: nome + (a.efeito ? ': ' + String(a.efeito).slice(0, 120) : '') + ' (reforço simples não segura).' };
   }
 
   /* teste de atributo: 2d10 + atributo + bônus. Crítico com 20 natural e, regra da mesa (19/12/2026), também com 8+8 e 9+9

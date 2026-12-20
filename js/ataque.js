@@ -275,6 +275,9 @@
       if (!APP.pagarFort(ator, c)) return null;
       G.titulo = gp.nome; G.expr = preso ? R.maisDados(gp.expr, 1) : gp.expr; G.bonus = gp.bonus; G.dobrar = lm; G.atk = n(gp.atk); G.fx = gp.fx || '';
       G.extra = gp.extra + (preso ? ' +1 dado: alvo ' + preso + '.' : '');
+      /* aura que rouba vida: só no golpe fortificado de contato (soco ou arma de corpo a corpo) */
+      var auV = R.aura(f.d, c), itV = s.qual !== 'punho' && f.d.equip && f.d.equip[s.qual];
+      if (auV && auV.vamp && c.fort > 0 && !(itV && n(itV.alcance) > 0)) { G.vamp = auV.vamp; G.vampTxt = ' ' + auV.nome + ': rouba ' + (auV.vamp === 50 ? 'metade' : auV.vamp + '%') + ' do dano em PV.'; G.extra += G.vampTxt; }
       G.attr = (E.atkAttr || {})[ator] || 'fisico';
     } else if (s.tipo === 'tec') {
       var t = t0; if (!t) return null;
@@ -339,7 +342,7 @@
     /* crítico no golpe: fortificado vira Flash Negro (dano no lugar do golpe, já dobrado, sem somar Liberação Máxima);
        sem fortificar, dano dobrado (a Liberação Máxima já dobra, não soma) */
     if (s.tipo === 'golpe' && res.critico) {
-      if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.dobrar = false; G.extra = gf.extra; } }
+      if (c.fort > 0) { var gf = APP.golpePrep(ator, s.qual, true); if (gf) { G.titulo = gf.nome; G.expr = gf.expr; G.bonus = 0; G.flash = true; G.dobrar = false; G.extra = gf.extra + (G.vampTxt || ''); } }
       else if (!G.dobrar) G.crit = true;
     }
     if (s.tipo === 'marcial' && res.critico && !G.dobrar) G.crit = true;
@@ -582,7 +585,10 @@
       /* Inconsciente acorda ao levar dano (Desmaiado e Pré-Morte não) */
       if (d.cond && d.cond.inconsciente) { o['d.cond.inconsciente'] = null; o['d.condT.inconsciente'] = null; msg.push('acordou'); }
       /* Vampirismo: o preso (de antes deste golpe) ou o próprio golpe que rouba vida sem condição */
-      var vs = !r.cond && n(r.vamp) && r.ficha ? { fid: r.ficha, vamp: n(r.vamp), de: r.quem } : null;
+      var vs = !r.cond && n(r.vamp) && r.ficha ? { fid: r.ficha, vamp: n(r.vamp), de: r.quem } : null, fv = fonteVamp(d);
+      if (vs && fv && fv.vamp >= vs.vamp) vs = null;
+      /* a aura do golpe não tira vida de quem não tem (maldição, Corpo Amaldiçoado): o mestre decide */
+      if (vs && !r.tec && (d.especie === 'maldicao' || d.especie === 'corpo')) { vs = null; if (!fv) msg.push('sem vida pra drenar (o mestre decide)'); }
       var vp = vampiro(aid, lv.dp, o, vs);
       if (vp) { lv.vf = vp.fid; lv.vq = vp.q; msg.push(vp.nome + ' recupera ' + vp.q + ' PV'); }
     } else lv.v = 0;

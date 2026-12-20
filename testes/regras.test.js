@@ -519,7 +519,9 @@ t('Propriedade de Aura: Liberação 3, 1 PM, texto e efeito do golpe', function 
   assert.ok(c.avisos.some(function (a) { return /Liberação 3/.test(a); }) && R.aura(d, c) === null);
   d.maestria.liberacao = 3; c = R.calc(d);
   var a = R.aura(d, c);
-  assert.ok(a && a.fx === 'fogo' && /Aura explosiva: estoura/.test(a.txt) && !c.avisos.some(function (x) { return /Liberação 3/.test(x); }));
+  assert.ok(a && a.fx === 'fogo' && /Aura explosiva: estoura/.test(a.txt) && !c.avisos.some(function (x) { return /Liberação 3/.test(x); }) && a.vamp === 0);
+  d.aura = { tipo: 'outra', vamp: 50 }; a = R.aura(d, c); assert.ok(a.vamp === 50 && a.fx === 'sangue');
+  d.aura.vamp = 150; assert.strictEqual(R.aura(d, c).vamp, 100);
 });
 
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
