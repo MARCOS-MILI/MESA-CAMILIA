@@ -588,5 +588,17 @@ t('Manobras: requisito de atributo (Restrição usa todas), Reforçar pelo teste
   d = R.nova(); d.especie = 'maldicao'; assert.ok(!R.reflexao(d), 'Maldição não tem');
 });
 
+t('Condições que faltavam: Sem perna, Sem braço, Selado, Molhado com fogo, raio e gelo', function () {
+  var d = R.nova(); d.cond = { semperna: true };
+  assert.strictEqual(R.velAtual(d, 13), 7, 'Sem perna: metade, pra cima');
+  d.cond.caido = true; assert.strictEqual(R.velAtual(d, 13), 5, 'desconta antes de dividir');
+  d.cond = { sembraco: true, envenenado: true }; assert.strictEqual(R.penal(d, 'fisico'), -5);
+  d.cond = { selado: true }; var tv = R.travas(d); assert.ok(tv.mover && tv.agir && tv.reagir);
+  d.cond = { molhado: true };
+  assert.deepStrictEqual([R.molhado(d, 'fogo', 15).v, R.molhado(d, 'raio', 15).v, R.molhado(d, 'gelo', 10).v, R.molhado(d, 'corte', 10).v], [7, 22, 15, 10]);
+  assert.strictEqual(R.molhado(R.nova(), 'fogo', 15).v, 15, 'seco não muda');
+  assert.ok(globalThis.DADOS.CONDICOES.some(function (c) { return c.id === 'confuso' && c.inicio && c.inicio.dt === 14 && c.inicio.d6; }));
+});
+
 console.log('\n' + certos + ' certos, ' + errados + ' errados');
 process.exit(errados ? 1 : 0);

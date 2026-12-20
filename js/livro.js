@@ -75,7 +75,7 @@
     }],
     ['cond', '縛', 'Condições por nível', function () {
       var C = [
-        ['1', 'Molhado', 'fogo pela metade; elétrico e gelo **+50%**', ''],
+        ['1', 'Molhado', 'fogo pela metade; elétrico e gelo **+50%**', 'faz a conta'],
         ['1', 'Queimando 1º grau', '**2d6** de fogo no começo da vez, até apagar', 'rola sozinho'],
         ['1', 'Queimando (ácido)', '**2d6+5** por vez, estraga equipamento fraco', ''],
         ['1', 'Eletrificado', '**2d8** por vez; roupa de metal dobra', 'rola sozinho'],
@@ -88,18 +88,18 @@
         ['1', 'Derrubado', 'Velocidade **-3**; gasta ação complementar pra levantar', 'botão Levantar'],
         ['2', 'Queimando 2º grau', '**2d10** por vez', ''],
         ['2', 'Congelado', 'não anda nem age, Velocidade 0; Físico DT 16 por rodada pra sair; leva **+1d10** de impacto', 'trava e Se soltar'],
-        ['2', 'Sufocando', 'não fala nem corre; Físico DT 12 (+2 por rodada); 3 falhas desmaia', ''],
+        ['2', 'Sufocando', 'não fala nem corre; Físico DT 12 (+2 por rodada); 3 falhas desmaia', 'rola sozinho'],
         ['2', 'Imobilizado', 'não anda, não age, não reage; Velocidade 0; dano nele **+1 dado**; Físico pra se soltar', 'trava e Se soltar'],
-        ['2', 'Confuso', 'Velocidade **-2**; Intelecto DT 14 ou age no 1d6 do mestre', 'desconta'],
-        ['2', 'Alucinado', 'Intelecto DT 15 no começo da vez ou age errado', ''],
+        ['2', 'Confuso', 'Velocidade **-2**; Intelecto DT 14 ou age no 1d6 do mestre', 'desconta e rola sozinho'],
+        ['2', 'Alucinado', 'Intelecto DT 15 no começo da vez ou age errado', 'rola sozinho'],
         ['2', 'Invisível', 'ataque nele **-4**; o dele é de oportunidade', ''],
         ['2', 'Amedrontado', '**-1** em todo teste (3 turnos se não disser)', 'desconta'],
         ['3', 'Queimando 3º grau', '**2d12** por vez', ''],
         ['3', 'Inconsciente', 'não age nem reage; ataque nele **+4**; corpo a corpo é crítico; acorda com dano', ''],
         ['3', 'Paralisado', 'igual ao Imobilizado, mas sem teste pra sair', 'trava'],
-        ['4', 'Sem braço', '**-3** no Físico e no que usa os dois braços', ''],
-        ['4', 'Sem perna', 'Velocidade pela metade sem apoio', ''],
-        ['4', 'Selado', 'só algo de fora tira', '']];
+        ['4', 'Sem braço', '**-3** no Físico e no que usa os dois braços', 'desconta'],
+        ['4', 'Sem perna', 'Velocidade pela metade sem apoio', 'desconta'],
+        ['4', 'Selado', 'só algo de fora tira', 'trava']];
       return p('O **nível** mede o peso da condição. Na técnica, o efeito **Aplicar Condição** paga pelo nível: escolher o efeito 2 vezes dá uma condição de nível 2 (Imobilizado) ou duas de nível 1 (Sangrando e Derrubado).') +
         tab(['Nível', 'Condição', 'O que faz', 'No site'], C, 'lv-t-c') +
         ex('Exemplo', ['Prisão com **Aplicar Condição x2**: Imobilizado (nível 2). Com **x3**, dava Imobilizado + Sangrando (2 + 1).', 'O dano por turno entra no **começo da vez** de quem tem a condição, a partir da rodada seguinte ao golpe. No site, o Próximo turno do mestre rola sozinho.']);

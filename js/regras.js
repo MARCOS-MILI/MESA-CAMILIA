@@ -560,7 +560,7 @@
   var PALAVRAS_COND = [['imobiliz', 'imobilizado'], ['agarr', 'agarrado'], ['atordo', 'atordoado'], ['caíd', 'caido'], ['caid', 'caido'], ['derrub', 'caido'],
     ['anul', 'anulado'], ['incapacit', 'anulado'], ['ceg', 'cego'], ['envenen', 'envenenado'], ['sangr', 'sangrando'], ['queim', 'queimando'], ['amedront', 'amedrontado'], ['lent', 'lento'],
     ['congel', 'congelado'], ['paralis', 'paralisado'], ['confus', 'confuso'], ['eletrific', 'eletrificado'], ['inconsc', 'inconsciente'], ['molhad', 'molhado'],
-    ['surd', 'surdo'], ['invis', 'invisivel'], ['ocult', 'oculto']];
+    ['surd', 'surdo'], ['invis', 'invisivel'], ['ocult', 'oculto'], ['alucin', 'alucinado'], ['sufoc', 'sufocando'], ['selad', 'selado'], ['selam', 'selado']];
   function condDaPalavra(w) {
     w = String(w || '').toLowerCase();
     for (var i = 0; i < PALAVRAS_COND.length; i++) if (w.indexOf(PALAVRAS_COND[i][0]) === 0) return PALAVRAS_COND[i][1];
@@ -841,12 +841,21 @@
   }
   /* Velocidade agora, com as condições: Imobilizado, Congelado e Paralisado zeram; Derrubado -3, Atordoado -4... É a DT pra acertar. */
   function velAtual(d, vel) {
-    var zero = false, mod = 0;
+    var zero = false, mod = 0, meio = false;
     D.CONDICOES.forEach(function (c) {
       if (!(d && d.cond && d.cond[c.id])) return;
       if (c.dt0) zero = true; else mod += n(c.vel);
+      if (c.velMeio) meio = true;
     });
-    return zero ? 0 : Math.max(0, n(vel) + mod);
+    var v = Math.max(0, n(vel) + mod);
+    return zero ? 0 : meio ? Math.ceil(v / 2) : v;
+  }
+  /* Molhado (livro): dano de fogo pela metade, elétrico e gélido +50% */
+  function molhado(d, tema, v) {
+    if (!(d && d.cond && d.cond.molhado) || !v) return { v: v, txt: '' };
+    if (tema === 'fogo') return { v: Math.floor(v / 2), txt: 'Molhado: fogo pela metade' };
+    if (tema === 'raio' || tema === 'gelo') return { v: Math.floor(v * 1.5), txt: 'Molhado: +50%' };
+    return { v: v, txt: '' };
   }
   /* bônus ou penalidade das condições num teste do atributo (Amedrontado -1 em tudo, Envenenado -2 em Físico) */
   function penal(d, at) {
@@ -907,7 +916,7 @@
     mudar: mudar, rolar: rolar, teste: teste, aura: aura, ANTI: ANTI, anti: anti, saque: saque, BARR: BARR, barreira: barreira, MANOBRAS: MANOBRAS, manobras: manobras, reforco: reforco, reflexao: reflexao, regenLimite: regenLimite, restRegen: restRegen, curandeiro: curandeiro, maisDados: maisDados, ordenar: ordenar, proximo: proximo,
     exportar: exportar, importar: importar, lista: lista, novoId: novoId, n: n, clamp: clamp, subirDano: subirDano,
     acUsado: acUsado, acCabe: acCabe, acFalta: acFalta, recargaFalta: recargaFalta,
-    detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, penal: penal, conferir: conferir, alcanceArma: alcanceArma,
+    detectar: detectar, tecAlvo: tecAlvo, marcial: marcial, marcialTxt: marcialTxt, dominio: dominio, travas: travas, velAtual: velAtual, molhado: molhado, penal: penal, conferir: conferir, alcanceArma: alcanceArma,
     espacoDe: espacoDe, armaGrau: armaGrau, armaBranca: armaBranca, armaDado: armaDado, manuseio: manuseio, podeGrau: podeGrau, iene: iene
   };
 })(typeof window !== 'undefined' ? window : globalThis);

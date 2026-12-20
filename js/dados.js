@@ -120,7 +120,8 @@
      vel: muda a Velocidade (que é a DT pra acertar). teste: bônus ou penalidade nos testes ({todos} ou por atributo).
      agi20: teste de Agilidade (Desviar) contra DT 20 fixa. dano: rola sozinho no começo da vez de quem está com ela.
      soltar: atributo do teste pra sair (dtSoltar: DT fixa; sem ela, a DT de quem prendeu ou 12). sair: nome do botão.
-     levantar: sai gastando uma ação, sem teste. site: não está no livro. */
+     levantar: sai gastando uma ação, sem teste. site: não está no livro. velMeio: Velocidade pela metade.
+     inicio: teste no começo da vez ({at, dt, sobe: +DT a cada teste, falhas: quantas viram Inconsciente, d6: falhou, o 1d6 diz o que faz}). */
   var CONDICOES = [
     { id: 'imobilizado', nome: 'Imobilizado', trava: { mover: true, agir: true, reagir: true }, dt0: true, maisDado: true, soltar: 'fisico' },
     { id: 'congelado', nome: 'Congelado', trava: { mover: true, agir: true, reagir: true }, dt0: true, maisDano: '1d10', soltar: 'fisico', dtSoltar: 16 },
@@ -129,7 +130,9 @@
     { id: 'anulado', nome: 'Anulado', trava: { tec: true }, site: true },
     { id: 'atordoado', nome: 'Atordoado', vel: -4, agi20: true },
     { id: 'caido', nome: 'Derrubado', vel: -3, levantar: true },
-    { id: 'confuso', nome: 'Confuso', vel: -2 },
+    { id: 'confuso', nome: 'Confuso', vel: -2, inicio: { at: 'intelecto', dt: 14, d6: true } },
+    { id: 'alucinado', nome: 'Alucinado', inicio: { at: 'intelecto', dt: 15 } },
+    { id: 'sufocando', nome: 'Sufocando', inicio: { at: 'fisico', dt: 12, sobe: 2, falhas: 3 } },
     { id: 'lento', nome: 'Lento', vel: -2, site: true },
     { id: 'amedrontado', nome: 'Amedrontado', teste: { todos: -1 } },
     { id: 'cego', nome: 'Cego', teste: { intelecto: -2 } },
@@ -141,6 +144,9 @@
     { id: 'surdo', nome: 'Surdo' },
     { id: 'oculto', nome: 'Oculto' },
     { id: 'invisivel', nome: 'Invisível', vel: 4 },
+    { id: 'sembraco', nome: 'Sem braço', teste: { fisico: -3 } },
+    { id: 'semperna', nome: 'Sem perna', velMeio: true },
+    { id: 'selado', nome: 'Selado', trava: { mover: true, agir: true, reagir: true } },
     { id: 'inconsciente', nome: 'Inconsciente', trava: { mover: true, agir: true, reagir: true }, vel: -4 },
     { id: 'desmaiado', nome: 'Desmaiado', auto: true, trava: { mover: true, agir: true, reagir: true }, vel: -4 },
     { id: 'premorte', nome: 'Pré-Morte', auto: true, trava: { mover: true, agir: true, reagir: true }, vel: -4 }

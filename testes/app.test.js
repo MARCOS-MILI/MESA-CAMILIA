@@ -1449,8 +1449,20 @@ async function rodar(largura) {
     Math.random = () => 0.99; APP.tique({ rodada: 994, turno: 0, ordem: [{ id: a.pj }] }, { rodada: 993 }); Math.random = window.__r; const f = APP.ficha(a.pj), c = APP.c(a.pj); return { pv: c.atual.pv === c.pv, pm: !!(f.d.cond || {}).premorte, ref: !!f.d.reflexao }; }, ids); await p.waitForTimeout(300);
   ok(pm.pv && !pm.pm && pm.ref && (await ultRol(/^Reflexão Pré-Morte$/)).length > 0, 'Reflexão Pré-Morte: Intelecto DT 18 no começo da vez, volta com o PV cheio, uma vez só');
   await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, { 'd.attr': a.ant.attr, 'd.especie': a.ant.esp, 'd.equip.tim': null, 'd.combate.imbuir': null, 'd.combate.manobra': null, 'd.combate.hiper': null, 'd.combate.instinto': null, 'd.combate.fantasma': null, 'd.combate.dash': null, 'd.recarga': null, 'd.reflexao': null, 'd.cond.premorte': null });
-    APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond.lento': null, 'd.condT.lento': null, 'd.cond.sangrando': null, 'd.condT.sangrando': null, 'd.cond.confuso': null, 'd.condT.confuso': null }); }, Object.assign({ ant: mbAnt }, ids)); await p.waitForTimeout(900);
+    APP.mexer(a.npc, { 'd.dano.pv': 0, 'd.cond': {}, 'd.condT': {}, 'd.efeitos': {} }); }, Object.assign({ ant: mbAnt }, ids)); await p.waitForTimeout(900);
   await pertoDoPj();
+
+  // Condições do começo da vez (Confuso com o 1d6, Sufocando que desmaia na 3ª falha) e Molhado (fogo pela metade)
+  await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, { 'd.cond.confuso': true, 'd.cond.sufocando': true, 'd.condT.sufocando': { t: 0, f: 2, k: 2, desde: 0 } }); }, ids); await p.waitForTimeout(450);
+  await p.evaluate((a) => { Math.random = () => 0; APP.tique({ rodada: 996, turno: 0, ordem: [{ id: a.pj }] }, { rodada: 995 }); Math.random = window.__r; }, ids); await p.waitForTimeout(300);
+  const cfR = (await ultRol(/^Confuso: começo da vez$/))[0], sfR = (await ultRol(/^Sufocando: começo da vez$/))[0];
+  ok(cfR && /1d6 = 1: ataca um aliado/.test(cfR.texto || ''), 'Confuso: Intelecto DT 14 no começo da vez e, falhando, o 1d6 diz o que faz (' + (cfR && cfR.texto) + ')');
+  ok(sfR && /DT 16/.test(sfR.texto || '') && await p.evaluate((i) => !!(APP.ficha(i).d.cond || {}).inconsciente, ids.pj), 'Sufocando: a DT sobe 2 por teste e a 3ª falha desmaia');
+  await p.evaluate((a) => { APP.mexer(a.pj, { 'd.cond.confuso': null, 'd.cond.sufocando': null, 'd.condT.sufocando': null, 'd.cond.inconsciente': null, 'd.cond.molhado': true });
+    APP.mexer(a.npc, { 'd.dano.pea': 0, 'd.tecnicas.tf': { id: 'tf', nome: 'Chama de teste', dado: '2d6', nEfeitos: 1, uso: 'ataque', fx: 'fogo', o: 98 } }); }, ids); await p.waitForTimeout(450);
+  const mo = await p.evaluate((a) => { Math.random = () => 0.99; const r = APP.atacar(a.npc, a.pj, { tipo: 'tec', id: 'tf' }); if (r && APP.pendente(r)) APP.acoes['nao-reagir'](null, APP.marca(r)); Math.random = window.__r; return r ? r.dano : document.querySelector('#toast').textContent; }, ids);
+  ok(mo > 1 && await ultimoLv(ids.pj) === Math.floor(mo / 2), 'Molhado: técnica de fogo tira metade (' + mo + ')');
+  await p.evaluate((a) => { APP.set(a.pj, 'dano', { pv: 0, pea: 0, pe: 0 }); APP.mexer(a.pj, { 'd.cond.molhado': null }); APP.mexer(a.npc, { 'd.dano.pea': 0, 'd.tecnicas.tf': null }); }, ids); await p.waitForTimeout(450);
 
   // Expansão de Domínio: cartão na aba Técnicas, textura própria, Expandir (Jujutsu DT 18), mapa de todo mundo no tema, efeito pra todos, acerto garantido, fecha e recarga
   // travado pela Maestria: sem Barreiras 3 nada (nem o mestre expande); com 3 só a incompleta; modelos do livro preenchem o cartão

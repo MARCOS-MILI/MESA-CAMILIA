@@ -742,6 +742,8 @@
       dn = Math.floor(dn * (d.especie === 'maldicao' ? 2 : d.especie === 'mestico' ? 1.5 : 0)); lv.v = dn;
       if (!dn) msg.push('energia positiva não fere quem é vivo');
     }
+    var mo = R.molhado(d, APP.fxDe ? APP.fxDe(r) : r.fx, dn);
+    if (mo.txt) { dn = mo.v; lv.v = dn; msg.push(mo.txt); }
     var fa = r.ficha && APP.ficha(r.ficha);
     if (dn > 0 && fa && fa.d.especie === 'maldicao' && puraSobre(r.ficha)) { dn = Math.floor(dn / 2); lv.v = dn; msg.push('Barreira Pura: metade'); }
     var adM = antiDef(aid, r, d);
@@ -772,6 +774,8 @@
       /* condição que já dá dano por turno (Queimando, Sangrando...): o dano por turno da técnica vira o dado dela (Queimando 2º grau = 2d10) */
       if (ct && !ct.ate && condDe(r.cond).dano) { nv.dado = ct.dado; ct = null; }
       else if (!nv.dado && x0dado(d, r.cond)) nv.dado = x0dado(d, r.cond);
+      /* Congelado em quem está Molhado fica o dobro do tempo */
+      if (r.cond === 'congelado' && d.cond && d.cond.molhado && n(nv.t)) nv.t = Math.min(20, n(nv.t) * 2);
       if (!(d.cond && d.cond[r.cond])) lv.c = r.cond;
       else { lv.cc = r.cond; lv.cx = (d.condT || {})[r.cond] || { t: 0 }; }
       o['d.cond.' + r.cond] = true;
@@ -1184,6 +1188,22 @@
         if (k === 'desmaiado' && x.pe && c0) { o['d.dano.pe'] = Math.min(n(d.dano && d.dano.pe), c0.pe - Math.ceil(c0.pe / 2)); fim.push('acordou com ' + Math.ceil(c0.pe / 2) + ' PE'); }
       } else o['d.condT.' + k + '.t'] = t;
     });
+    /* condição com teste no começo da vez (a partir da rodada depois de entrar): Confuso (Intelecto DT 14; falhou, o 1d6 diz o que faz),
+       Alucinado (Intelecto DT 15), Sufocando (Físico DT 12, +2 a cada teste; 3 falhas, Inconsciente) */
+    var inis = [];
+    D.CONDICOES.forEach(function (cd) {
+      var I = cd.inicio, x = (d.condT || {})[cd.id] || {};
+      if (!I || !c0 || !(d.cond && d.cond[cd.id]) || sai[cd.id] || n(x.desde) >= rod) return;
+      var k = n(x.k), dt = I.dt + n(I.sobe) * k, t = R.teste(c0.attr[I.at], R.penal(d, I.at)), ok = !t.falha && (t.critico || t.total >= dt), fl = n(x.f) + (ok ? 0 : 1);
+      var txt = (I.at === 'fisico' ? 'Físico ' : 'Intelecto ') + t.texto + ' contra DT ' + dt + '. ';
+      if (ok) txt += 'Passou: age normal nesta vez.';
+      else if (I.d6) { var q = R.rolar('1d6').total; txt += 'Falhou, 1d6 = ' + q + ': ' + (q <= 2 ? 'ataca um aliado.' : q <= 4 ? 'não faz nada.' : 'ataca o inimigo mais perto.'); }
+      else if (I.falhas) txt += 'Falhou (' + fl + ' de ' + I.falhas + ').' + (fl >= I.falhas ? ' Desmaia: Inconsciente.' : '');
+      else txt += 'Falhou: age de forma errada nesta vez (o mestre decide).';
+      if (I.sobe) o['d.condT.' + cd.id + '.k'] = k + 1;
+      if (I.falhas && !ok) { o['d.condT.' + cd.id + '.f'] = fl; if (fl >= I.falhas) o['d.cond.inconsciente'] = true; }
+      inis.push({ t: cd.nome, r: { total: t.total, texto: txt, critico: t.critico, falha: t.falha } });
+    });
     /* PE zerado: Desmaiado por 2 rodadas (conta daqui) */
     if (d.cond && d.cond.desmaiado && !(d.condT && d.condT.desmaiado) && c0 && c0.atual.pe <= 0) o['d.condT.desmaiado'] = { t: 2, de: 'PE zerado', pe: true, desde: rod };
     var dren = 0, drenTxt = [];
@@ -1244,7 +1264,8 @@
       var x = (d.condT || {})[cd.id] || {};
       if (n(x.desde) >= rod) return;
       var rr = R.rolar(x.dado || cd.dano); if (!rr) return;
-      total += rr.total; textos.push(cd.nome + ': ' + rr.texto); temas.push(cd.nome);
+      var mo = R.molhado(d, cd.id === 'queimando' ? 'fogo' : cd.id === 'eletrificado' ? 'raio' : '', rr.total);
+      total += mo.v; textos.push(cd.nome + ': ' + rr.texto + (mo.txt ? ' (' + mo.txt + ': ' + mo.v + ')' : '')); temas.push(cd.nome);
     });
     Object.keys(d.efeitos || {}).forEach(function (k) {
       var e = d.efeitos[k]; if (!e) return;
@@ -1264,7 +1285,7 @@
       if (n(sh.recarga) <= 1) { o[q + 'recarga'] = null; o[q + 'destruido'] = false; fim.push('a recarga de ' + (sh.nome || 'Shikigami')); }
       else o[q + 'recarga'] = n(sh.recarga) - 1;
     });
-    if (!Object.keys(o).length && !total && !rg) return;
+    if (!Object.keys(o).length && !total && !rg && !inis.length) return;
     var c = APP.c(id);
     var vp = null;
     if (total > 0 && !c.semPV) {
@@ -1281,6 +1302,7 @@
     if (pmOk) { o['d.dano.pv'] = 0; o['d.cond.premorte'] = null; }
     gravar(id, o);
     if (pmR) APP.rolagem(id, 'Reflexão Pré-Morte', pmR, { acao: 'teste', fx: 'cura' });
+    inis.forEach(function (x) { APP.rolagem(id, x.t + ': começo da vez', x.r, { acao: 'teste' }); });
     if (total > 0) {
       var tema = /venen/i.test(temas[0]) ? 'veneno' : /sangr/i.test(temas[0]) ? 'sangue' : /fogo|queim/i.test(temas[0]) ? 'fogo' : /espinh/i.test(temas[0]) ? 'espinho' : /eletr/i.test(temas[0]) ? 'raio' : '';
       APP.rolagem(id, 'Sofreu ' + temas.join(' e '), { total: total, texto: (textos.join(' · ') + (fim.length ? ' · acabou: ' + fim.join(', ') : '')).slice(0, 300) }, { acao: 'dano', fx: tema, quieto: true });

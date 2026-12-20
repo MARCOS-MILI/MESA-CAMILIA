@@ -47,7 +47,12 @@
     'c-agarrado': { t: 'Agarrado', x: 'Não é do livro, é do site. Preso pelo corpo de alguém: a peça não sai do lugar. Testa Físico pra se soltar. Vem da ação física Agarrar.', geral: true },
     'c-atordoado': { t: 'Atordoado', x: 'Velocidade -4. Todo teste de Agilidade (Desviar inclusive) é contra DT 20, não importa o ataque.' },
     'c-caido': { t: 'Derrubado', x: 'Velocidade -3. Pra levantar, gasta a ação complementar no começo da vez.' },
-    'c-confuso': { t: 'Confuso', x: 'Velocidade -2. No começo da vez, Intelecto DT 14. Se falhar, o mestre rola 1d6: 1 ou 2 ataca um aliado, 3 ou 4 não faz nada, 5 ou 6 ataca o inimigo mais perto.' },
+    'c-confuso': { t: 'Confuso', x: 'Velocidade -2. No começo da vez, Intelecto DT 14. Se falhar, o mestre rola 1d6: 1 ou 2 ataca um aliado, 3 ou 4 não faz nada, 5 ou 6 ataca o inimigo mais perto. No site: o teste e o 1d6 rolam sozinhos no começo da vez.' },
+    'c-alucinado': { t: 'Alucinado', x: 'Age normal, mas no começo da vez testa Intelecto DT 15. Se falhar, age de forma errada (o mestre decide como). No site: o teste rola sozinho.' },
+    'c-sufocando': { t: 'Sufocando', x: 'Não fala nem corre. No começo da vez, Físico DT 12, e a DT sobe 2 a cada teste. Com 3 falhas, desmaia (Inconsciente). No site: o teste rola sozinho e conta as falhas.' },
+    'c-sembraco': { t: 'Sem braço', x: 'Perdeu um membro superior: -3 nos testes de Físico e no que usa os dois braços (o site desconta no Físico).' },
+    'c-semperna': { t: 'Sem perna', x: 'Perdeu um membro inferior: Velocidade pela metade (arredonda pra cima) sem apoio.' },
+    'c-selado': { t: 'Selado', x: 'Preso num selamento: não anda, não age, não reage. Só algo de fora tira.' },
     'c-lento': { t: 'Lento', x: 'Não é do livro, é do site: Velocidade -2. Serve pro Golpe Incapacitador (Velocidade -2 por 4 turnos) e pra técnica com Incapacitador.', geral: true },
     'c-amedrontado': { t: 'Amedrontado', x: '-1 em todos os testes até o medo passar. Se a habilidade não diz o tempo: até fugir, enfrentar o medo com um bom resultado, ou 3 turnos.' },
     'c-cego': { t: 'Cego', x: '-2 nos testes de percepção com Intelecto. Não vê o que está acontecendo.' },
@@ -55,7 +60,7 @@
     'c-sangrando': { t: 'Sangrando', x: 'Perde 2d6 PV no começo de cada vez até estabilizar: ação complementar, Intelecto DT 16. Dano perfurante deixa Sangrando por 3 turnos.' },
     'c-queimando': { t: 'Queimando', x: 'Dano de fogo no começo de cada vez até apagar: 1º grau 2d6, 2º grau 2d10, 3º grau 2d12. Ácido é 2d6+5. Dano explosivo deixa Queimando 3º grau por 3 turnos. Na técnica, o "Dano por turno" vira o dado do Queimando.' },
     'c-eletrificado': { t: 'Eletrificado', x: '2d8 de dano elétrico por turno. Roupa de metal dobra.' },
-    'c-molhado': { t: 'Molhado', x: 'Fogo nele tira metade. Elétrico e gelo tiram 50% a mais. Deixa rastro.' },
+    'c-molhado': { t: 'Molhado', x: 'Fogo nele tira metade. Elétrico e gelo tiram 50% a mais. Deixa rastro. No site: o golpe com efeito de fogo, raio ou gelo e o dano por turno de Queimando e Eletrificado já saem com a conta.' },
     'c-surdo': { t: 'Surdo', x: 'Não ouve e falha em teste que precisa ouvir.' },
     'c-oculto': { t: 'Oculto', x: 'Os inimigos precisam passar em Intelecto (DT do ambiente) pra achar. Ataque de quem está oculto é ataque de oportunidade: não dá pra desviar e é crítico se acertar.' },
     'c-invisivel': { t: 'Invisível', x: 'Não dá pra ver sem habilidade especial. Ataque contra ele tem -4 (no site, +4 na DT). Ataque dele é de oportunidade.' },
@@ -87,7 +92,7 @@
     'l-outras': { t: 'Outras limitações', x: 'Personalizada: um custo ou condição que o mestre aprova (ex.: perder PV). Instável: pode sair do controle e pegar aliados. Dependência: só funciona se outra coisa já aconteceu. Cada uma libera +1 efeito.' }
   };
   var GRUPOS = {
-    cond: { t: 'Condições', k: ['c-imobilizado', 'c-congelado', 'c-paralisado', 'c-agarrado', 'c-anulado', 'c-atordoado', 'c-caido', 'c-confuso', 'c-lento', 'c-amedrontado', 'c-cego', 'c-envenenado', 'c-sangrando', 'c-queimando', 'c-eletrificado', 'c-molhado', 'c-surdo', 'c-oculto', 'c-invisivel', 'c-inconsciente', 'c-desmaiado', 'c-premorte'] },
+    cond: { t: 'Condições', k: ['c-imobilizado', 'c-congelado', 'c-paralisado', 'c-agarrado', 'c-anulado', 'c-atordoado', 'c-caido', 'c-confuso', 'c-alucinado', 'c-sufocando', 'c-lento', 'c-amedrontado', 'c-cego', 'c-envenenado', 'c-sangrando', 'c-queimando', 'c-eletrificado', 'c-molhado', 'c-surdo', 'c-oculto', 'c-invisivel', 'c-sembraco', 'c-semperna', 'c-selado', 'c-inconsciente', 'c-desmaiado', 'c-premorte'] },
     golpe: { t: 'Golpe', k: ['g-soco', 'g-fortificar', 'g-imbuir', 'g-flash', 'g-limax', 'g-cura', 'g-reacao', 'g-reforcar', 'g-manobras'] },
     tec: { t: 'Técnicas', k: ['t-base', 't-alcance', 't-melhoria', 't-max', 't-reversao'] },
     lim: { t: 'Limitações', k: ['l-custo', 'l-exaustao', 'l-drenagem', 'l-recarga', 'l-outras'] }
